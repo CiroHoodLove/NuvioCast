@@ -1242,9 +1242,16 @@ im.thumbnail((1280,720))
 im.save('frame.jpg', quality=70)
 " 2>/dev/null || cp frame.png frame.jpg
     echo "$LAST_SEQ $(date +%s)" > status.txt
-    git add frame.jpg status.txt cmd.txt 2>/dev/null || git add frame.jpg status.txt
+    # Preserve cmd.txt: rebase onto the latest branch tip (which carries the
+    # bridge's cmd.txt) before committing the frame, so frame pushes never
+    # wipe an unread command.
+    cp frame.jpg /tmp/frame_new.jpg; cp status.txt /tmp/status_new.txt
+    if git fetch -q origin live 2>/dev/null; then git reset -q --hard origin/live 2>/dev/null || true; fi
+    cp /tmp/frame_new.jpg frame.jpg; cp /tmp/status_new.txt status.txt
+    [ -f cmd.txt ] || echo "$LAST_SEQ" > cmd.txt
+    git add frame.jpg status.txt cmd.txt
     git commit -qm "frame $FRAME_N" 2>/dev/null || true
-    git push -qf origin live 2>/dev/null || true
+    git push -q origin live 2>/dev/null || git push -qf origin live 2>/dev/null || true
     FRAME_N=$((FRAME_N+1))
   fi
   sleep 2
