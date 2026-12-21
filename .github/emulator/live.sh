@@ -1138,7 +1138,7 @@ fi
 # Live streaming loop: push frames to the `live` branch, execute D-pad cmds
 # ---------------------------------------------------------------------------
 echo "=== Live stream loop ==="
-LIVE_DIR="$WORK_DIR/live-repo"
+LIVE_DIR="$PWD/live-repo"
 rm -rf "$LIVE_DIR"; mkdir -p "$LIVE_DIR"
 cd "$LIVE_DIR"
 git init -q -b live
