@@ -41,13 +41,14 @@ cleanup() {
 trap cleanup EXIT
 
 # ---------------------------------------------------------------------------
-# Embedded Python helper for UI hierarchy parsing & PNG screenshot diffing
+# Embedded Python helper (single-quoted heredoc — zero shell quoting hazards)
 # ---------------------------------------------------------------------------
 cat > "$UI_TOOL" <<'EOF'
 import json
 import re
 import struct
 import sys
+import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
 
@@ -136,6 +137,20 @@ def node_dict(node, parent=None):
     }
 
 
+def collect_focus_state(xml_path):
+    root = load_tree(xml_path)
+    if root is None:
+        return None
+    focused = []
+    selected = []
+    for node, parent in iter_with_parent(root):
+        if node.attrib.get("focused") == "true":
+            focused.append(node_dict(node, parent))
+        if node.attrib.get("selected") == "true":
+            selected.append(node_dict(node, parent))
+    return {"focused": focused, "selected": selected}
+
+
 def cmd_has(xml_path, pattern):
     root = load_tree(xml_path)
     if root is None:
@@ -172,7 +187,6 @@ def cmd_find(xml_path, pattern):
         blob = node_blob(node)
         if rx.search(blob):
             info = node_dict(node, parent)
-            # Prefer clickable/focusable or smallest bounding box first
             x1, y1, x2, y2 = info["bounds"]
             area = max(0, x2 - x1) * max(0, y2 - y1)
             if area == 0:
@@ -205,6 +219,20 @@ def cmd_find_all(xml_path, pattern):
     return 0
 
 
+def cmd_count_matches(xml_path, pattern):
+    root = load_tree(xml_path)
+    if root is None:
+        print(0)
+        return 0
+    rx = re.compile(pattern, re.IGNORECASE)
+    count = 0
+    for node in root.iter("node"):
+        if rx.search(node_blob(node)):
+            count += 1
+    print(count)
+    return 0
+
+
 def cmd_find_input(xml_path, pattern=""):
     root = load_tree(xml_path)
     if root is None:
@@ -220,7 +248,6 @@ def cmd_find_input(xml_path, pattern=""):
         if "edittext" in cls or "autocompletetextview" in cls:
             x1, y1, x2, y2 = info["bounds"]
             if x2 > x1 and y2 > y1:
-                # Score against hint/text/desc/res_id and nearby preceding label
                 hint_blob = " ".join((info["text"], info["desc"], info["res_id"]))
                 score = 0
                 if rx and rx.search(hint_blob):
@@ -229,7 +256,6 @@ def cmd_find_input(xml_path, pattern=""):
     if not inputs:
         return 1
     if rx:
-        # Also look at text labels directly above each EditText (Compose labels often sit outside EditText)
         scored = []
         for base_score, inp in inputs:
             score = base_score
@@ -261,19 +287,115 @@ def cmd_count_inputs(xml_path):
 
 
 def cmd_focus(xml_path):
-    root = load_tree(xml_path)
-    if root is None:
+    state = collect_focus_state(xml_path)
+    if state is None:
         print(json.dumps({"focused": [], "selected": [], "error": "invalid_xml"}))
         return 1
-    focused = []
-    selected = []
-    for node, parent in iter_with_parent(root):
-        if node.attrib.get("focused") == "true":
-            focused.append(node_dict(node, parent))
-        if node.attrib.get("selected") == "true":
-            selected.append(node_dict(node, parent))
-    print(json.dumps({"focused": focused, "selected": selected}))
+    print(json.dumps(state))
     return 0
+
+
+def cmd_focus_summary(xml_path):
+    state = collect_focus_state(xml_path)
+    if state is None:
+        print("FOCUSED=[invalid_xml] SELECTED=[none]")
+        return 1
+
+    def fmt(items):
+        out = []
+        for it in items:
+            raw_labels = it.get("labels") or []
+            lbl = " / ".join(raw_labels) if raw_labels else "(no-label)"
+            bounds = it.get("bounds")
+            out.append(f"{lbl}@{bounds}")
+        return "; ".join(out)
+
+    f_str = fmt(state["focused"]) or "none"
+    s_str = fmt(state["selected"]) or "none"
+    print(f"FOCUSED=[{f_str}] SELECTED=[{s_str}]")
+    return 0
+
+
+def cmd_focus_coords(xml_path):
+    state = collect_focus_state(xml_path)
+    if not state or not state["focused"]:
+        return 1
+    first = state["focused"][0]
+    cx = first.get("cx", 0)
+    cy = first.get("cy", 0)
+    b = first.get("bounds") or [0, 0, 0, 0]
+    print(f"{cx} {cy} {b[0]} {b[1]} {b[2]} {b[3]}")
+    return 0
+
+
+def cmd_has_focused(xml_path):
+    state = collect_focus_state(xml_path)
+    return 0 if (state and state["focused"]) else 1
+
+
+def cmd_focused_matches(xml_path, pattern, include_selected="0"):
+    state = collect_focus_state(xml_path)
+    if not state:
+        return 1
+    rx = re.compile(pattern, re.IGNORECASE)
+    pool = list(state["focused"])
+    if include_selected == "1":
+        pool.extend(state["selected"])
+    for it in pool:
+        parts = list(it.get("labels") or [])
+        res_id = it.get("res_id", "")
+        if res_id:
+            parts.append(res_id)
+        if rx.search(" | ".join(parts)):
+            return 0
+    return 1
+
+
+def cmd_focus_near(xml_path, pattern):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    rx = re.compile(pattern, re.IGNORECASE)
+    focused = []
+    targets = []
+    for node, parent in iter_with_parent(root):
+        info = node_dict(node, parent)
+        if info["focused"]:
+            focused.append(info)
+        if rx.search(node_blob(node)):
+            x1, y1, x2, y2 = info["bounds"]
+            if x2 > x1 and y2 > y1:
+                targets.append(info)
+    if not focused:
+        return 1
+    for f in focused:
+        hay = " | ".join(list(f["labels"]) + [f["res_id"]])
+        if rx.search(hay):
+            return 0
+    # Guard Save vs Cancel since they sit side-by-side horizontally
+    if "save" in pattern.lower():
+        cancel_rx = re.compile(r"\bcancel\b", re.IGNORECASE)
+        for f in focused:
+            hay = " | ".join(list(f["labels"]) + [f["res_id"]])
+            if cancel_rx.search(hay):
+                return 1
+    for f in focused:
+        for t in targets:
+            if abs(f["cx"] - t["cx"]) < 120 and abs(f["cy"] - t["cy"]) < 70:
+                return 0
+    return 1
+
+
+def cmd_is_input_focused(xml_path, target_cy_str):
+    state = collect_focus_state(xml_path)
+    if not state:
+        return 1
+    target_cy = int(target_cy_str)
+    for f in state["focused"]:
+        cls = (f.get("class") or "").lower()
+        if "edittext" in cls and abs(f.get("cy", 0) - target_cy) < 40:
+            return 0
+    return 1
 
 
 def cmd_labels(xml_path, limit=40):
@@ -310,6 +432,33 @@ def cmd_new_labels(before_xml, after_xml):
 
     diff = sorted(get_set(after_xml) - get_set(before_xml))
     print(json.dumps(diff))
+    return 0
+
+
+def cmd_json_field(raw_json, key):
+    try:
+        data = json.loads(raw_json)
+        val = data.get(key, "")
+        print(json.dumps(val) if isinstance(val, (dict, list)) else val)
+        return 0
+    except Exception:
+        return 1
+
+
+def cmd_float_ge(a_str, b_str):
+    try:
+        return 0 if float(a_str) >= float(b_str) else 1
+    except Exception:
+        return 1
+
+
+def cmd_check_url(urls):
+    for url in urls:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as resp:
+                resp.read(16)
+        except Exception:
+            return 1
     return 0
 
 
@@ -395,7 +544,7 @@ def _load_png_stdlib(path):
 def cmd_diff(p1, p2, threshold_str="8"):
     threshold = int(threshold_str)
     try:
-        from PIL import Image, ImageChops  # optional fast path
+        from PIL import Image, ImageChops
         im1 = Image.open(p1).convert("RGB")
         im2 = Image.open(p2).convert("RGB")
         if im1.size != im2.size:
@@ -473,6 +622,8 @@ def main():
         sys.exit(cmd_find(sys.argv[2], sys.argv[3]))
     if cmd == "find-all":
         sys.exit(cmd_find_all(sys.argv[2], sys.argv[3]))
+    if cmd == "count-matches":
+        sys.exit(cmd_count_matches(sys.argv[2], sys.argv[3]))
     if cmd == "find-input":
         pat = sys.argv[3] if len(sys.argv) > 3 else ""
         sys.exit(cmd_find_input(sys.argv[2], pat))
@@ -480,11 +631,30 @@ def main():
         sys.exit(cmd_count_inputs(sys.argv[2]))
     if cmd == "focus":
         sys.exit(cmd_focus(sys.argv[2]))
+    if cmd == "focus-summary":
+        sys.exit(cmd_focus_summary(sys.argv[2]))
+    if cmd == "focus-coords":
+        sys.exit(cmd_focus_coords(sys.argv[2]))
+    if cmd == "has-focused":
+        sys.exit(cmd_has_focused(sys.argv[2]))
+    if cmd == "focused-matches":
+        inc = sys.argv[4] if len(sys.argv) > 4 else "0"
+        sys.exit(cmd_focused_matches(sys.argv[2], sys.argv[3], inc))
+    if cmd == "focus-near":
+        sys.exit(cmd_focus_near(sys.argv[2], sys.argv[3]))
+    if cmd == "is-input-focused":
+        sys.exit(cmd_is_input_focused(sys.argv[2], sys.argv[3]))
     if cmd == "labels":
         lim = int(sys.argv[3]) if len(sys.argv) > 3 else 40
         sys.exit(cmd_labels(sys.argv[2], lim))
     if cmd == "new-labels":
         sys.exit(cmd_new_labels(sys.argv[2], sys.argv[3]))
+    if cmd == "json-field":
+        sys.exit(cmd_json_field(sys.argv[2], sys.argv[3]))
+    if cmd == "float-ge":
+        sys.exit(cmd_float_ge(sys.argv[2], sys.argv[3]))
+    if cmd == "check-url":
+        sys.exit(cmd_check_url(sys.argv[2:]))
     if cmd == "valid-png":
         sys.exit(cmd_valid_png(sys.argv[2]))
     if cmd == "diff":
@@ -511,6 +681,12 @@ record_result() {
     ANY_FAIL=1
   fi
 }
+
+# Fail fast if the embedded Python helper ever has a syntax error
+if ! python3 -m py_compile "$UI_TOOL"; then
+  record_result "SETUP_UI_TOOL" "FAIL" "results.txt" "Embedded Python helper failed syntax check"
+  exit 1
+fi
 
 shot() {
   local name="$1"
@@ -566,100 +742,15 @@ tap_xy() {
 ui_has() { python3 "$UI_TOOL" has "$OUT/$1.xml" "$2" 2>/dev/null; }
 ui_find() { python3 "$UI_TOOL" find "$OUT/$1.xml" "$2" 2>/dev/null; }
 ui_find_input() { python3 "$UI_TOOL" find-input "$OUT/$1.xml" "${2:-}" 2>/dev/null; }
-ui_focus_json() { python3 "$UI_TOOL" focus "$OUT/$1.xml" 2>/dev/null || printf '{"focused":[],"selected":[]}'; }
 ui_labels() { python3 "$UI_TOOL" labels "$OUT/$1.xml" "${2:-30}" 2>/dev/null || true; }
-
-json_field() {
-  python3 -c '
-import json, sys
-try:
-    d = json.loads(sys.argv[1])
-    v = d.get(sys.argv[2], "")
-    print(json.dumps(v) if isinstance(v, (dict, list)) else v)
-except Exception:
-    pass
-' "$1" "$2"
-}
-
-focus_summary() {
-  python3 -c '
-import json, sys
-data = json.loads(sys.stdin.read() or "{}")
-def fmt(items):
-    out = []
-    for it in items:
-        lbl = " / ".join(it.get("labels") or []) or "(no-label)"
-        out.append(f"{lbl}@{it.get(\"bounds\")}")
-    return "; ".join(out)
-f = fmt(data.get("focused", []))
-s = fmt(data.get("selected", []))
-print(f"FOCUSED=[{f or \"none\"}] SELECTED=[{s or \"none\"}]")
-' <<<"$(ui_focus_json "$1")"
-}
-
-focus_coords() {
-  python3 -c '
-import json, sys
-fs = json.loads(sys.stdin.read() or "{}").get("focused", [])
-if fs:
-    b = fs[0].get("bounds", [0,0,0,0])
-    print(f"{fs[0].get(\"cx\",0)} {fs[0].get(\"cy\",0)} {b[0]} {b[1]} {b[2]} {b[3]}")
-' <<<"$(ui_focus_json "$1")"
-}
-
-focused_matches() {
-  local xml_name="$1" pattern="$2" include_selected="${3:-0}"
-  python3 -c '
-import json, re, sys
-data = json.loads(sys.stdin.read() or "{}")
-rx = re.compile(sys.argv[1], re.IGNORECASE)
-pool = list(data.get("focused", []))
-if sys.argv[2] == "1":
-    pool += list(data.get("selected", []))
-for it in pool:
-    hay = " | ".join(list(it.get("labels") or []) + [it.get("res_id", "")])
-    if rx.search(hay):
-        sys.exit(0)
-sys.exit(1)
-' "$pattern" "$include_selected" <<<"$(ui_focus_json "$xml_name")"
-}
-
-# Match focused node either by subtree label OR tight bounds proximity to label
-# (handles Compose form fields whose Text label sits as a sibling of the focusable box).
-focus_matches_or_near() {
-  local xml_name="$1" pattern="$2"
-  if focused_matches "$xml_name" "$pattern" 0; then
-    return 0
-  fi
-  # Guard Save vs Cancel since they sit side-by-side horizontally
-  if printf '%s' "$pattern" | grep -qi 'save' && focused_matches "$xml_name" '\bcancel\b' 0; then
-    return 1
-  fi
-  local target fjson
-  target=$(ui_find "$xml_name" "$pattern" || true)
-  if [ -z "$target" ]; then
-    return 1
-  fi
-  fjson=$(ui_focus_json "$xml_name")
-  python3 -c '
-import json, sys
-fs = json.loads(sys.argv[1]).get("focused", [])
-t = json.loads(sys.argv[2])
-tcx, tcy = t["cx"], t["cy"]
-for f in fs:
-    if abs(f["cx"] - tcx) < 120 and abs(f["cy"] - tcy) < 70:
-        sys.exit(0)
-sys.exit(1)
-' "$fjson" "$target"
-}
-
-has_any_focused() {
-  python3 -c '
-import json, sys
-data = json.loads(sys.stdin.read() or "{}")
-sys.exit(0 if data.get("focused") else 1)
-' <<<"$(ui_focus_json "$1")"
-}
+ui_count_matches() { python3 "$UI_TOOL" count-matches "$OUT/$1.xml" "$2" 2>/dev/null || echo 0; }
+json_field() { python3 "$UI_TOOL" json-field "$1" "$2" 2>/dev/null || true; }
+focus_summary() { python3 "$UI_TOOL" focus-summary "$OUT/$1.xml" 2>/dev/null || printf 'FOCUSED=[error] SELECTED=[none]\n'; }
+focus_coords() { python3 "$UI_TOOL" focus-coords "$OUT/$1.xml" 2>/dev/null || true; }
+focused_matches() { python3 "$UI_TOOL" focused-matches "$OUT/$1.xml" "$2" "${3:-0}" 2>/dev/null; }
+focus_matches_or_near() { python3 "$UI_TOOL" focus-near "$OUT/$1.xml" "$2" 2>/dev/null; }
+has_any_focused() { python3 "$UI_TOOL" has-focused "$OUT/$1.xml" 2>/dev/null; }
+float_ge() { python3 "$UI_TOOL" float-ge "$1" "$2" 2>/dev/null; }
 
 is_ime_shown() {
   adb_t shell dumpsys input_method 2>/dev/null </dev/null | grep -q 'mInputShown=true'
@@ -736,7 +827,7 @@ dismiss_system_dialog() {
 # D-pad cannot reach/verify focus (never used for D-pad test assertions!).
 navigate_to_node_and_activate() {
   local dump_name="$1" pattern="$2" allow_tap_fallback="${3:-1}" activate="${4:-1}" max_steps=10
-  local target cx cy step=0
+  local target cx cy step=0 coords fcx fcy
   target=$(ui_find "$dump_name" "$pattern" || true)
   if [ -z "$target" ]; then
     return 1
@@ -752,18 +843,12 @@ navigate_to_node_and_activate() {
       fi
       return 0
     fi
-    local fjson fcx fcy
-    fjson=$(ui_focus_json "$dump_name")
-    fcx=$(python3 -c '
-import json, sys
-fs = json.loads(sys.argv[1]).get("focused", [])
-print(fs[0]["cx"] if fs else "")
-' "$fjson")
-    fcy=$(python3 -c '
-import json, sys
-fs = json.loads(sys.argv[1]).get("focused", [])
-print(fs[0]["cy"] if fs else "")
-' "$fjson")
+    coords=$(focus_coords "$dump_name")
+    fcx=""
+    fcy=""
+    if [ -n "$coords" ]; then
+      read -r fcx fcy _ <<<"$coords"
+    fi
     if [ -z "$fcx" ] || [ -z "$fcy" ]; then
       # No focus signal from Compose; cannot steer blindly
       break
@@ -1016,7 +1101,6 @@ ensure_on_guide() {
       return 0
     fi
     if ui_has "$dump_name" '\b(live tv|guide)\b'; then
-      # Try navigating directly via nav rail if visible
       if ui_has "$dump_name" 'recordings|sports|multiview'; then
         navigate_to_node_and_activate "$dump_name" '\b(live tv|guide)\b' 1 1 && sleep 2 && continue
       fi
@@ -1093,7 +1177,7 @@ HTTP_PID=$!
 
 http_ready=0
 for i in $(seq 1 15); do
-  if python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${HTTP_PORT}/test.m3u', timeout=2).read(16); urllib.request.urlopen('http://127.0.0.1:${HTTP_PORT}/epg.xml', timeout=2).read(16)" >/dev/null 2>&1; then
+  if python3 "$UI_TOOL" check-url "http://127.0.0.1:${HTTP_PORT}/test.m3u" "http://127.0.0.1:${HTTP_PORT}/epg.xml" >/dev/null 2>&1; then
     http_ready=1
     break
   fi
@@ -1107,7 +1191,7 @@ fi
 
 APK=$(ls app/build/outputs/apk/full/release/*x86*.apk 2>/dev/null | head -1 || true)
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-  record_result "SETUP_INSTALL" "FAIL" "results.txt" "x86_64 APK not found"
+  record_result "SETUP_INSTALL" "FAIL" "results.txt" "x86 APK not found"
   exit 1
 fi
 echo "APK: $APK"
@@ -1204,6 +1288,8 @@ if [ "$app_fg" -ne 1 ]; then
   exit 1
 elif [ "$launch_ready" -ne 1 ]; then
   record_result "SETUP_LAUNCH" "UNKNOWN" "01-launch.png,01-launch.xml" "$PKG is foregrounded, but UI labels stayed empty after 44s"
+else
+  record_result "SETUP_LAUNCH" "PASS" "01-launch.png,01-launch.xml" "Launched $RESOLVED ($LAUNCH_CAT) and rendered UI"
 fi
 
 # ---------------------------------------------------------------------------
@@ -1284,7 +1370,6 @@ for step in $(seq 1 "$max_fr_steps"); do
      (ui_has _fr '\blibrary\b' || ui_has _fr '\bsearch\b' || ui_has _fr '\bhome\b') && \
      ! ui_has _fr 'add a playlist|add m3u playlist|get started|choose your'; then
     echo "[FR] Core onboarding 3: Home screen -> focusing left rail and selecting 'Live TV'"
-    # Focus the left rail first
     if ! focused_matches _fr '^(home|search|library|live tv|sports|settings)$' 0; then
       key KEYCODE_DPAD_LEFT 0.7
       dump _fr_rail || true
@@ -1295,7 +1380,6 @@ for step in $(seq 1 "$max_fr_steps"); do
     if focused_matches _fr_rail '^live tv$' 0; then
       key KEYCODE_DPAD_CENTER 1.5
     elif has_any_focused _fr_rail; then
-      # Dump-driven vertical walk along the left rail
       rail_reached=0
       for rstep in $(seq 1 6); do
         if focused_matches _fr_rail '^(sports|settings)$' 0; then
@@ -1316,7 +1400,6 @@ for step in $(seq 1 "$max_fr_steps"); do
         key KEYCODE_DPAD_CENTER 1.5
       fi
     else
-      # No focus exposed in dump: verified sequence is DPAD_DOWN x3 from Home
       echo "[FR] Rail focus not exposed; using verified DPAD_DOWN x3 from Home -> Live TV"
       key KEYCODE_DPAD_DOWN 0.45
       key KEYCODE_DPAD_DOWN 0.45
@@ -1370,7 +1453,6 @@ for step in $(seq 1 "$max_fr_steps"); do
      ! ui_has _fr 'add m3u playlist|playlist url|guide.*epg'; then
     echo "[FR] Detected Source Choice screen ('Add a playlist')"
     shot 02-firstrun-source; cp "$OUT/_fr.xml" "$OUT/02-firstrun-source.xml"
-    # M3U is focused by default; activate directly if focused, else steer D-pad / fallback tap
     if focused_matches _fr '\bm3u\b' 0; then
       key KEYCODE_DPAD_CENTER 1.2
     elif ! navigate_to_node_and_activate _fr '\bm3u\b' 1 1; then
@@ -1379,7 +1461,6 @@ for step in $(seq 1 "$max_fr_steps"); do
       key KEYCODE_DPAD_CENTER 1.2
     fi
     source_done=1
-    # Poll briefly for screen transition away from source choice
     for w in $(seq 1 6); do
       dump _fr_wait || true
       if ui_has _fr_wait 'add m3u playlist|playlist url' || \
@@ -1445,13 +1526,7 @@ for step in $(seq 1 "$max_fr_steps"); do
     fi
     if [ -n "$url_inp" ]; then
       ucx=$(json_field "$url_inp" cx); ucy=$(json_field "$url_inp" cy)
-      if ! python3 -c '
-import json, sys
-fs = json.loads(sys.argv[1]).get("focused", [])
-t = json.loads(sys.argv[2])
-ok = any("edittext" in f.get("class","").lower() and abs(f["cy"] - t["cy"]) < 40 for f in fs)
-sys.exit(0 if ok else 1)
-' "$(ui_focus_json _fr)" "$url_inp"; then
+      if ! python3 "$UI_TOOL" is-input-focused "$OUT/_fr.xml" "$ucy" 2>/dev/null; then
         tap_xy "$ucx" "$ucy" 0.7
       fi
       clear_focused_field
@@ -1552,7 +1627,6 @@ fi
 echo "=== Check A: Guide far-right focus ==="
 GEAR_RE='setting|gear|display|guide display|options|preferences|config'
 ensure_on_guide 06-guide-before-far-right || true
-# If focus starts on the header/gear row, move Down once into the guide grid
 if focused_matches 06-guide-before-far-right "$GEAR_RE" 0; then
   key KEYCODE_DPAD_DOWN 0.6
   dump 06-guide-before-far-right || true
@@ -1581,8 +1655,6 @@ fi
 # Check B: Long-press DPAD_CENTER on a guide programme opens record/actions menu
 # ---------------------------------------------------------------------------
 echo "=== Check B: Long-press programme menu ==="
-# Step back left out of the far future (gen_epg.py only generates +10h!)
-# until a populated programme cell is focused, or bounded 40 steps.
 for i in $(seq 1 40); do
   if focused_matches _b_pos 'show test[1-4]|test (one|two|three|four)' 0; then
     break
@@ -1593,7 +1665,6 @@ for i in $(seq 1 40); do
   fi
 done
 sleep 0.5
-# If we drifted completely off the guide, recover cleanly
 if ! ui_has _b_pos "$GUIDE_DATA_RE"; then
   ensure_on_guide 07-before-longpress || true
 else
@@ -1603,7 +1674,6 @@ shot 07-before-longpress
 echo "Check B focus before long-press: $(focus_summary 07-before-longpress)"
 
 adb_t shell input keyevent --longpress KEYCODE_DPAD_CENTER >/dev/null 2>&1 </dev/null || true
-# Poll up to 6s for menu labels to appear
 menu_opened_dump=0
 RECORD_RE='record|enregistrer'
 ACTION_MENU_RE='record|enregistrer|watch|play|favorite|favourite|reminder|details|info|cancel|close|multiview'
@@ -1632,7 +1702,7 @@ b_status="FAIL"
 if ui_has 07-longpress-menu "$RECORD_RE" || { [ "$menu_opened_dump" -eq 1 ] && ui_has 07-longpress-menu "$ACTION_MENU_RE"; }; then
   b_status="PASS"
   record_result "B_longpress_menu" "PASS" "07-before-longpress.png,07-longpress-menu.png/.xml" "Menu opened; new labels=$b_new_labels; diff=${b_pct:-?}%"
-elif python3 -c "import sys; sys.exit(0 if float('${b_pct:-0}') >= 1.0 else 1)" 2>/dev/null; then
+elif float_ge "${b_pct:-0}" "1.0"; then
   b_status="UNKNOWN"
   record_result "B_longpress_menu" "UNKNOWN" "07-before-longpress.png,07-longpress-menu.png/.xml" "Visual change ${b_pct}% without menu text in dump; verify screenshot"
 else
@@ -1683,7 +1753,6 @@ else
   record_result "C_record_dpad_down" "FAIL" "$c_evidence" "Record/Enregistrer button not found and menu did not open"
 fi
 
-# Close menu if still open
 if ui_has "08-record-down-0" "$RECORD_RE" || [ "$b_status" != "FAIL" ]; then
   key KEYCODE_BACK 0.9
 fi
@@ -1695,7 +1764,6 @@ echo "=== Check D: Recordings Right-Right lands on Series ==="
 rec_opened=0
 ensure_on_guide _d_start || true
 
-# Open left nav rail (bounded DPAD_LEFT presses) and look for "Recordings"
 for i in $(seq 1 6); do
   dump _d_rail || true
   if ui_has _d_rail 'recording'; then
@@ -1703,7 +1771,6 @@ for i in $(seq 1 6); do
   fi
   key KEYCODE_DPAD_LEFT 0.5
 done
-# Fallback: if left rail didn't appear via DPAD_LEFT, try BACK once
 if ! ui_has _d_rail 'recording'; then
   key KEYCODE_BACK 0.8
   dump _d_rail || true
@@ -1715,7 +1782,6 @@ if ui_has _d_rail 'recording'; then
       rec_opened=1
     else
       dump 09-recordings-open || true
-      # If Recordings text appeared without Series, still capture as evidence
       if ui_has 09-recordings-open 'recording|\ball\b'; then
         rec_opened=1
       fi
@@ -1728,14 +1794,13 @@ echo "09-recordings-open labels: $(ui_labels 09-recordings-open 25)"
 echo "09-recordings-open focus:  $(focus_summary 09-recordings-open)"
 
 if [ "$rec_opened" -eq 1 ]; then
-  # Ensure starting focus is on the left rail (move left until x1 stops decreasing, max 4 tries)
   prev_x=""
   for i in $(seq 1 4); do
-    cur_x=$(python3 -c '
-import json, sys
-fs = json.loads(sys.stdin.read() or "{}").get("focused", [])
-print(fs[0]["bounds"][0] if fs else "")
-' <<<"$(ui_focus_json 09-recordings-open)")
+    cur_x=""
+    dcoords=$(focus_coords 09-recordings-open)
+    if [ -n "$dcoords" ]; then
+      read -r _ _ cur_x _ <<<"$dcoords"
+    fi
     if [ -n "$prev_x" ] && [ "$cur_x" = "$prev_x" ]; then
       break
     fi
@@ -1745,7 +1810,6 @@ print(fs[0]["bounds"][0] if fs else "")
   done
   shot 09-recordings-rail-start
 
-  # Press DPAD_RIGHT twice from the left rail
   key KEYCODE_DPAD_RIGHT 0.6
   shot 10-recordings-right-1; dump 10-recordings-right-1 || true
   echo "Check D RIGHT #1 focus: $(focus_summary 10-recordings-right-1)"
@@ -1754,7 +1818,6 @@ print(fs[0]["bounds"][0] if fs else "")
   shot 10-recordings-right-2; dump 10-recordings-right-2 || true
   echo "Check D RIGHT #2 focus: $(focus_summary 10-recordings-right-2)"
 
-  # Wait to verify focus STAYS on Series
   sleep 1.5
   shot 10-recordings-right-2-settled; dump 10-recordings-right-2-settled || true
   echo "Check D RIGHT #2 settled focus: $(focus_summary 10-recordings-right-2-settled)"
@@ -1786,18 +1849,15 @@ open_guide_display_panel() {
   if ui_has "$dname" "$SETTINGS_PANEL_RE"; then
     return 0
   fi
-  # Try locating gear/settings button in header area
   if ui_has "$dname" "$GEAR_RE"; then
     navigate_to_node_and_activate "$dname" "$GEAR_RE" 1 1 || true
   else
-    # Try moving up into guide header and re-dumping
     key KEYCODE_DPAD_UP 0.5
     key KEYCODE_DPAD_UP 0.5
     dump "$dname" || true
     if ui_has "$dname" "$GEAR_RE"; then
       navigate_to_node_and_activate "$dname" "$GEAR_RE" 1 1 || true
     else
-      # Assumption: gear sits near top-right header if not exposed directly
       key KEYCODE_DPAD_RIGHT 0.4
       dump "$dname" || true
       if ui_has "$dname" "$GEAR_RE"; then
@@ -1810,7 +1870,6 @@ open_guide_display_panel() {
   if poll_until_has "$SETTINGS_PANEL_RE" 6 "Guide display settings panel" "$dname"; then
     return 0
   fi
-  # If a general settings menu opened first, try entering "Guide display" / "Guide"
   if ui_has "$dname" 'guide display|display'; then
     navigate_to_node_and_activate "$dname" 'guide display|display' 1 1 || true
     poll_until_has "$SETTINGS_PANEL_RE" 6 "Guide display settings submenu" "$dname" && return 0
@@ -1845,7 +1904,6 @@ else
 fi
 
 if [ "$panel_ready" -eq 1 ]; then
-  # Exact switch tile labels from first-run-flow.md
   toggle_labels=("Preview window" "Smaller top" "Guide darkness" "Poster" "Show info panel")
   toggle_slugs=("preview-window" "smaller-top" "guide-darkness" "poster" "show-info-panel")
   prev_img="$OUT/11-guide-before-toggle.png"
@@ -1862,7 +1920,6 @@ if [ "$panel_ready" -eq 1 ]; then
     fi
 
     if ! ui_has "_e_panel_${slug}" "$lbl"; then
-      # Scroll down once inside the panel in case the tile is below the fold
       key KEYCODE_DPAD_DOWN 0.4
       key KEYCODE_DPAD_DOWN 0.4
       dump "_e_panel_${slug}" || true
@@ -1890,8 +1947,7 @@ if [ "$panel_ready" -eq 1 ]; then
     dmean=$(json_field "$djson" mean_delta)
     echo "Check E '$lbl' diff vs $(basename "$prev_img"): $djson"
 
-    # Guide darkness may be a slider/stepper rather than a boolean switch
-    if [ "$slug" = "guide-darkness" ] && python3 -c "import sys; sys.exit(0 if float('${dpct:-0}') < float('$DIFF_MIN_PCT') else 1)" 2>/dev/null; then
+    if [ "$slug" = "guide-darkness" ] && ! float_ge "${dpct:-0}" "$DIFF_MIN_PCT"; then
       echo "[Check E] '$lbl' unchanged on DPAD_CENTER; retrying with DPAD_RIGHT (stepper/slider fallback)"
       if open_guide_display_panel "_e_panel_${slug}_alt" && navigate_to_node_and_activate "_e_panel_${slug}_alt" "$lbl" 1 0; then
         key KEYCODE_DPAD_RIGHT 0.4
@@ -1911,7 +1967,7 @@ if [ "$panel_ready" -eq 1 ]; then
     if [ -z "$dpct" ]; then
       record_result "E_${slug}" "UNKNOWN" "$ev" "Screenshot diff error: $djson"
       e_unk=$((e_unk + 1))
-    elif python3 -c "import sys; sys.exit(0 if float('$dpct') >= float('$DIFF_MIN_PCT') else 1)" 2>/dev/null; then
+    elif float_ge "$dpct" "$DIFF_MIN_PCT"; then
       record_result "E_${slug}" "PASS" "$ev" "Guide changed ${dpct}% (mean delta ${dmean}, min ${DIFF_MIN_PCT}%)"
       e_pass=$((e_pass + 1))
       prev_img="$OUT/11-toggle-${slug}-guide.png"
@@ -1957,7 +2013,6 @@ if ui_has _f_rail '\bsports?\b' && navigate_to_node_and_activate _f_rail '\bspor
     dump 12-sports || true
     sports_opened=1
   fi
-  # Assumption: if Sports lands on a league hub without "Last 5", try a Table/Standings tab
   if ! ui_has 12-sports 'last\s*5'; then
     if ui_has 12-sports 'standings|table'; then
       navigate_to_node_and_activate 12-sports 'standings|table' 1 1 || true
@@ -1972,12 +2027,7 @@ echo "12-sports labels: $(ui_labels 12-sports 30)"
 if [ "$sports_opened" -eq 0 ]; then
   record_result "F_sports_last5" "UNKNOWN" "12-sports.png/.xml" "Could not navigate to Sports from dump"
 elif ui_has 12-sports 'last\s*5'; then
-  # Assumption: form chips may render as single letters W/D/L (or icons/canvas not in XML)
-  wdl_count=$(python3 -c '
-import json, sys
-items = json.loads(sys.stdin.read() or "[]")
-print(len(items))
-' <<<"$(python3 "$UI_TOOL" find-all "$OUT/12-sports.xml" '^[WDL]$' 2>/dev/null || echo '[]')")
+  wdl_count=$(ui_count_matches 12-sports '^[WDL]$')
   if [ "$wdl_count" -ge 3 ]; then
     record_result "F_sports_last5" "PASS" "12-sports.png/.xml" "Last 5 header found and $wdl_count W/D/L form chip text nodes present"
   else
@@ -2023,11 +2073,7 @@ if [ "$mv_opened" -eq 0 ]; then
 elif ui_has 13-multiview 'swap|fullscreen'; then
   record_result "G_multiview" "PASS" "13-multiview.png/.xml" "Multiview opened with swap/fullscreen action labels exposed"
 else
-  pane_count=$(python3 -c '
-import json, sys
-items = json.loads(sys.stdin.read() or "[]")
-print(len(items))
-' <<<"$(python3 "$UI_TOOL" find-all "$OUT/13-multiview.xml" 'test one|test two|test three|test four|pane|slot|add channel' 2>/dev/null || echo '[]')")
+  pane_count=$(ui_count_matches 13-multiview 'test one|test two|test three|test four|pane|slot|add channel')
   if [ "$pane_count" -ge 2 ]; then
     record_result "G_multiview" "PASS" "13-multiview.png/.xml" "Multiview opened with $pane_count pane/channel nodes exposed"
   else
