@@ -4,7 +4,7 @@
 set -u
 
 OUT="${OUT:-emulator-evidence}"
-PKG="com.nuvio.tv"
+PKG="com.nuvio.livetv"
 ACTIVITY=".MainActivity"
 EMULATOR_DIR="${EMULATOR_DIR:-.github/emulator}"
 HTTP_PORT="${HTTP_PORT:-8000}"
