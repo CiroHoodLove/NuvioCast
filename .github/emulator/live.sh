@@ -597,6 +597,16 @@ print(f"FOCUSED=[{f or \"none\"}] SELECTED=[{s or \"none\"}]")
 ' <<<"$(ui_focus_json "$1")"
 }
 
+focus_coords() {
+  python3 -c '
+import json, sys
+fs = json.loads(sys.stdin.read() or "{}").get("focused", [])
+if fs:
+    b = fs[0].get("bounds", [0,0,0,0])
+    print(f"{fs[0].get(\"cx\",0)} {fs[0].get(\"cy\",0)} {b[0]} {b[1]} {b[2]} {b[3]}")
+' <<<"$(ui_focus_json "$1")"
+}
+
 focused_matches() {
   local xml_name="$1" pattern="$2" include_selected="${3:-0}"
   python3 -c '
@@ -612,6 +622,35 @@ for it in pool:
         sys.exit(0)
 sys.exit(1)
 ' "$pattern" "$include_selected" <<<"$(ui_focus_json "$xml_name")"
+}
+
+# Match focused node either by subtree label OR tight bounds proximity to label
+# (handles Compose form fields whose Text label sits as a sibling of the focusable box).
+focus_matches_or_near() {
+  local xml_name="$1" pattern="$2"
+  if focused_matches "$xml_name" "$pattern" 0; then
+    return 0
+  fi
+  # Guard Save vs Cancel since they sit side-by-side horizontally
+  if printf '%s' "$pattern" | grep -qi 'save' && focused_matches "$xml_name" '\bcancel\b' 0; then
+    return 1
+  fi
+  local target fjson
+  target=$(ui_find "$xml_name" "$pattern" || true)
+  if [ -z "$target" ]; then
+    return 1
+  fi
+  fjson=$(ui_focus_json "$xml_name")
+  python3 -c '
+import json, sys
+fs = json.loads(sys.argv[1]).get("focused", [])
+t = json.loads(sys.argv[2])
+tcx, tcy = t["cx"], t["cy"]
+for f in fs:
+    if abs(f["cx"] - tcx) < 120 and abs(f["cy"] - tcy) < 70:
+        sys.exit(0)
+sys.exit(1)
+' "$fjson" "$target"
 }
 
 has_any_focused() {
@@ -634,21 +673,25 @@ dismiss_ime_if_open() {
 }
 
 clear_focused_field() {
-  # Move to end, try Ctrl+A + DEL, then fallback bounded backspaces
+  # Move to end, try Ctrl+A + DEL
   adb_t shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 </dev/null || true
   adb_t shell input keycombination 113 29 >/dev/null 2>&1 </dev/null || true
   adb_t shell input keyevent KEYCODE_DEL >/dev/null 2>&1 </dev/null || true
   sleep 0.2
 }
 
-type_url() {
-  local url="$1"
-  if ! printf '%s' "$url" | grep -Eq '^[A-Za-z0-9:/._-]+$'; then
-    echo "[WARN] URL contains unexpected characters for input text: $url"
+type_text() {
+  local txt="$1"
+  if ! printf '%s' "$txt" | grep -Eq '^[A-Za-z0-9:/._-]+$'; then
+    echo "[WARN] Text contains unexpected characters for input text: $txt"
     return 1
   fi
-  adb_t shell "input text '$url'" >/dev/null 2>&1 </dev/null || true
+  adb_t shell "input text '$txt'" >/dev/null 2>&1 </dev/null || true
   sleep 0.8
+}
+
+type_url() {
+  type_text "$1"
 }
 
 poll_until_has() {
@@ -752,6 +795,190 @@ print(fs[0]["cy"] if fs else "")
     return 0
   fi
   return 1
+}
+
+# Move strictly vertically along the M3U form's working DPAD_UP/DPAD_DOWN chain.
+# Returns: 0 = matched (or hit fallback_steps with no focus signal), 2 = boundary hit, 1 = not reached.
+move_vertical_to_target() {
+  local dump_name="$1" dir_key="$2" target_re="$3" max_steps="$4" fallback_steps="${5:-0}"
+  local prev_coords cur_coords s
+
+  if focus_matches_or_near "$dump_name" "$target_re"; then
+    echo "[M3U] Already focused on /$target_re/"
+    return 0
+  fi
+
+  prev_coords=$(focus_coords "$dump_name")
+  for s in $(seq 1 "$max_steps"); do
+    key "$dir_key" 0.45
+    dump "$dump_name" || true
+    echo "[M3U] $dir_key step $s: $(focus_summary "$dump_name")"
+    if focus_matches_or_near "$dump_name" "$target_re"; then
+      echo "[M3U] Reached /$target_re/ after $s x $dir_key"
+      return 0
+    fi
+    cur_coords=$(focus_coords "$dump_name")
+    if [ -n "$prev_coords" ] && [ -n "$cur_coords" ] && [ "$cur_coords" = "$prev_coords" ]; then
+      echo "[M3U] Focus stopped moving at step $s x $dir_key (boundary)"
+      return 2
+    fi
+    if [ -z "$cur_coords" ] && [ "$fallback_steps" -gt 0 ] && [ "$s" -ge "$fallback_steps" ]; then
+      echo "[M3U] No focus signal in dump; using hand-verified $fallback_steps x $dir_key for /$target_re/"
+      return 0
+    fi
+    prev_coords="$cur_coords"
+  done
+  return 1
+}
+
+# Open editor on the currently focused M3U form field, type text, verify in dump,
+# then confirm/dismiss the IME cleanly without leaving the form.
+enter_form_field_text() {
+  local dump_base="$1" value="$2" verify_re="$3" open_with_center="${4:-1}"
+  if [ "$open_with_center" = "1" ] && ! is_ime_shown; then
+    key KEYCODE_DPAD_CENTER 0.8
+  fi
+  clear_focused_field
+  type_text "$value"
+  dump "${dump_base}_typed" || true
+
+  if ! ui_has "${dump_base}_typed" "$verify_re"; then
+    echo "[M3U] '$value' not seen in dump; retrying editor open + input once"
+    key KEYCODE_DPAD_CENTER 0.8
+    clear_focused_field
+    type_text "$value"
+    dump "${dump_base}_typed" || true
+  fi
+
+  local verified=0
+  if ui_has "${dump_base}_typed" "$verify_re"; then
+    verified=1
+    echo "[M3U] Verified /$verify_re/ in dump"
+  else
+    echo "[M3U][WARN] Could not verify /$verify_re/ in dump"
+  fi
+
+  if is_ime_shown; then
+    echo "[M3U] Confirming text editor with KEYCODE_ENTER"
+    key KEYCODE_ENTER 0.7
+    dismiss_ime_if_open
+  fi
+  dump "${dump_base}_confirmed" || true
+  echo "[M3U] After confirm: $(focus_summary "${dump_base}_confirmed")"
+  [ "$verified" -eq 1 ]
+}
+
+# Handle the verified "Add M3U Playlist" form focus bug:
+#   DPAD_RIGHT never moves focus. Vertical chain: Name -> EPG -> toggle -> Save.
+#   Playlist URL is reachable ONLY by pressing DPAD_CENTER on Save while URL is
+#   empty -> validation error "Paste the playlist link." jumps focus to Playlist URL.
+fill_add_m3u_form() {
+  echo "[FR] Handling 'Add M3U Playlist' form (with Save-validation focus-jump workaround)"
+  shot 03-m3u-form-open
+  dump 03-m3u-form-open || true
+  echo "[M3U] Initial focus: $(focus_summary 03-m3u-form-open)"
+
+  # 1. Ensure focus starts on Name (top of vertical chain), then type "Test"
+  cp "$OUT/03-m3u-form-open.xml" "$OUT/_m3u_nav.xml"
+  if ! focus_matches_or_near _m3u_nav '^(playlist\s+)?name$'; then
+    move_vertical_to_target _m3u_nav KEYCODE_DPAD_UP '^(playlist\s+)?name$' 5 0 || true
+  fi
+  enter_form_field_text _m3u_name "Test" '\bTest\b' 1 || true
+  shot 03-m3u-after-name
+  cp "$OUT/_m3u_name_confirmed.xml" "$OUT/03-m3u-after-name.xml"
+
+  # 2. Vertical DPAD_DOWN chain: Name -> EPG -> toggle -> Save (3 steps)
+  cp "$OUT/_m3u_name_confirmed.xml" "$OUT/_m3u_to_save.xml"
+  move_vertical_to_target _m3u_to_save KEYCODE_DPAD_DOWN '^save$|\bsave\b' 6 3 || true
+  if focused_matches _m3u_to_save '\bcancel\b' 0; then
+    echo "[M3U][WARN] Focus hit Cancel; shifting left toward Save"
+    key KEYCODE_DPAD_LEFT 0.4
+    dump _m3u_to_save || true
+  fi
+
+  # 3. Press DPAD_CENTER on Save with URL empty -> validation jumps focus to Playlist URL
+  echo "[M3U] Triggering Save validation to jump focus onto Playlist URL"
+  key KEYCODE_DPAD_CENTER 1.0
+  local w
+  for w in 1 2 3 4; do
+    dump 03-m3u-validation-jump || true
+    if ui_has 03-m3u-validation-jump 'paste the playlist link' || \
+       focus_matches_or_near 03-m3u-validation-jump 'playlist\s*url|paste the playlist link'; then
+      break
+    fi
+    sleep 0.6
+  done
+  shot 03-m3u-validation-jump
+  echo "[M3U] After validation jump: $(focus_summary 03-m3u-validation-jump)"
+
+  # 4. Open editor on Playlist URL and type M3U_URL
+  enter_form_field_text _m3u_url "$M3U_URL" 'test\.m3u' 1 || true
+  shot 03-firstrun-after-url
+  cp "$OUT/_m3u_url_confirmed.xml" "$OUT/03-firstrun-after-url.xml"
+  m3u_submitted=1
+
+  # 5. Return to Guide (EPG) link (dump-driven: try DPAD_UP chain first; if we
+  #    land at Name/top without hitting EPG, walk DPAD_DOWN x1 from Name)
+  cp "$OUT/_m3u_url_confirmed.xml" "$OUT/_m3u_to_epg.xml"
+  echo "[M3U] Navigating to Guide (EPG) link from: $(focus_summary _m3u_to_epg)"
+  local epg_re='guide\s*\(epg\)\s*link|epg\s*link|\bepg\b'
+  if ! move_vertical_to_target _m3u_to_epg KEYCODE_DPAD_UP "$epg_re" 6 0; then
+    echo "[M3U] DPAD_UP did not stop on EPG; walking DPAD_DOWN from top (Name -> EPG)"
+    move_vertical_to_target _m3u_to_epg KEYCODE_DPAD_DOWN "$epg_re" 5 1 || true
+  fi
+  shot 04-firstrun-guide-before
+  cp "$OUT/_m3u_to_epg.xml" "$OUT/04-firstrun-guide-before.xml"
+
+  # 6. Open editor on Guide (EPG) link and type EPG_URL
+  if enter_form_field_text _m3u_epg "$EPG_URL" 'epg\.xml' 1; then
+    epg_submitted=1
+  fi
+  shot 04-firstrun-guide
+  cp "$OUT/_m3u_epg_confirmed.xml" "$OUT/04-firstrun-guide.xml"
+
+  # 7. Vertical DPAD_DOWN chain: EPG -> toggle -> Save (2 steps), then submit
+  cp "$OUT/_m3u_epg_confirmed.xml" "$OUT/_m3u_submit.xml"
+  move_vertical_to_target _m3u_submit KEYCODE_DPAD_DOWN '^save$|\bsave\b' 6 2 || true
+  if focused_matches _m3u_submit '\bcancel\b' 0; then
+    echo "[M3U][WARN] Focus hit Cancel; shifting left toward Save"
+    key KEYCODE_DPAD_LEFT 0.4
+    dump _m3u_submit || true
+  fi
+  if ! focused_matches _m3u_submit '\bcancel\b' 0; then
+    echo "[M3U] Submitting form via Save"
+    key KEYCODE_DPAD_CENTER 1.5
+  else
+    echo "[M3U][WARN] Still focused on Cancel; refusing to press DPAD_CENTER"
+    return 1
+  fi
+
+  # Poll up to 16s for form submission transition or validation error
+  local save_retry=0
+  for w in $(seq 1 8); do
+    dump _fr_after || true
+    if ui_has _fr_after 'paste the playlist link'; then
+      shot 03-m3u-save-error; cp "$OUT/_fr_after.xml" "$OUT/03-m3u-save-error.xml"
+      echo "[FR][WARN] Save reported 'Paste the playlist link.' after submit"
+      if [ "$save_retry" -eq 0 ]; then
+        save_retry=1
+        echo "[M3U] Retrying Playlist URL entry once (focus jumped back to URL)"
+        enter_form_field_text _m3u_url_retry "$M3U_URL" 'test\.m3u' 1 || true
+        cp "$OUT/_m3u_url_retry_confirmed.xml" "$OUT/_m3u_resubmit.xml"
+        move_vertical_to_target _m3u_resubmit KEYCODE_DPAD_DOWN '^save$|\bsave\b' 6 3 || true
+        if ! focused_matches _m3u_resubmit '\bcancel\b' 0; then
+          key KEYCODE_DPAD_CENTER 1.5
+          continue
+        fi
+      fi
+      break
+    fi
+    if ui_has _fr_after "$GUIDE_DATA_RE" || ! ui_has _fr_after 'add m3u playlist|guide\s*\(epg\)\s*link'; then
+      echo "[M3U] Form submitted and transitioned away after ~$((w * 2))s"
+      break
+    fi
+    sleep 2
+  done
+  return 0
 }
 
 diff_screenshots() {
@@ -980,18 +1207,24 @@ elif [ "$launch_ready" -ne 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Step 1: Dump-driven First Run state machine
-# Assumption: action verbs (Continue/Next/Save/Add/Finish/Done/Start/etc.)
-# are matched by substring because first-run-flow.md describes their role
-# without quoting exact labels.
+# Step 1: Dump-driven First Run state machine (core onboarding + Live TV setup)
+# Verified flow:
+#   1. "Choose your Nuvio experience" (Essential focused) -> DPAD_CENTER
+#   2. "Choose your home screen layout" (Continue focused) -> DPAD_CENTER
+#   3. Home left rail (Home, Search, Library, Live TV, Sports, Settings) -> Live TV
+#   4. Live TV First Run "Add a playlist to start watching..." / "Get started"
+#   5. "Add a playlist" source picker (M3U focused) -> DPAD_CENTER
+#   6. "Add M3U Playlist" form (vertical chain Name->EPG->toggle->Save;
+#      Save validation jumps focus to Playlist URL)
 # ---------------------------------------------------------------------------
 echo "=== First Run (dump-driven) ==="
 source_done=0
 m3u_submitted=0
 epg_submitted=0
 epg_skipped=0
+entered_live_tv=0
 fr_done=0
-max_fr_steps=20
+max_fr_steps=25
 
 for step in $(seq 1 "$max_fr_steps"); do
   dump _fr || true
@@ -1007,18 +1240,140 @@ for step in $(seq 1 "$max_fr_steps"); do
   echo "[FR step $step] inputs=$input_count | labels=$step_labels | $(focus_summary _fr)"
 
   # Check if already on Live TV guide with playlist/EPG data
-  if ui_has _fr "$GUIDE_DATA_RE" && ! ui_has _fr "$SOURCE_OTHER_RE" && [ "$input_count" -eq 0 ]; then
+  if ui_has _fr "$GUIDE_DATA_RE" && ! ui_has _fr "$SOURCE_OTHER_RE" && ! ui_has _fr 'add m3u playlist' && [ "$input_count" -eq 0 ]; then
     echo "[FR] Landed in Live TV guide with test data!"
     fr_done=1
     break
   fi
 
-  # State A: Welcome / Source choice screen (cards: M3U, Xtream, Stalker, Addon, From phone)
-  if ui_has _fr '\bm3u\b' && ui_has _fr "$SOURCE_OTHER_RE"; then
-    echo "[FR] Detected Source Choice screen"
+  # Core Onboarding 1: "Choose your Nuvio experience" (Essential focused)
+  if ui_has _fr 'choose your nuvio experience'; then
+    echo "[FR] Core onboarding 1: 'Choose your Nuvio experience' -> picking focused card (Essential)"
+    key KEYCODE_DPAD_CENTER 1.2
+    for w in $(seq 1 6); do
+      dump _fr_wait || true
+      if ! ui_has _fr_wait 'choose your nuvio experience'; then
+        break
+      fi
+      sleep 1
+    done
+    continue
+  fi
+
+  # Core Onboarding 2: "Welcome to Nuvio / Choose your home screen layout" (Continue focused)
+  if ui_has _fr 'choose your home screen layout'; then
+    echo "[FR] Core onboarding 2: 'Choose your home screen layout' -> activating Continue"
+    if focused_matches _fr '^continue$' 0; then
+      key KEYCODE_DPAD_CENTER 1.2
+    elif ! navigate_to_node_and_activate _fr '^continue$' 0 1; then
+      key KEYCODE_DPAD_CENTER 1.2
+    fi
+    for w in $(seq 1 6); do
+      dump _fr_wait || true
+      if ! ui_has _fr_wait 'choose your home screen layout'; then
+        break
+      fi
+      sleep 1
+    done
+    continue
+  fi
+
+  # Core Onboarding 3: Home screen left rail (Home, Search, Library, Live TV, Sports, Settings)
+  if [ "$entered_live_tv" -eq 0 ] && \
+     ui_has _fr '\blive tv\b' && \
+     (ui_has _fr '\blibrary\b' || ui_has _fr '\bsearch\b' || ui_has _fr '\bhome\b') && \
+     ! ui_has _fr 'add a playlist|add m3u playlist|get started|choose your'; then
+    echo "[FR] Core onboarding 3: Home screen -> focusing left rail and selecting 'Live TV'"
+    # Focus the left rail first
+    if ! focused_matches _fr '^(home|search|library|live tv|sports|settings)$' 0; then
+      key KEYCODE_DPAD_LEFT 0.7
+      dump _fr_rail || true
+    else
+      cp "$OUT/_fr.xml" "$OUT/_fr_rail.xml"
+    fi
+
+    if focused_matches _fr_rail '^live tv$' 0; then
+      key KEYCODE_DPAD_CENTER 1.5
+    elif has_any_focused _fr_rail; then
+      # Dump-driven vertical walk along the left rail
+      rail_reached=0
+      for rstep in $(seq 1 6); do
+        if focused_matches _fr_rail '^(sports|settings)$' 0; then
+          key KEYCODE_DPAD_UP 0.45
+        else
+          key KEYCODE_DPAD_DOWN 0.45
+        fi
+        dump _fr_rail || true
+        echo "[FR rail $rstep] $(focus_summary _fr_rail)"
+        if focused_matches _fr_rail '^live tv$' 0; then
+          rail_reached=1
+          break
+        fi
+      done
+      if [ "$rail_reached" -eq 1 ]; then
+        key KEYCODE_DPAD_CENTER 1.5
+      elif ! navigate_to_node_and_activate _fr_rail '^live tv$' 1 1; then
+        key KEYCODE_DPAD_CENTER 1.5
+      fi
+    else
+      # No focus exposed in dump: verified sequence is DPAD_DOWN x3 from Home
+      echo "[FR] Rail focus not exposed; using verified DPAD_DOWN x3 from Home -> Live TV"
+      key KEYCODE_DPAD_DOWN 0.45
+      key KEYCODE_DPAD_DOWN 0.45
+      key KEYCODE_DPAD_DOWN 0.45
+      key KEYCODE_DPAD_CENTER 1.5
+    fi
+
+    for w in $(seq 1 8); do
+      dump _fr_wait || true
+      if ui_has _fr_wait 'add a playlist|get started|add m3u playlist|\bm3u\b' || \
+         ui_has _fr_wait "$GUIDE_DATA_RE" || \
+         ! (ui_has _fr_wait '\blibrary\b' && ui_has _fr_wait '\bsearch\b'); then
+        entered_live_tv=1
+        echo "[FR] Entered Live TV flow after ~$w poll(s)"
+        break
+      fi
+      sleep 1
+    done
+    continue
+  fi
+
+  # Live TV First Run 4: "Welcome / Add a playlist to start watching live channels" (Get started focused)
+  if ui_has _fr 'add a playlist to start watching' || \
+     (ui_has _fr '^get started$' && ! ui_has _fr '\bm3u\b' && ! ui_has _fr 'choose your'); then
+    echo "[FR] Live TV welcome screen -> activating 'Get started'"
+    if focused_matches _fr 'get started' 0; then
+      key KEYCODE_DPAD_CENTER 1.2
+    elif ! navigate_to_node_and_activate _fr 'get started' 0 1; then
+      key KEYCODE_DPAD_CENTER 1.2
+    fi
+    for w in $(seq 1 6); do
+      dump _fr_wait || true
+      if ! ui_has _fr_wait 'add a playlist to start watching'; then
+        break
+      fi
+      sleep 1
+    done
+    continue
+  fi
+
+  # Live TV First Run 6: "Add M3U Playlist" form (handled with Save-validation focus-jump workaround)
+  if [ "$m3u_submitted" -eq 0 ] && \
+     (ui_has _fr 'add m3u playlist' || (ui_has _fr 'playlist url' && ui_has _fr 'guide.*epg|epg.*link|include movies')); then
+    fill_add_m3u_form || true
+    continue
+  fi
+
+  # Live TV First Run 5: "Add a playlist" source picker (M3U focused)
+  if ui_has _fr '\bm3u\b' && \
+     (ui_has _fr "$SOURCE_OTHER_RE" || ui_has _fr 'add a playlist') && \
+     ! ui_has _fr 'add m3u playlist|playlist url|guide.*epg'; then
+    echo "[FR] Detected Source Choice screen ('Add a playlist')"
     shot 02-firstrun-source; cp "$OUT/_fr.xml" "$OUT/02-firstrun-source.xml"
-    # M3U is the first card; try D-pad first, fallback tap bounds center
-    if ! navigate_to_node_and_activate _fr '\bm3u\b' 1 1; then
+    # M3U is focused by default; activate directly if focused, else steer D-pad / fallback tap
+    if focused_matches _fr '\bm3u\b' 0; then
+      key KEYCODE_DPAD_CENTER 1.2
+    elif ! navigate_to_node_and_activate _fr '\bm3u\b' 1 1; then
       key KEYCODE_DPAD_UP 0.3
       key KEYCODE_DPAD_LEFT 0.3
       key KEYCODE_DPAD_CENTER 1.2
@@ -1027,7 +1382,8 @@ for step in $(seq 1 "$max_fr_steps"); do
     # Poll briefly for screen transition away from source choice
     for w in $(seq 1 6); do
       dump _fr_wait || true
-      if ! (ui_has _fr_wait '\bm3u\b' && ui_has _fr_wait "$SOURCE_OTHER_RE"); then
+      if ui_has _fr_wait 'add m3u playlist|playlist url' || \
+         ! (ui_has _fr_wait '\bm3u\b' && (ui_has _fr_wait "$SOURCE_OTHER_RE" || ui_has _fr_wait 'add a playlist')); then
         break
       fi
       sleep 1
@@ -1035,14 +1391,13 @@ for step in $(seq 1 "$max_fr_steps"); do
     continue
   fi
 
-  # State B: EPG / Guide step (check BEFORE M3U form since both have EditText)
+  # State B (fallback for separate EPG step, if shown after M3U submit)
   if [ "$epg_submitted" -eq 0 ] && [ "$epg_skipped" -eq 0 ] && \
      ui_has _fr 'epg|xmltv|use playlist guide|guide url|program guide'; then
     echo "[FR] Detected Guide (EPG) step"
     shot 04-firstrun-guide-before; cp "$OUT/_fr.xml" "$OUT/04-firstrun-guide-before.xml"
     epg_inp=$(ui_find_input _fr 'epg|xmltv|guide|url|http' || true)
     if [ -n "$epg_inp" ] && [ "$m3u_submitted" -eq 1 ]; then
-      # Focus EPG URL field, enter URL, verify it appears in dump
       ecx=$(json_field "$epg_inp" cx); ecy=$(json_field "$epg_inp" cy)
       if ! navigate_to_node_and_activate _fr 'epg|xmltv|guide.*url' 0 0; then
         tap_xy "$ecx" "$ecy" 0.6
@@ -1060,7 +1415,6 @@ for step in $(seq 1 "$max_fr_steps"); do
       dismiss_ime_if_open
       dump _fr_epg || true
       shot 04-firstrun-guide; cp "$OUT/_fr_epg.xml" "$OUT/04-firstrun-guide.xml"
-      # Submit EPG step (substring assumption for Continue/Next/Finish/Save/Done/Add)
       if navigate_to_node_and_activate _fr_epg '^(continue|next|finish|done|save|add|apply|confirm|get started|open)' 1 1; then
         epg_submitted=1
       elif navigate_to_node_and_activate _fr_epg 'skip' 1 1; then
@@ -1073,7 +1427,6 @@ for step in $(seq 1 "$max_fr_steps"); do
       sleep 2
       continue
     elif [ "$m3u_submitted" -eq 1 ]; then
-      # No URL field (or playlist already carries one): prefer Skip / Use playlist guide / Continue
       if navigate_to_node_and_activate _fr 'skip|use playlist guide|continue|next|finish|done' 1 1; then
         epg_skipped=1
         shot 04-firstrun-guide; cp "$OUT/_fr.xml" "$OUT/04-firstrun-guide.xml"
@@ -1083,17 +1436,15 @@ for step in $(seq 1 "$max_fr_steps"); do
     fi
   fi
 
-  # State C: M3U URL form
+  # State C (generic EditText fallback if M3U form labels differ)
   if [ "$m3u_submitted" -eq 0 ] && [ "$input_count" -ge 1 ]; then
-    echo "[FR] Detected M3U form ($input_count EditText field(s))"
-    # Prefer the URL field if multiple EditTexts exist (name + URL)
+    echo "[FR] Detected generic M3U form ($input_count EditText field(s))"
     url_inp=$(ui_find_input _fr 'url|m3u|http|playlist url|link|address' || true)
     if [ -z "$url_inp" ]; then
       url_inp=$(ui_find_input _fr "" || true)
     fi
     if [ -n "$url_inp" ]; then
       ucx=$(json_field "$url_inp" cx); ucy=$(json_field "$url_inp" cy)
-      # If already focused on an EditText matching url, use it; else tap the URL EditText
       if ! python3 -c '
 import json, sys
 fs = json.loads(sys.argv[1]).get("focused", [])
@@ -1116,16 +1467,14 @@ sys.exit(0 if ok else 1)
       dismiss_ime_if_open
       dump _fr_m3u || true
       shot 03-firstrun-after-url; cp "$OUT/_fr_m3u.xml" "$OUT/03-firstrun-after-url.xml"
-      # Submit M3U form (substring assumption for Continue/Next/Add/Save/Connect)
       if ! navigate_to_node_and_activate _fr_m3u 'continue|next|add|save|connect|submit|done|ok' 1 1; then
         key KEYCODE_DPAD_DOWN 0.6
         key KEYCODE_DPAD_CENTER 1.5
       fi
       m3u_submitted=1
-      # Poll up to 12s for form transition or error message
       for w in $(seq 1 6); do
         dump _fr_after || true
-        if ui_has _fr_after 'invalid|error|failed|unable'; then
+        if ui_has _fr_after 'invalid|error|failed|unable|paste the playlist link'; then
           echo "[FR][WARN] Possible inline error after M3U submit: $(ui_labels _fr_after 15)"
           break
         fi
@@ -1151,7 +1500,6 @@ sys.exit(0 if ok else 1)
 
   # State E: Finish / Skip / Welcome / Get started button
   if [ "$m3u_submitted" -eq 1 ] && [ "$epg_submitted" -eq 1 ] && ui_has _fr 'skip'; then
-    # Fallback if EPG URL step blocked entry: Skip must not block entry
     echo "[FR] Still seeing Skip after EPG submit; activating Skip"
     if navigate_to_node_and_activate _fr 'skip' 1 1; then
       epg_skipped=1
@@ -1192,14 +1540,12 @@ cat "$HTTP_LOG" 2>/dev/null || true
 
 if [ "$fr_done" -eq 1 ]; then
   record_result "FIRST_RUN" "PASS" "02-firstrun-*.png,05-guide-home.png,http.log" "Reached Live TV guide with test channels/EPG visible (m3u=$m3u_submitted, epg=$epg_submitted, skipped=$epg_skipped)"
-elif ui_has 05-guide-home "$SOURCE_OTHER_RE" || ui_has 05-guide-home 'invalid url'; then
-  record_result "FIRST_RUN" "FAIL" "02-fr-step-*.png,05-guide-home.png,http.log" "Still on First Run or URL error after automation"
+elif ui_has 05-guide-home "$SOURCE_OTHER_RE" || ui_has 05-guide-home 'invalid url|paste the playlist link|choose your nuvio experience|choose your home screen layout'; then
+  record_result "FIRST_RUN" "FAIL" "02-fr-step-*.png,05-guide-home.png,http.log" "Still on onboarding/First Run or URL error after automation"
 else
   record_result "FIRST_RUN" "UNKNOWN" "02-fr-step-*.png,05-guide-home.png,http.log" "Left First Run but test channel/EPG labels not confirmed in dump"
 fi
 
-
-# ---------------------------------------------------------------------------
 # Live streaming loop: push frames to the `live` branch, execute D-pad cmds
 # ---------------------------------------------------------------------------
 echo "=== Live stream loop ==="
