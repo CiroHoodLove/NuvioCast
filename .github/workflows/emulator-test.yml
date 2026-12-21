@@ -146,10 +146,14 @@ jobs:
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
-          target: google-tv
+          api-level: 36
+          target: android-tv
           arch: x86_64
           profile: tv_1080p
+          channel: stable
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
           force-avd-creation: false
           emulator-boot-timeout: 600
           emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none

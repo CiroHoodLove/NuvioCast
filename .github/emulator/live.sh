@@ -772,8 +772,8 @@ ensure_app_foreground() {
   local top_pkg
   top_pkg=$(python3 "$UI_TOOL" top-pkg "$OUT/$dump_name.xml" 2>/dev/null || true)
   if [ "$top_pkg" != "$PKG" ]; then
-    echo "[INFO] Foreground package is '${top_pkg:-unknown}'; relaunching $PKG/$ACTIVITY"
-    adb_t shell am start -W -n "$PKG/$ACTIVITY" >/dev/null 2>&1 </dev/null || true
+    echo "[INFO] Foreground package is '${top_pkg:-unknown}'; relaunching ${RESOLVED:-$PKG/$ACTIVITY}"
+    adb_t shell am start -W -a android.intent.action.MAIN -c "${LAUNCH_CAT:-android.intent.category.LEANBACK_LAUNCHER}" -n "${RESOLVED:-$PKG/$ACTIVITY}" >/dev/null 2>&1 </dev/null || true
     sleep 3
     dump "$dump_name" || true
   fi
@@ -890,28 +890,93 @@ if ! timeout 120s adb ${ADB_ARGS[@]+"${ADB_ARGS[@]}"} install -r "$APK"; then
   exit 1
 fi
 
-adb_t logcat -c >/dev/null 2>&1 </dev/null || true
-adb_t shell am start -W -n "$PKG/$ACTIVITY" >/dev/null 2>&1 </dev/null || true
+# Guard 1: Verify we actually booted an Android TV / Leanback image
+if ! adb_t shell pm list features 2>/dev/null </dev/null | grep -q 'feature:android.software.leanback'; then
+  shot 01-launch || true
+  dump 01-launch || true
+  record_result "SETUP_EMULATOR" "FAIL" "01-launch.png" "Not an Android TV image (missing android.software.leanback)"
+  exit 1
+fi
 
-# Poll until app renders a non-empty UI tree
+# Guard 2: Verify package installed and resolve LEANBACK_LAUNCHER (fallback LAUNCHER)
+if ! adb_t shell pm path "$PKG" >/dev/null 2>&1 </dev/null; then
+  record_result "SETUP_LAUNCH" "FAIL" "logcat.txt" "Package $PKG not installed (check applicationId)"
+  adb_t logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null || true
+  exit 1
+fi
+
+LAUNCH_CAT="android.intent.category.LEANBACK_LAUNCHER"
+RESOLVED=$(adb_t shell cmd package resolve-activity --brief \
+  -a android.intent.action.MAIN -c "$LAUNCH_CAT" "$PKG" 2>/dev/null </dev/null \
+  | tr -d '\r' | tail -n 1 || true)
+if [ -z "$RESOLVED" ] || printf '%s' "$RESOLVED" | grep -qiE 'no activity found|^error'; then
+  LAUNCH_CAT="android.intent.category.LAUNCHER"
+  RESOLVED=$(adb_t shell cmd package resolve-activity --brief \
+    -a android.intent.action.MAIN -c "$LAUNCH_CAT" "$PKG" 2>/dev/null </dev/null \
+    | tr -d '\r' | tail -n 1 || true)
+fi
+if [ -z "$RESOLVED" ] || printf '%s' "$RESOLVED" | grep -qiE 'no activity found|^error'; then
+  adb_t shell pm dump "$PKG" > "$OUT/pm-dump.txt" 2>/dev/null </dev/null || true
+  record_result "SETUP_LAUNCH" "FAIL" "pm-dump.txt" "No LEANBACK_LAUNCHER or LAUNCHER activity found for $PKG"
+  exit 1
+fi
+echo "Resolved launch component: $RESOLVED ($LAUNCH_CAT)"
+
+# Cold-launch with the exact matching category
+adb_t logcat -c >/dev/null 2>&1 </dev/null || true
+START_OUT=$(adb_t shell am start -W -S \
+  -a android.intent.action.MAIN -c "$LAUNCH_CAT" -n "$RESOLVED" 2>&1 </dev/null | tr -d '\r' || true)
+echo "$START_OUT"
+if printf '%s' "$START_OUT" | grep -qiE 'Error:|Error type|does not exist|Status: error|Exception'; then
+  adb_t shell pm dump "$PKG" > "$OUT/pm-dump.txt" 2>/dev/null </dev/null || true
+  adb_t logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null || true
+  shot 01-launch || true
+  record_result "SETUP_LAUNCH" "FAIL" "01-launch.png,pm-dump.txt,logcat.txt" "am start failed: $(printf '%s' "$START_OUT" | tr '\n' ' ')"
+  exit 1
+fi
+
+is_pkg_foreground() {
+  local win act
+  win=$(adb_t shell dumpsys window 2>/dev/null </dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true)
+  if printf '%s' "$win" | grep -q "$PKG"; then
+    return 0
+  fi
+  act=$(adb_t shell dumpsys activity activities 2>/dev/null </dev/null | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' || true)
+  if printf '%s' "$act" | grep -q "$PKG"; then
+    return 0
+  fi
+  return 1
+}
+
+# Poll until BOTH foregrounded in WindowManager/ActivityManager AND UI rendered
+app_fg=0
 launch_ready=0
 for i in $(seq 1 22); do
-  dump 01-launch || true
-  dismiss_system_dialog 01-launch && continue
-  top_pkg=$(python3 "$UI_TOOL" top-pkg "$OUT/01-launch.xml" 2>/dev/null || true)
-  labels=$(ui_labels 01-launch 5)
-  if [ "$top_pkg" = "$PKG" ] && [ -n "$labels" ]; then
-    launch_ready=1
-    echo "[WAIT] App launched and rendered after ~$((i * 2))s"
-    break
+  if is_pkg_foreground; then
+    app_fg=1
+    dump 01-launch || true
+    dismiss_system_dialog 01-launch && continue
+    top_pkg=$(python3 "$UI_TOOL" top-pkg "$OUT/01-launch.xml" 2>/dev/null || true)
+    labels=$(ui_labels 01-launch 5)
+    if [ "$top_pkg" = "$PKG" ] && [ -n "$labels" ]; then
+      launch_ready=1
+      echo "[WAIT] App foregrounded & rendered after ~$((i * 2))s"
+      break
+    fi
   fi
   sleep 2
 done
-shot 01-launch
-echo "01-launch labels: $(ui_labels 01-launch 25)"
-echo "01-launch focus:  $(focus_summary 01-launch)"
-if [ "$launch_ready" -ne 1 ]; then
-  record_result "SETUP_LAUNCH" "UNKNOWN" "01-launch.png,01-launch.xml" "App did not expose non-empty UI labels within 44s"
+shot 01-launch || true
+dump 01-launch || true
+
+# Fail fast if the app never foregrounded — do NOT run First Run on launcher/Settings
+if [ "$app_fg" -ne 1 ]; then
+  adb_t shell dumpsys window 2>/dev/null </dev/null | grep -E 'mCurrentFocus|mFocusedApp' > "$OUT/dumpsys-window.txt" || true
+  adb_t logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null || true
+  record_result "SETUP_LAUNCH" "FAIL" "01-launch.png/.xml,dumpsys-window.txt,logcat.txt" "$PKG never reached foreground (pid=$(adb_t shell pidof "$PKG" 2>/dev/null </dev/null | tr -d '\r' || true))"
+  exit 1
+elif [ "$launch_ready" -ne 1 ]; then
+  record_result "SETUP_LAUNCH" "UNKNOWN" "01-launch.png,01-launch.xml" "$PKG is foregrounded, but UI labels stayed empty after 44s"
 fi
 
 # ---------------------------------------------------------------------------
