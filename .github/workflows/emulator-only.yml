@@ -6,7 +6,7 @@ on:
       apk_tag:
         description: "Release tag holding the x86_64 APK"
         required: false
-        default: "rig-apk-48"
+        default: "rig-apk-48-x86"
 
 jobs:
   emulator-test:
@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p app/build/outputs/apk/full/release
-          gh release download "${{ inputs.apk_tag }}" -R "${{ github.repository }}" -p "*x86_64*.apk" -D app/build/outputs/apk/full/release
+          gh release download "${{ inputs.apk_tag }}" -R "${{ github.repository }}" -p "*x86*.apk" -D app/build/outputs/apk/full/release
           ls -la app/build/outputs/apk/full/release/
 
       - name: Enable KVM
@@ -44,9 +44,9 @@ jobs:
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: 34
           target: android-tv
-          arch: x86_64
+          arch: x86
           profile: tv_1080p
           channel: stable
           cores: 4

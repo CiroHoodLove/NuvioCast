@@ -878,7 +878,7 @@ else
   echo "HTTP server ready (PID=$HTTP_PID) serving $M3U_URL and $EPG_URL"
 fi
 
-APK=$(ls app/build/outputs/apk/full/release/*x86_64*.apk 2>/dev/null | head -1 || true)
+APK=$(ls app/build/outputs/apk/full/release/*x86*.apk 2>/dev/null | head -1 || true)
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
   record_result "SETUP_INSTALL" "FAIL" "results.txt" "x86_64 APK not found"
   exit 1
