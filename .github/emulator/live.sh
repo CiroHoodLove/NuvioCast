@@ -1211,7 +1211,7 @@ git config user.name "rig"
 git config user.email "rig@localhost"
 git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 LAST_SEQ=0
-END=$(( $(date +%s) + 3000 ))
+END=$(( $(date +%s) + 4800 ))
 FRAME_N=0
 while [ "$(date +%s)" -lt "$END" ]; do
   # pull commands
@@ -1225,6 +1225,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
         if [ "$KEYS" = "STOP" ]; then echo "STOP received"; break; fi
         for k in $KEYS; do
           case "$k" in
+            TEXT=*) adb shell input text "${k#TEXT=}" >/dev/null 2>&1 || true ;;
             LONG_*) adb shell input swipe 960 540 960 540 900 >/dev/null 2>&1 || true ;;
             *) adb shell input keyevent "$k" >/dev/null 2>&1 || true ;;
           esac
