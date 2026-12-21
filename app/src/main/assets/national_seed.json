@@ -1,0 +1,2737 @@
+[
+  {
+    "iso": "AFG",
+    "espnId": "5780",
+    "espnName": "Afghanistan",
+    "tsdbId": "140156",
+    "tsdbName": "Afghanistan",
+    "aliases": [
+      "افغانستان",
+      "Afeganistão",
+      "Афганистан",
+      "阿富汗"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/6qwyw21597850099.png"
+  },
+  {
+    "iso": "ALB",
+    "espnId": "585",
+    "espnName": "Albania",
+    "tsdbId": "135981",
+    "tsdbName": "Albania",
+    "aliases": [
+      "Shqipëri"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/b8t4241794971838.png"
+  },
+  {
+    "iso": "ALG",
+    "espnId": "624",
+    "espnName": "Algeria",
+    "tsdbId": "134516",
+    "tsdbName": "Algeria",
+    "aliases": [
+      "Algerien"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/rrwpry1455460218.png"
+  },
+  {
+    "iso": "ASA",
+    "espnId": "4886",
+    "espnName": "American Samoa",
+    "tsdbId": "140249",
+    "tsdbName": "American Samoa",
+    "aliases": [
+      "Samoa Americana",
+      "美属萨摩亚",
+      "Amerika Sāmoa",
+      "Samoa américaines",
+      "Samoa Americane",
+      "Amerikaans-Samoa",
+      "Samoa Amerykańskie",
+      "Американское Самоа"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/4umbsj1600864365.png"
+  },
+  {
+    "iso": "AND",
+    "espnId": "587",
+    "espnName": "Andorra",
+    "tsdbId": "136463",
+    "tsdbName": "Andorra",
+    "aliases": [
+      "Ανδόρα",
+      "андорра",
+      "Андора",
+      "安道尔",
+      "アンドラ",
+      "أندورا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/newuj01794971868.png"
+  },
+  {
+    "iso": "ANG",
+    "espnId": "653",
+    "espnName": "Angola",
+    "tsdbId": "136485",
+    "tsdbName": "Angola",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/bm2gzt1553208021.png"
+  },
+  {
+    "iso": "AIA",
+    "espnId": "8942",
+    "espnName": "Anguilla",
+    "tsdbId": "140262",
+    "tsdbName": "Anguilla",
+    "aliases": [
+      "Анги́лья",
+      "安圭拉"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/lpw5r41791433870.png"
+  },
+  {
+    "iso": "ARG",
+    "espnId": "202",
+    "espnName": "Argentina",
+    "tsdbId": "134509",
+    "tsdbName": "Argentina",
+    "aliases": [
+      "Argentinien",
+      "Аргентина",
+      "アルゼンチン",
+      "الأرجنتين"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/3zplhu1726167477.png"
+  },
+  {
+    "iso": "ARM",
+    "espnId": "579",
+    "espnName": "Armenia",
+    "tsdbId": "136469",
+    "tsdbName": "Armenia",
+    "aliases": [
+      "Հայաստան",
+      "Hayastan",
+      "Армения",
+      "Armenien",
+      "Arménie"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/25zatg1794971902.png"
+  },
+  {
+    "iso": "ARU",
+    "espnId": "2642",
+    "espnName": "Aruba",
+    "tsdbId": "140264",
+    "tsdbName": "Aruba",
+    "aliases": [
+      "Аруба",
+      "阿魯巴"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/fjly6d1600953875.png"
+  },
+  {
+    "iso": "AUS",
+    "espnId": "628",
+    "espnName": "Australia",
+    "tsdbId": "134500",
+    "tsdbName": "Australia",
+    "aliases": [
+      "Australien",
+      "澳大利亚",
+      "Австралия",
+      "オーストラリア",
+      "أستراليا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/eylq8x1781926138.png"
+  },
+  {
+    "iso": "AUT",
+    "espnId": "474",
+    "espnName": "Austria",
+    "tsdbId": "135986",
+    "tsdbName": "Austria",
+    "aliases": [
+      "Österreich",
+      "Autriche",
+      "オーストリア",
+      "Австрия",
+      "النمسا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/874p631628721400.png"
+  },
+  {
+    "iso": "AZE",
+    "espnId": "581",
+    "espnName": "Azerbaijan",
+    "tsdbId": "136455",
+    "tsdbName": "Azerbaijan",
+    "aliases": [
+      "Azərbaycan",
+      "أذربيجان",
+      "Aserbaidschan",
+      "Azerbaïdjan",
+      "アゼルバイジャン",
+      "Азербайджан"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/kr6lkz1552856315.png"
+  },
+  {
+    "iso": "BAH",
+    "espnId": "2640",
+    "espnName": "Bahamas",
+    "tsdbId": "140265",
+    "tsdbName": "Bahamas",
+    "aliases": [
+      "Багамские Острова",
+      "巴哈马"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xbcdza1600953993.png"
+  },
+  {
+    "iso": "BHR",
+    "espnId": "4381",
+    "espnName": "Bahrain",
+    "tsdbId": "140149",
+    "tsdbName": "Bahrain",
+    "aliases": [
+      "البحرين‎",
+      "Bahrajn",
+      "Bahrein",
+      "Бахрейн",
+      "巴林",
+      "בחריין"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/gk0x9c1597850499.png"
+  },
+  {
+    "iso": "BAN",
+    "espnId": "5783",
+    "espnName": "Bangladesh",
+    "tsdbId": "140137",
+    "tsdbName": "Bangladesh",
+    "aliases": [
+      "বাংলাদেশ",
+      "Bangladesch",
+      "Bangladesz",
+      "Бангладеш",
+      "孟加拉国"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ga08v71597850819.png"
+  },
+  {
+    "iso": "BRB",
+    "espnId": "2637",
+    "espnName": "Barbados",
+    "tsdbId": "140266",
+    "tsdbName": "Barbados",
+    "aliases": [
+      "Barbade",
+      "Барбадос",
+      "巴巴多斯"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/nxix7i1728748494.png"
+  },
+  {
+    "iso": "BLR",
+    "espnId": "583",
+    "espnName": "Belarus",
+    "tsdbId": "136454",
+    "tsdbName": "Belarus",
+    "aliases": [
+      "Byelorussia",
+      "Belorussia",
+      "Беларусь",
+      "بيلاروس",
+      "Weißrussland",
+      "White Russia",
+      "Biélorussie",
+      "Белоруссия"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/bz4o2m1552857077.png"
+  },
+  {
+    "iso": "BEL",
+    "espnId": "459",
+    "espnName": "Belgium",
+    "tsdbId": "134515",
+    "tsdbName": "Belgium",
+    "aliases": [
+      "België",
+      "Belgien",
+      "Belgique",
+      "Бельгия"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/8xlvxv1592062265.png"
+  },
+  {
+    "iso": "BLZ",
+    "espnId": "2641",
+    "espnName": "Belize",
+    "tsdbId": "140259",
+    "tsdbName": "Belize",
+    "aliases": [
+      "British Honduras",
+      "伯利兹",
+      "Белиз"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ijxlzb1600954411.png"
+  },
+  {
+    "iso": "BEN",
+    "espnId": "2844",
+    "espnName": "Benin",
+    "tsdbId": "136492",
+    "tsdbName": "Benin",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/an12u91593279487.png"
+  },
+  {
+    "iso": "BER",
+    "espnId": "2643",
+    "espnName": "Bermuda",
+    "tsdbId": "140267",
+    "tsdbName": "Bermuda",
+    "aliases": [
+      "Bermudes",
+      "百慕大",
+      "Бермудские_Острова"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/a0amuq1774759653.png"
+  },
+  {
+    "iso": "BHU",
+    "espnId": "5784",
+    "espnName": "Bhutan",
+    "tsdbId": "140142",
+    "tsdbName": "Bhutan",
+    "aliases": [
+      "འབྲུག་ཡུལ་",
+      "Druk Yul",
+      "بوتان",
+      "Butão",
+      "Бутан",
+      "不丹"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/jq8jwm1597851770.png"
+  },
+  {
+    "iso": "BOL",
+    "espnId": "204",
+    "espnName": "Bolivia",
+    "tsdbId": "136470",
+    "tsdbName": "Bolivia",
+    "aliases": [
+      "Mborivia",
+      "Bolivien",
+      "Боливия",
+      "ボリビア",
+      "بوليفيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/4q6qfm1736571383.png"
+  },
+  {
+    "iso": "BOE",
+    "espnId": "19314",
+    "espnName": "Bonaire",
+    "tsdbId": "140268",
+    "tsdbName": "Bonaire",
+    "aliases": [
+      "Бонэйр",
+      "博奈尔"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/flwbqo1600954995.png"
+  },
+  {
+    "iso": "BIH",
+    "espnId": "452",
+    "espnName": "Bosnia-Herzegovina",
+    "tsdbId": "134510",
+    "tsdbName": "Bosnia-Herzegovina",
+    "aliases": [
+      "Bosnia and Herzegovina",
+      "Bosnia Hercegovina",
+      "Bosna i Hercegovina"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/wtqqst1455463120.png"
+  },
+  {
+    "iso": "BOT",
+    "espnId": "4245",
+    "espnName": "Botswana",
+    "tsdbId": "136490",
+    "tsdbName": "Botswana",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/pxjldf1553207865.png"
+  },
+  {
+    "iso": "BRA",
+    "espnId": "205",
+    "espnName": "Brazil",
+    "tsdbId": "134496",
+    "tsdbName": "Brazil",
+    "aliases": [
+      "Brasil"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/jl6dip1726167280.png"
+  },
+  {
+    "iso": "BVI",
+    "espnId": "2644",
+    "espnName": "British Virgin Islands",
+    "tsdbId": "140269",
+    "tsdbName": "British Virgin Islands",
+    "aliases": [
+      "BVI",
+      "Britische Jungferninseln",
+      "Îles Vierges britanniques",
+      "Виргинские Острова (Великобритания)",
+      "英屬維爾京群島"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1lr4nx1600955147.png"
+  },
+  {
+    "iso": "BUL",
+    "espnId": "462",
+    "espnName": "Bulgaria",
+    "tsdbId": "136461",
+    "tsdbName": "Bulgaria",
+    "aliases": [
+      "България",
+      "Bulgarien"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/e433xm1794972147.png"
+  },
+  {
+    "iso": "BKA",
+    "espnId": "2845",
+    "espnName": "Burkina Faso",
+    "tsdbId": "136474",
+    "tsdbName": "Burkina Faso",
+    "aliases": [
+      "Upper Volta"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/y38bkz1742102697.png"
+  },
+  {
+    "iso": "BDI",
+    "espnId": "5779",
+    "espnName": "Burundi",
+    "tsdbId": "136499",
+    "tsdbName": "Burundi",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/gru5fp1593280015.png"
+  },
+  {
+    "iso": "CAM",
+    "espnId": "5518",
+    "espnName": "Cambodia",
+    "tsdbId": "140140",
+    "tsdbName": "Cambodia",
+    "aliases": [
+      "柬埔寨",
+      "Camboja",
+      "Kampuchea",
+      "កម្ពុជា",
+      "Cambodge",
+      "كمبوديا",
+      "Kambodscha",
+      "Kambodża"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xie69i1742101652.png"
+  },
+  {
+    "iso": "CMR",
+    "espnId": "656",
+    "espnName": "Cameroon",
+    "tsdbId": "134498",
+    "tsdbName": "Cameroon",
+    "aliases": [
+      "Kamerun",
+      "Cameroun"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/txqspw1455463989.png"
+  },
+  {
+    "iso": "CAN",
+    "espnId": "206",
+    "espnName": "Canada",
+    "tsdbId": "140073",
+    "tsdbName": "Canada",
+    "aliases": [
+      "Kanada",
+      "Канада",
+      "加拿大",
+      "קנדה",
+      "كندا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/2t631f1595154867.png"
+  },
+  {
+    "iso": "CPV",
+    "espnId": "2597",
+    "espnName": "Cape Verde",
+    "tsdbId": "136477",
+    "tsdbName": "Cape Verde",
+    "aliases": [
+      "Cabo Verde"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5jn0o71593280376.png"
+  },
+  {
+    "iso": "CAY",
+    "espnId": "2646",
+    "espnName": "Cayman Islands",
+    "tsdbId": "140270",
+    "tsdbName": "Cayman Islands",
+    "aliases": [
+      "Îles Caïmans",
+      "開曼群島",
+      "Острова Кайман"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/i7n45x1600955238.png"
+  },
+  {
+    "iso": "CTA",
+    "espnId": "10528",
+    "espnName": "Central African Republic",
+    "tsdbId": "136497",
+    "tsdbName": "Central African Republic",
+    "aliases": [
+      "CAR"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/zhqnbk1553348771.png"
+  },
+  {
+    "iso": "CHA",
+    "espnId": "8941",
+    "espnName": "Chad",
+    "tsdbId": "139988",
+    "tsdbName": "Chad",
+    "aliases": [
+      "Tchad"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xx6cvo1728748744.png"
+  },
+  {
+    "iso": "CHI",
+    "espnId": "207",
+    "espnName": "Chile",
+    "tsdbId": "134499",
+    "tsdbName": "Chile",
+    "aliases": [
+      "Chili",
+      "Чили",
+      "チリ",
+      "تشيلي"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5xjsy41591988732.png"
+  },
+  {
+    "iso": "CHN",
+    "espnId": "658",
+    "espnName": "China",
+    "tsdbId": "134579",
+    "tsdbName": "China",
+    "aliases": [
+      "中国",
+      "中华人民共和国",
+      "الصين",
+      "Китай"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/pycrnz1710606856.png"
+  },
+  {
+    "iso": "TPE",
+    "espnId": "14561",
+    "espnName": "Chinese Taipei",
+    "tsdbId": "140147",
+    "tsdbName": "Chinese Taipei",
+    "aliases": [
+      "Taiwan",
+      "Republic of China",
+      "臺灣",
+      "台灣",
+      "Тайва́нь"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/j3pmwk1760929279.png"
+  },
+  {
+    "iso": "COL",
+    "espnId": "208",
+    "espnName": "Colombia",
+    "tsdbId": "134501",
+    "tsdbName": "Colombia",
+    "aliases": [
+      "Kolumbien",
+      "Colombie",
+      "Колумбия",
+      "コロンビア",
+      "كولومبيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/4ymyku1691180081.png"
+  },
+  {
+    "iso": "COM",
+    "espnId": "8601",
+    "espnName": "Comoros",
+    "tsdbId": "136512",
+    "tsdbName": "Comoros",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/cpwhxs1553349019.png"
+  },
+  {
+    "iso": "CGO",
+    "espnId": "4276",
+    "espnName": "Congo",
+    "tsdbId": "136480",
+    "tsdbName": "Congo",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/rieszn1728748814.png"
+  },
+  {
+    "iso": "COD",
+    "espnId": "2850",
+    "espnName": "Congo DR",
+    "tsdbId": "136475",
+    "tsdbName": "DR Congo",
+    "aliases": [
+      "DR Congo",
+      "Democratic Republic Of Congo",
+      "Dr Congo"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/s85jjw1728749022.png"
+  },
+  {
+    "iso": "COK",
+    "espnId": "4884",
+    "espnName": "Cook Islands",
+    "tsdbId": "140250",
+    "tsdbName": "Cook Islands",
+    "aliases": [
+      "Kūki"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/r3nsoz1737953407.png"
+  },
+  {
+    "iso": "CRC",
+    "espnId": "214",
+    "espnName": "Costa Rica",
+    "tsdbId": "134505",
+    "tsdbName": "Costa Rica",
+    "aliases": [
+      "Kostaryka",
+      "Коста-Рика"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/bss90a1637840151.png"
+  },
+  {
+    "iso": "CRO",
+    "espnId": "477",
+    "espnName": "Croatia",
+    "tsdbId": "133912",
+    "tsdbName": "Croatia",
+    "aliases": [
+      "Croácia"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/84cfeg1789271106.png"
+  },
+  {
+    "iso": "CUB",
+    "espnId": "2647",
+    "espnName": "Cuba",
+    "tsdbId": "140173",
+    "tsdbName": "Cuba",
+    "aliases": [
+      "Kuba",
+      "古巴",
+      "Куба",
+      "كوبا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/v89t931724137434.png"
+  },
+  {
+    "iso": "CUW",
+    "espnId": "11678",
+    "espnName": "Curaçao",
+    "tsdbId": "140271",
+    "tsdbName": "Curaçao",
+    "aliases": [
+      "Curacao"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/itygvb1600955363.png"
+  },
+  {
+    "iso": "CYP",
+    "espnId": "445",
+    "espnName": "Cyprus",
+    "tsdbId": "136451",
+    "tsdbName": "Cyprus",
+    "aliases": [
+      "Κύπρος",
+      "Kıbrıs",
+      "Republik Zypern",
+      "Chypre",
+      "Республика Кипр",
+      "キプロス"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/g3slx61589798705.png"
+  },
+  {
+    "iso": "CZE",
+    "espnId": "450",
+    "espnName": "Czechia",
+    "tsdbId": "133904",
+    "tsdbName": "Czech Republic",
+    "aliases": [
+      "Czech Republic",
+      "República Tcheca"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1o0cx31654205806.png"
+  },
+  {
+    "iso": "DEN",
+    "espnId": "479",
+    "espnName": "Denmark",
+    "tsdbId": "133906",
+    "tsdbName": "Denmark",
+    "aliases": [
+      "Danmark",
+      "Дания",
+      "الدنمارك",
+      "Dänemark",
+      "デンマーク"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/e13arj1717365623.png"
+  },
+  {
+    "iso": "DJI",
+    "espnId": "5775",
+    "espnName": "Djibouti",
+    "tsdbId": "136513",
+    "tsdbName": "Djibouti",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/r36qew1732338994.png"
+  },
+  {
+    "iso": "DMA",
+    "espnId": "13582",
+    "espnName": "Dominica",
+    "tsdbId": "140272",
+    "tsdbName": "Dominica",
+    "aliases": [
+      "Dominika",
+      "Доминика",
+      "多米尼克"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/jor1nx1728748936.png"
+  },
+  {
+    "iso": "DOM",
+    "espnId": "2649",
+    "espnName": "Dominican Republic",
+    "tsdbId": "140273",
+    "tsdbName": "Dominican Republic",
+    "aliases": [
+      "多明尼加",
+      "Доминиканская Республика",
+      "Repubblica Dominicana",
+      "Dominicaanse Republiek",
+      "Dominikana",
+      "República Dominicana"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/tnvu6e1774758597.png"
+  },
+  {
+    "iso": "ECU",
+    "espnId": "209",
+    "espnName": "Ecuador",
+    "tsdbId": "134507",
+    "tsdbName": "Ecuador",
+    "aliases": [
+      "Équateur",
+      "Equador",
+      "Эквадор",
+      "エクアドル",
+      "الإكوادور"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/47wv2y1591989301.png"
+  },
+  {
+    "iso": "EGY",
+    "espnId": "2620",
+    "espnName": "Egypt",
+    "tsdbId": "136138",
+    "tsdbName": "Egypt",
+    "aliases": [
+      "مُنتخب مَــصـر‎"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/uheyzo1742102234.png"
+  },
+  {
+    "iso": "SLV",
+    "espnId": "2650",
+    "espnName": "El Salvador",
+    "tsdbId": "140174",
+    "tsdbName": "El Salvador",
+    "aliases": [
+      "Сальвадор",
+      "Salwador",
+      "السلفادور",
+      "萨尔瓦多"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/kgm1u21794973520.png"
+  },
+  {
+    "iso": "ENG",
+    "espnId": "448",
+    "espnName": "England",
+    "tsdbId": "133914",
+    "tsdbName": "England",
+    "aliases": [
+      "Angleterre",
+      "Англия",
+      "イングランド",
+      "إنجلترا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/vf5ttc1726166739.png"
+  },
+  {
+    "iso": "EQG",
+    "espnId": "8938",
+    "espnName": "Equatorial Guinea",
+    "tsdbId": "136481",
+    "tsdbName": "Equatorial Guinea",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5y4hdl1728749891.png"
+  },
+  {
+    "iso": "ERI",
+    "espnId": "5774",
+    "espnName": "Eritrea",
+    "tsdbId": "140185",
+    "tsdbName": "Eritrea",
+    "aliases": [
+      "ኤርትራ",
+      "إريتريا",
+      "Эритрея",
+      "Eritreia",
+      "Erytrea"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ryolcd1598647196.png"
+  },
+  {
+    "iso": "EST",
+    "espnId": "444",
+    "espnName": "Estonia",
+    "tsdbId": "136453",
+    "tsdbName": "Estonia",
+    "aliases": [
+      "Eesti",
+      "Эстония",
+      "Estonie",
+      "Estland",
+      "إستونيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/n43zxi1730303815.png"
+  },
+  {
+    "iso": "SWZ",
+    "espnId": "6686",
+    "espnName": "Eswatini",
+    "tsdbId": "136501",
+    "tsdbName": "Eswatini",
+    "aliases": [
+      "Swaziland"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/c46mz91742102274.png"
+  },
+  {
+    "iso": "ETH",
+    "espnId": "5777",
+    "espnName": "Ethiopia",
+    "tsdbId": "136483",
+    "tsdbName": "Ethiopia",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5byztx1728749764.png"
+  },
+  {
+    "iso": "FRO",
+    "espnId": "447",
+    "espnName": "Faroe Islands",
+    "tsdbId": "136466",
+    "tsdbName": "Faroe Islands",
+    "aliases": [
+      "Føroyar",
+      "Færøerne",
+      "جزر فارو",
+      "フェロー諸島",
+      "Фарерские острова"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/pjs0io1552936544.png"
+  },
+  {
+    "iso": "FIJ",
+    "espnId": "4862",
+    "espnName": "Fiji",
+    "tsdbId": "140257",
+    "tsdbName": "Fiji",
+    "aliases": [
+      "Figi",
+      "Fidżi",
+      "Фиджи",
+      "斐济"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/vsrxul1600867989.png"
+  },
+  {
+    "iso": "FIN",
+    "espnId": "458",
+    "espnName": "Finland",
+    "tsdbId": "136468",
+    "tsdbName": "Finland",
+    "aliases": [
+      "Suomi",
+      "Finnland",
+      "Finlande",
+      "Финляндия",
+      "فنلندا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/wgvfd21730303889.png"
+  },
+  {
+    "iso": "FRA",
+    "espnId": "478",
+    "espnName": "France",
+    "tsdbId": "133913",
+    "tsdbName": "France",
+    "aliases": [
+      "Frankreich",
+      "Francija",
+      "Франция",
+      "フランス",
+      "فرنسا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ejx5za1788198941.png"
+  },
+  {
+    "iso": "GAB",
+    "espnId": "4231",
+    "espnName": "Gabon",
+    "tsdbId": "136478",
+    "tsdbName": "Gabon",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/7y283y1732340182.png"
+  },
+  {
+    "iso": "GAM",
+    "espnId": "7368",
+    "espnName": "Gambia",
+    "tsdbId": "136508",
+    "tsdbName": "Gambia",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1mjbil1742102551.png"
+  },
+  {
+    "iso": "GEO",
+    "espnId": "584",
+    "espnName": "Georgia",
+    "tsdbId": "135930",
+    "tsdbName": "Georgia",
+    "aliases": [
+      "Sakartvelo",
+      "Georgien"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/bhwotj1654205067.png"
+  },
+  {
+    "iso": "GER",
+    "espnId": "481",
+    "espnName": "Germany",
+    "tsdbId": "133907",
+    "tsdbName": "Germany",
+    "aliases": [
+      "Deutschland",
+      "Allemagne",
+      "Германия",
+      "ドイツ",
+      "ألمانيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1xysi51726167152.png"
+  },
+  {
+    "iso": "GHA",
+    "espnId": "4469",
+    "espnName": "Ghana",
+    "tsdbId": "134513",
+    "tsdbName": "Ghana",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/j589xw1751526124.png"
+  },
+  {
+    "iso": "GIB",
+    "espnId": "16721",
+    "espnName": "Gibraltar",
+    "tsdbId": "136464",
+    "tsdbName": "Gibraltar",
+    "aliases": [
+      "Гибралтар",
+      "جبل طارق",
+      "直布罗陀"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/l5eevk1655237355.png"
+  },
+  {
+    "iso": "GRE",
+    "espnId": "455",
+    "espnName": "Greece",
+    "tsdbId": "133902",
+    "tsdbName": "Greece",
+    "aliases": [
+      "Ελλάδα",
+      "Griechenland",
+      "Grèce",
+      "Греция",
+      "اليونان"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/8vlrs21794972577.png"
+  },
+  {
+    "iso": "GRN",
+    "espnId": "2651",
+    "espnName": "Grenada",
+    "tsdbId": "140275",
+    "tsdbName": "Grenada",
+    "aliases": [
+      "Гренада",
+      "格林纳达"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5f67qy1600963168.png"
+  },
+  {
+    "iso": "GUM",
+    "espnId": "10529",
+    "espnName": "Guam",
+    "tsdbId": "140029",
+    "tsdbName": "Guam",
+    "aliases": [
+      "Guåhan",
+      "グアム",
+      "غوام",
+      "Gvam",
+      "Гуам",
+      "關島. Γκουάμ"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1dnhx31594126566.png"
+  },
+  {
+    "iso": "GUA",
+    "espnId": "2652",
+    "espnName": "Guatemala",
+    "tsdbId": "140260",
+    "tsdbName": "Guatemala",
+    "aliases": [
+      "Гватемала",
+      "危地马拉"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/qrnbik1791433961.png"
+  },
+  {
+    "iso": "GUI",
+    "espnId": "2847",
+    "espnName": "Guinea",
+    "tsdbId": "136479",
+    "tsdbName": "Guinea",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/tzuwnp1742102469.png"
+  },
+  {
+    "iso": "GNB",
+    "espnId": "8602",
+    "espnName": "Guinea-Bissau",
+    "tsdbId": "136493",
+    "tsdbName": "Guinea-Bissau",
+    "aliases": [
+      "Guinea Bissau"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/a2bosp1553349732.png"
+  },
+  {
+    "iso": "GUY",
+    "espnId": "2653",
+    "espnName": "Guyana",
+    "tsdbId": "140277",
+    "tsdbName": "Guyana",
+    "aliases": [
+      "Guiana",
+      "Гайана",
+      "圭亚那"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/c1b9691724137326.png"
+  },
+  {
+    "iso": "HAI",
+    "espnId": "2654",
+    "espnName": "Haiti",
+    "tsdbId": "140175",
+    "tsdbName": "Haiti",
+    "aliases": [
+      "Hayti",
+      "Ayiti",
+      "هايتي",
+      "Гаити",
+      "海地"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/gml8wx1598135302.png"
+  },
+  {
+    "iso": "HON",
+    "espnId": "215",
+    "espnName": "Honduras",
+    "tsdbId": "134508",
+    "tsdbName": "Honduras",
+    "aliases": [
+      "Гондурас",
+      "洪都拉斯"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/wuu4fp1718413719.png"
+  },
+  {
+    "iso": "HKG",
+    "espnId": "1928",
+    "espnName": "Hong Kong",
+    "tsdbId": "140150",
+    "tsdbName": "Hong Kong",
+    "aliases": [
+      "香港",
+      "Гонконг",
+      "Hongkong"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/yu6i0d1718412351.png"
+  },
+  {
+    "iso": "HUN",
+    "espnId": "480",
+    "espnName": "Hungary",
+    "tsdbId": "135987",
+    "tsdbName": "Hungary",
+    "aliases": [
+      "Magyarország",
+      "Ungarn",
+      "Hongrie",
+      "Венгрия",
+      "ハンガリー",
+      "المجر"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/czo4md1794972600.png"
+  },
+  {
+    "iso": "ISL",
+    "espnId": "470",
+    "espnName": "Iceland",
+    "tsdbId": "135988",
+    "tsdbName": "Iceland",
+    "aliases": [
+      "Ísland",
+      "Islande",
+      "Исландия",
+      "アイスランド"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xc6kuy1742982312.png"
+  },
+  {
+    "iso": "IND",
+    "espnId": "4385",
+    "espnName": "India",
+    "tsdbId": "140157",
+    "tsdbName": "India",
+    "aliases": [
+      "ભારત",
+      "ভারত",
+      "भारत",
+      "ಭಾರತ",
+      "ਭਾਰਤ",
+      "இந்தியா",
+      "بھارت",
+      "Indien",
+      "Индия",
+      "印度"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/kgpver1597857601.png"
+  },
+  {
+    "iso": "IDN",
+    "espnId": "4895",
+    "espnName": "Indonesia",
+    "tsdbId": "140164",
+    "tsdbName": "Indonesia",
+    "aliases": [
+      "إندونيسيا",
+      "Indonesien",
+      "אינדונזיה",
+      "Indonezja",
+      "Индонезия",
+      "印度尼西亚"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/hkg0st1656933330.png"
+  },
+  {
+    "iso": "IRN",
+    "espnId": "469",
+    "espnName": "Iran",
+    "tsdbId": "134511",
+    "tsdbName": "Iran",
+    "aliases": [
+      "ایران",
+      "Persia",
+      "إيران",
+      "Irão",
+      "Иран",
+      "伊朗"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/uttpvw1455465617.png"
+  },
+  {
+    "iso": "IRQ",
+    "espnId": "4375",
+    "espnName": "Iraq",
+    "tsdbId": "140148",
+    "tsdbName": "Iraq",
+    "aliases": [
+      "اَلْعِرَاق‎",
+      "عێراق‎",
+      "Irak",
+      "Iraque",
+      "Ирак",
+      "伊拉克"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/aqidfn1742100110.png"
+  },
+  {
+    "iso": "ISR",
+    "espnId": "461",
+    "espnName": "Israel",
+    "tsdbId": "135931",
+    "tsdbName": "Israel",
+    "aliases": [
+      "יִשְׂרָאֵל‎",
+      "إسرائيل",
+      "Израиль"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/me4lfd1515700405.png"
+  },
+  {
+    "iso": "ITA",
+    "espnId": "162",
+    "espnName": "Italy",
+    "tsdbId": "133910",
+    "tsdbName": "Italy",
+    "aliases": [
+      "Italia",
+      "Italien",
+      "Италия",
+      "إيطاليا",
+      "イタリア"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/fxijcp1726167035.png"
+  },
+  {
+    "iso": "CIV",
+    "espnId": "4789",
+    "espnName": "Ivory Coast",
+    "tsdbId": "134502",
+    "tsdbName": "Ivory Coast",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/rwxuuu1455465643.png"
+  },
+  {
+    "iso": "JAM",
+    "espnId": "1038",
+    "espnName": "Jamaica",
+    "tsdbId": "140037",
+    "tsdbName": "Jamaica",
+    "aliases": [
+      "Jumieka",
+      "Jamaika",
+      "جامايكا",
+      "Jamajka",
+      "Ямайка"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/v6mk4r1594321722.png"
+  },
+  {
+    "iso": "JPN",
+    "espnId": "627",
+    "espnName": "Japan",
+    "tsdbId": "134503",
+    "tsdbName": "Japan",
+    "aliases": [
+      "日本国",
+      "Japon",
+      "Japão",
+      "Япония",
+      "اليابان"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ffsyxz1591989843.png"
+  },
+  {
+    "iso": "JOR",
+    "espnId": "2917",
+    "espnName": "Jordan",
+    "tsdbId": "140145",
+    "tsdbName": "Jordan",
+    "aliases": [
+      "Jordania"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/59fo2s1742100034.png"
+  },
+  {
+    "iso": "KAZ",
+    "espnId": "2619",
+    "espnName": "Kazakhstan",
+    "tsdbId": "136449",
+    "tsdbName": "Kazakhstan",
+    "aliases": [
+      "Қазақстан",
+      "Казахстан",
+      "Kasachstan",
+      "كازاخستان"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/h3wfj01552944956.png"
+  },
+  {
+    "iso": "KEN",
+    "espnId": "2848",
+    "espnName": "Kenya",
+    "tsdbId": "136506",
+    "tsdbName": "Kenya",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/r5ew131705942099.png"
+  },
+  {
+    "iso": "KOS",
+    "espnId": "18272",
+    "espnName": "Kosovo",
+    "tsdbId": "136518",
+    "tsdbName": "Kosovo",
+    "aliases": [
+      "Kosova",
+      "Косова",
+      "Косово",
+      "كوسوفو"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/i3wq751730304457.png"
+  },
+  {
+    "iso": "KUW",
+    "espnId": "841",
+    "espnName": "Kuwait",
+    "tsdbId": "140144",
+    "tsdbName": "Kuwait",
+    "aliases": [
+      "الكويت‎",
+      "Kuwejt",
+      "Кувейт",
+      "科威特"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ep080d1597861076.png"
+  },
+  {
+    "iso": "KGZ",
+    "espnId": "6724",
+    "espnName": "Kyrgyz Republic",
+    "tsdbId": "140158",
+    "tsdbName": "Kyrgyzstan",
+    "aliases": [
+      "Kyrgyzstan",
+      "Кыргызстан",
+      "Киргизия",
+      "Кыргыз Республикасы",
+      "Kirghizia",
+      "Kirgisistan",
+      "Kirgistan",
+      "Quirguistão",
+      "吉尔吉斯斯坦"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/cfkqn81645455743.png"
+  },
+  {
+    "iso": "LIB",
+    "espnId": "4388",
+    "espnName": "Lebanon",
+    "tsdbId": "140166",
+    "tsdbName": "Lebanon",
+    "aliases": [
+      "لبنان",
+      "Libanon",
+      "לבנון",
+      "Ливан",
+      "黎巴嫩"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/r4tooj1597862894.png"
+  },
+  {
+    "iso": "LES",
+    "espnId": "6640",
+    "espnName": "Lesotho",
+    "tsdbId": "136505",
+    "tsdbName": "Lesotho",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/dp8xjj1553372349.png"
+  },
+  {
+    "iso": "LBR",
+    "espnId": "4205",
+    "espnName": "Liberia",
+    "tsdbId": "136502",
+    "tsdbName": "Liberia",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/53c4011645302407.png"
+  },
+  {
+    "iso": "LBY",
+    "espnId": "2621",
+    "espnName": "Libya",
+    "tsdbId": "136489",
+    "tsdbName": "Libya",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/zmx1de1553368954.png"
+  },
+  {
+    "iso": "LIE",
+    "espnId": "589",
+    "espnName": "Liechtenstein",
+    "tsdbId": "136467",
+    "tsdbName": "Liechtenstein",
+    "aliases": [
+      "Лихтенштейн",
+      "リヒテンシュタイン",
+      "ليختنشتاين"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/gv79y21794972763.png"
+  },
+  {
+    "iso": "LTU",
+    "espnId": "460",
+    "espnName": "Lithuania",
+    "tsdbId": "136459",
+    "tsdbName": "Lithuania",
+    "aliases": [
+      "Lietuva",
+      "Литва",
+      "Litauen",
+      "Lituanie"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ukapsd1689197167.png"
+  },
+  {
+    "iso": "LUX",
+    "espnId": "582",
+    "espnName": "Luxembourg",
+    "tsdbId": "136458",
+    "tsdbName": "Luxembourg",
+    "aliases": [
+      "Lëtzebuerg",
+      "Luxemburgo",
+      "Люксембург",
+      "ルクセンブルク"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/nsakoo1713725395.png"
+  },
+  {
+    "iso": "MAC",
+    "espnId": "6722",
+    "espnName": "Macau",
+    "tsdbId": "140135",
+    "tsdbName": "Macau",
+    "aliases": [
+      "Macao",
+      "澳門",
+      "Makau",
+      "Макао"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/dj6u171597863545.png"
+  },
+  {
+    "iso": "MAD",
+    "espnId": "5533",
+    "espnName": "Madagascar",
+    "tsdbId": "136509",
+    "tsdbName": "Madagascar",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ucdnf21718412893.png"
+  },
+  {
+    "iso": "MWI",
+    "espnId": "4325",
+    "espnName": "Malawi",
+    "tsdbId": "136494",
+    "tsdbName": "Malawi",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/dr3txb1718412985.png"
+  },
+  {
+    "iso": "MAS",
+    "espnId": "2405",
+    "espnName": "Malaysia",
+    "tsdbId": "140138",
+    "tsdbName": "Malaysia",
+    "aliases": [
+      "ماليزيا",
+      "Malezja",
+      "Malásia",
+      "Малайзия",
+      "马来西亚"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/opqzci1597866541.png"
+  },
+  {
+    "iso": "MDV",
+    "espnId": "4390",
+    "espnName": "Maldives",
+    "tsdbId": "140030",
+    "tsdbName": "Maldives",
+    "aliases": [
+      "The Maldives",
+      "ދިވެހިރާއްޖެ",
+      "Malediven",
+      "Malediwy",
+      "Maldivas",
+      "Мальдивы"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/br2lo81594127001.png"
+  },
+  {
+    "iso": "MLI",
+    "espnId": "2849",
+    "espnName": "Mali",
+    "tsdbId": "134580",
+    "tsdbName": "Mali",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/urrruy1455465656.png"
+  },
+  {
+    "iso": "MLT",
+    "espnId": "453",
+    "espnName": "Malta",
+    "tsdbId": "136465",
+    "tsdbName": "Malta",
+    "aliases": [
+      "Malte",
+      "Мальта",
+      "مالطا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/w3knbf1790356155.png"
+  },
+  {
+    "iso": "MTQ",
+    "espnId": "2728",
+    "espnName": "Martinique",
+    "tsdbId": "140278",
+    "tsdbName": "Martinique",
+    "aliases": [
+      "Martinica",
+      "Martynika",
+      "Мартиника",
+      "马提尼克"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/eka0vx1728750119.png"
+  },
+  {
+    "iso": "MTN",
+    "espnId": "8940",
+    "espnName": "Mauritania",
+    "tsdbId": "136500",
+    "tsdbName": "Mauritania",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/fhgyir1742103524.png"
+  },
+  {
+    "iso": "MRI",
+    "espnId": "5534",
+    "espnName": "Mauritius",
+    "tsdbId": "136514",
+    "tsdbName": "Mauritius",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/h8etay1795756967.png"
+  },
+  {
+    "iso": "MEX",
+    "espnId": "203",
+    "espnName": "Mexico",
+    "tsdbId": "134497",
+    "tsdbName": "Mexico",
+    "aliases": [
+      "المكسيك",
+      "Mexiko",
+      "Meksyk",
+      "Мексика",
+      "墨西哥"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/3rmosi1748525208.png"
+  },
+  {
+    "iso": "MDA",
+    "espnId": "483",
+    "espnName": "Moldova",
+    "tsdbId": "136460",
+    "tsdbName": "Moldova",
+    "aliases": [
+      "Молдова",
+      "Молдавия",
+      "Moldau",
+      "Moldavie",
+      "モルドバ",
+      "مولدوفا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/uekgmv1794972896.png"
+  },
+  {
+    "iso": "MGL",
+    "espnId": "8663",
+    "espnName": "Mongolia",
+    "tsdbId": "140133",
+    "tsdbName": "Mongolia",
+    "aliases": [
+      "Монгол Улс",
+      "ᠮᠤᠩᠭᠤᠯ ᠤᠯᠤᠰ",
+      "منغوليا",
+      "Mongolei",
+      "Монголия",
+      "蒙古国"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/fj7pq11597867085.png"
+  },
+  {
+    "iso": "MNE",
+    "espnId": "6775",
+    "espnName": "Montenegro",
+    "tsdbId": "136462",
+    "tsdbName": "Montenegro",
+    "aliases": [
+      "Crne Gore",
+      "Црне Горе",
+      "Черногория",
+      "モンテネグロ",
+      "الجبل الأسود"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/dywswx1552859263.png"
+  },
+  {
+    "iso": "MAR",
+    "espnId": "2869",
+    "espnName": "Morocco",
+    "tsdbId": "136139",
+    "tsdbName": "Morocco",
+    "aliases": [
+      "المغرب‎",
+      "ⵍⵎⵖⵔⵉⴱ",
+      "Maroc",
+      "Marokko",
+      "Maroko",
+      "Marrocos",
+      "Марокко"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/hbmwkj1731791275.png"
+  },
+  {
+    "iso": "MOZ",
+    "espnId": "8939",
+    "espnName": "Mozambique",
+    "tsdbId": "136487",
+    "tsdbName": "Mozambique",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/jpbvy51742102860.png"
+  },
+  {
+    "iso": "MYA",
+    "espnId": "6770",
+    "espnName": "Myanmar",
+    "tsdbId": "140160",
+    "tsdbName": "Myanmar",
+    "aliases": [
+      "Burma",
+      "မြန်မာ",
+      "মিয়ানমার",
+      "ميانمار",
+      "Mjanma",
+      "Мьянма",
+      "缅甸"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/amvyub1742100977.png"
+  },
+  {
+    "iso": "NAM",
+    "espnId": "6725",
+    "espnName": "Namibia",
+    "tsdbId": "136503",
+    "tsdbName": "Namibia",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5n2at51795757191.png"
+  },
+  {
+    "iso": "NED",
+    "espnId": "449",
+    "espnName": "Netherlands",
+    "tsdbId": "133905",
+    "tsdbName": "Netherlands",
+    "aliases": [
+      "The Netherlands",
+      "Holland",
+      "Nederlands",
+      "Pays-Bas",
+      "Niederlande",
+      "Países Baixos",
+      "Nizozemska"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1p0hr41593787110.png"
+  },
+  {
+    "iso": "NCD",
+    "espnId": "4888",
+    "espnName": "New Caledonia",
+    "tsdbId": "140248",
+    "tsdbName": "New Caledonia",
+    "aliases": [
+      "Nouvelle-Calédonie",
+      "Nuova Caledonia",
+      "Nieuw-Caledonië",
+      "Nowa Kaledonia",
+      "Nova Caledónia",
+      "Новая Каледония",
+      "新喀里多尼亚"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/a3zw7d1600863994.png"
+  },
+  {
+    "iso": "NZL",
+    "espnId": "2666",
+    "espnName": "New Zealand",
+    "tsdbId": "137449",
+    "tsdbName": "New Zealand",
+    "aliases": [
+      "Aotearoa",
+      "Neuseeland",
+      "Новая Зеландия",
+      "新西兰",
+      "Nouvelle-Zélande",
+      "Nueva Zeland",
+      "ニュージーランド"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/91xpk81742982935.png"
+  },
+  {
+    "iso": "NCA",
+    "espnId": "2658",
+    "espnName": "Nicaragua",
+    "tsdbId": "140261",
+    "tsdbName": "Nicaragua",
+    "aliases": [
+      "Никарагуа",
+      "尼加拉瓜",
+      "ニカラグア"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/up3xrd1718413389.png"
+  },
+  {
+    "iso": "NIG",
+    "espnId": "8937",
+    "espnName": "Niger",
+    "tsdbId": "136491",
+    "tsdbName": "Niger",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/9pmaes1553349468.png"
+  },
+  {
+    "iso": "NGA",
+    "espnId": "657",
+    "espnName": "Nigeria",
+    "tsdbId": "134512",
+    "tsdbName": "Nigeria",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/qruyxr1455466056.png"
+  },
+  {
+    "iso": "MKD",
+    "espnId": "463",
+    "espnName": "North Macedonia",
+    "tsdbId": "136457",
+    "tsdbName": "North Macedonia",
+    "aliases": [
+      "Macedonia",
+      "FYR Macedonia",
+      "Република Северна Македонија",
+      "Republika e Maqedonisë së Veriut",
+      "Nordmazedonien",
+      "Macédoine du Nord",
+      "北マケドニア"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/v6xfhn1552943846.png"
+  },
+  {
+    "iso": "NIR",
+    "espnId": "586",
+    "espnName": "Northern Ireland",
+    "tsdbId": "135984",
+    "tsdbName": "Northern Ireland",
+    "aliases": [
+      "Ulster",
+      "Tuaisceart Éireann",
+      "Irlande du Nord",
+      "Nordirland",
+      "Irlanda do Norte",
+      "Северная Ирландия",
+      "北アイルランド",
+      "أيرلندا الشمالية"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/pratdm1515531815.png"
+  },
+  {
+    "iso": "NOR",
+    "espnId": "464",
+    "espnName": "Norway",
+    "tsdbId": "136516",
+    "tsdbName": "Norway",
+    "aliases": [
+      "Norge",
+      "Noreg",
+      "Norwegen",
+      "Norvège",
+      "Noruega",
+      "Норвегия",
+      "ノルウェー",
+      "النرويج"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/gyfn811591973155.png"
+  },
+  {
+    "iso": "OMA",
+    "espnId": "2841",
+    "espnName": "Oman",
+    "tsdbId": "140155",
+    "tsdbName": "Oman",
+    "aliases": [
+      "عمان",
+      "Omã",
+      "Оман",
+      "阿曼"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/93swiy1597934984.png"
+  },
+  {
+    "iso": "PAK",
+    "espnId": "5781",
+    "espnName": "Pakistan",
+    "tsdbId": "140141",
+    "tsdbName": "Pakistan",
+    "aliases": [
+      "باكستان",
+      "پاکستان",
+      "ਪਾਕਿਸਤਾਨ",
+      "巴基斯坦",
+      "Пакистан",
+      "Paquistão"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/0iri471776184809.png"
+  },
+  {
+    "iso": "PLE",
+    "espnId": "6167",
+    "espnName": "Palestine",
+    "tsdbId": "140154",
+    "tsdbName": "Palestine",
+    "aliases": [
+      "فلسطين",
+      "Palästina",
+      "Palestyna",
+      "Palestina",
+      "Палестина",
+      "巴勒斯坦国"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/9yg9m81788244138.png"
+  },
+  {
+    "iso": "PAN",
+    "espnId": "2659",
+    "espnName": "Panama",
+    "tsdbId": "136141",
+    "tsdbName": "Panama",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/asp2ck1715849700.png"
+  },
+  {
+    "iso": "PNG",
+    "espnId": "4885",
+    "espnName": "Papua New Guinea",
+    "tsdbId": "140256",
+    "tsdbName": "Papua New Guinea",
+    "aliases": [
+      "Papua Niugini",
+      "PNG",
+      "Papua Nuova Guinea",
+      "Papoea-Nieuw-Guinea",
+      "Papua-Nowa Gwinea",
+      "Papua-Nova Guiné",
+      "Папуа — Новая Гвинея",
+      "巴布亚新几内亚"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/344x1y1600867638.png"
+  },
+  {
+    "iso": "PAR",
+    "espnId": "210",
+    "espnName": "Paraguay",
+    "tsdbId": "136471",
+    "tsdbName": "Paraguay",
+    "aliases": [
+      "Paraguái",
+      "Парагвай",
+      "パラグアイ",
+      "باراغواي"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/khgav41553419195.png"
+  },
+  {
+    "iso": "PER",
+    "espnId": "211",
+    "espnName": "Peru",
+    "tsdbId": "136162",
+    "tsdbName": "Peru",
+    "aliases": [
+      "Perou",
+      "Перу",
+      "ペルー",
+      "بيرو",
+      "Piruw"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/unszat1529144812.png"
+  },
+  {
+    "iso": "PHI",
+    "espnId": "7347",
+    "espnName": "Philippines",
+    "tsdbId": "140031",
+    "tsdbName": "Philippines",
+    "aliases": [
+      "The Philippines",
+      "Pilipinas",
+      "Philippinen",
+      "Филиппины",
+      "Filipinas"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ex5qfc1594127607.png"
+  },
+  {
+    "iso": "POL",
+    "espnId": "471",
+    "espnName": "Poland",
+    "tsdbId": "133901",
+    "tsdbName": "Poland",
+    "aliases": [
+      "Polska",
+      "Polen",
+      "Pologne",
+      "Polónia",
+      "Польша",
+      "ポーランド",
+      "بولندا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ttvrxy1455466076.png"
+  },
+  {
+    "iso": "POR",
+    "espnId": "482",
+    "espnName": "Portugal",
+    "tsdbId": "133908",
+    "tsdbName": "Portugal",
+    "aliases": [
+      "Португалия",
+      "葡萄牙",
+      "ポルトガル",
+      "البرتغال"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/swqvpy1455466083.png"
+  },
+  {
+    "iso": "PUR",
+    "espnId": "11766",
+    "espnName": "Puerto Rico",
+    "tsdbId": "140280",
+    "tsdbName": "Puerto Rico",
+    "aliases": [
+      "Porto Rico",
+      "Portoryko",
+      "Пуэрто-Рико",
+      "波多黎各"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/k5yg341718413296.png"
+  },
+  {
+    "iso": "QAT",
+    "espnId": "4398",
+    "espnName": "Qatar",
+    "tsdbId": "136472",
+    "tsdbName": "Qatar",
+    "aliases": [
+      "قطر",
+      "Katar",
+      "Catar",
+      "Катар",
+      "カタール"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/rs3ir31642708685.png"
+  },
+  {
+    "iso": "IRL",
+    "espnId": "476",
+    "espnName": "Republic of Ireland",
+    "tsdbId": "133911",
+    "tsdbName": "Ireland",
+    "aliases": [
+      "Ireland",
+      "Éire",
+      "Irland",
+      "Irlande"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/3vq2cl1679073105.png"
+  },
+  {
+    "iso": "ROU",
+    "espnId": "473",
+    "espnName": "Romania",
+    "tsdbId": "135980",
+    "tsdbName": "Romania",
+    "aliases": [
+      "Rumänien",
+      "Roumanie",
+      "Romênia",
+      "Румыния",
+      "ルーマニア",
+      "رومانيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/w903wb1689198300.png"
+  },
+  {
+    "iso": "RUS",
+    "espnId": "454",
+    "espnName": "Russia",
+    "tsdbId": "133903",
+    "tsdbName": "Russia",
+    "aliases": [
+      "Росси́я",
+      "Rossiya",
+      "روسيا",
+      "Rusland",
+      "Russie",
+      "Росія",
+      "俄罗斯",
+      "ロシア"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/nz50i51689197440.png"
+  },
+  {
+    "iso": "RWA",
+    "espnId": "2851",
+    "espnName": "Rwanda",
+    "tsdbId": "136504",
+    "tsdbName": "Rwanda",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/vevw681553350238.png"
+  },
+  {
+    "iso": "SMR",
+    "espnId": "588",
+    "espnName": "San Marino",
+    "tsdbId": "136452",
+    "tsdbName": "San Marino",
+    "aliases": [
+      "Сан-Марино",
+      "サンマリノ",
+      "سان مارينو"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xzfjp91794973082.png"
+  },
+  {
+    "iso": "STP",
+    "espnId": "11808",
+    "espnName": "Sao Tome and Principe",
+    "tsdbId": "136510",
+    "tsdbName": "São Tomé and Príncipe",
+    "aliases": [
+      "Sao Tome",
+      "São Tomé and Príncipe"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/lx7d211742003939.png"
+  },
+  {
+    "iso": "KSA",
+    "espnId": "655",
+    "espnName": "Saudi Arabia",
+    "tsdbId": "136137",
+    "tsdbName": "Saudi Arabia",
+    "aliases": [
+      "المنتخب العربي السعودي لكرة القدم‎"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/24xwpq1594125742.png"
+  },
+  {
+    "iso": "SCO",
+    "espnId": "580",
+    "espnName": "Scotland",
+    "tsdbId": "136450",
+    "tsdbName": "Scotland",
+    "aliases": [
+      "Alba",
+      "Schottland",
+      "Écosse",
+      "Escócia",
+      "Шотландия",
+      "スコットランド",
+      "اسكتلندا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/3691i11552945146.png"
+  },
+  {
+    "iso": "SEN",
+    "espnId": "654",
+    "espnName": "Senegal",
+    "tsdbId": "136143",
+    "tsdbName": "Senegal",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/slayb01780546342.png"
+  },
+  {
+    "iso": "SRB",
+    "espnId": "6757",
+    "espnName": "Serbia",
+    "tsdbId": "136140",
+    "tsdbName": "Serbia",
+    "aliases": [
+      "Србија",
+      "Srbija",
+      "Serbien",
+      "Sérvia",
+      "Сербия",
+      "セルビア",
+      "صربيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/3b178f1794971718.png"
+  },
+  {
+    "iso": "SEY",
+    "espnId": "6726",
+    "espnName": "Seychelles",
+    "tsdbId": "136507",
+    "tsdbName": "Seychelles",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/3ry8131732339096.png"
+  },
+  {
+    "iso": "SLE",
+    "espnId": "8600",
+    "espnName": "Sierra Leone",
+    "tsdbId": "136496",
+    "tsdbName": "Sierra Leone",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/s5xkvt1609717477.png"
+  },
+  {
+    "iso": "SIN",
+    "espnId": "4384",
+    "espnName": "Singapore",
+    "tsdbId": "140152",
+    "tsdbName": "Singapore",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/cpctsg1597743506.png"
+  },
+  {
+    "iso": "SMA",
+    "espnId": "18243",
+    "espnName": "Sint Maarten",
+    "tsdbId": "140284",
+    "tsdbName": "St Maarten",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/5a2vju1600974345.png"
+  },
+  {
+    "iso": "SVK",
+    "espnId": "468",
+    "espnName": "Slovakia",
+    "tsdbId": "135983",
+    "tsdbName": "Slovakia",
+    "aliases": [
+      "Slovensko",
+      "Slowakei",
+      "Slovaquie",
+      "Eslováquia",
+      "Словакия",
+      "スロバキア",
+      "سلوفاكيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/lcf7is1794971603.png"
+  },
+  {
+    "iso": "SVN",
+    "espnId": "472",
+    "espnName": "Slovenia",
+    "tsdbId": "136456",
+    "tsdbName": "Slovenia",
+    "aliases": [
+      "Slovenija",
+      "Slowenien",
+      "Slovénie",
+      "Eslovénia",
+      "Словения",
+      "スロベニア",
+      "سلوفينيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/qb3msw1794971363.png"
+  },
+  {
+    "iso": "SOL",
+    "espnId": "4861",
+    "espnName": "Solomon Islands",
+    "tsdbId": "140253",
+    "tsdbName": "Solomon Islands",
+    "aliases": [
+      "Isole Salomone",
+      "所罗门群岛",
+      "Salomonseilanden",
+      "Wyspy Salomona",
+      "Ilhas Salomão",
+      "Соломоновы Острова"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/7x08r51600866606.png"
+  },
+  {
+    "iso": "SOM",
+    "espnId": "5776",
+    "espnName": "Somalia",
+    "tsdbId": "140186",
+    "tsdbName": "Somalia",
+    "aliases": [
+      "Soomaaliya",
+      "الصومال‎",
+      "Сомали",
+      "索马里"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/y6z9fn1598647934.png"
+  },
+  {
+    "iso": "RSA",
+    "espnId": "467",
+    "espnName": "South Africa",
+    "tsdbId": "136482",
+    "tsdbName": "South Africa",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xjz9j91553368824.png"
+  },
+  {
+    "iso": "KOR",
+    "espnId": "451",
+    "espnName": "South Korea",
+    "tsdbId": "134517",
+    "tsdbName": "South Korea",
+    "aliases": [
+      "كوريا الجنوبية",
+      "한국",
+      "韓國",
+      "대한민국m 大韓民國",
+      "Südkorea",
+      "Republic of Korea",
+      "קוריאה הדרומית",
+      "Korea Południowa",
+      "Coreia do Sul",
+      "Республика Корея",
+      "大韩民国",
+      "Korea Republic"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/a8nqfs1589564916.png"
+  },
+  {
+    "iso": "SSD",
+    "espnId": "14075",
+    "espnName": "South Sudan",
+    "tsdbId": "136511",
+    "tsdbName": "South Sudan",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/mo5t971553350704.png"
+  },
+  {
+    "iso": "ESP",
+    "espnId": "164",
+    "espnName": "Spain",
+    "tsdbId": "133909",
+    "tsdbName": "Spain",
+    "aliases": [
+      "España",
+      "Spanien",
+      "Espagne",
+      "Espanha",
+      "Испания",
+      "スペイン",
+      "إسبانيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ncgqyr1726166942.png"
+  },
+  {
+    "iso": "SRI",
+    "espnId": "5782",
+    "espnName": "Sri Lanka",
+    "tsdbId": "140143",
+    "tsdbName": "Sri Lanka",
+    "aliases": [
+      "Ceylon",
+      "ශ්‍රී ලංකා",
+      "இலங்கை",
+      "سريلانكا",
+      "Шри-Ланка",
+      "斯里兰卡"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/1nz2oj1718412011.png"
+  },
+  {
+    "iso": "SKN",
+    "espnId": "2662",
+    "espnName": "St. Kitts and Nevis",
+    "tsdbId": "140281",
+    "tsdbName": "St Kitts and Nevis",
+    "aliases": [
+      "Saint Kitts and Nevis"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/hjl5781600973144.png"
+  },
+  {
+    "iso": "LCA",
+    "espnId": "2661",
+    "espnName": "St. Lucia",
+    "tsdbId": "140282",
+    "tsdbName": "St Lucia",
+    "aliases": [
+      "Saint Lucia"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/2x86cj1774756550.png"
+  },
+  {
+    "iso": "SMN",
+    "espnId": "10596",
+    "espnName": "St. Martin",
+    "tsdbId": "140288",
+    "tsdbName": "St Martin",
+    "aliases": [
+      "Saint Martin",
+      "Saint-Martin"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/0l8n3j1718413842.png"
+  },
+  {
+    "iso": "VIN",
+    "espnId": "13584",
+    "espnName": "St. Vincent and the Grenadines",
+    "tsdbId": "140283",
+    "tsdbName": "St Vincent and the Grenadines",
+    "aliases": [
+      "Saint Vincent and the Grenadines"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/ok8hqd1728750207.png"
+  },
+  {
+    "iso": "SUD",
+    "espnId": "4319",
+    "espnName": "Sudan",
+    "tsdbId": "136495",
+    "tsdbName": "Sudan",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/b2pm8l1728750407.png"
+  },
+  {
+    "iso": "SUR",
+    "espnId": "2664",
+    "espnName": "Suriname",
+    "tsdbId": "140285",
+    "tsdbName": "Suriname",
+    "aliases": [
+      "Суринам",
+      "苏利南"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/fpwsu31600976268.png"
+  },
+  {
+    "iso": "SWE",
+    "espnId": "466",
+    "espnName": "Sweden",
+    "tsdbId": "133916",
+    "tsdbName": "Sweden",
+    "aliases": [
+      "Sverige",
+      "Schweden",
+      "Suède",
+      "Suécia",
+      "Швеция",
+      "スウェーデン",
+      "السويد"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/vz05091794973140.png"
+  },
+  {
+    "iso": "SUI",
+    "espnId": "475",
+    "espnName": "Switzerland",
+    "tsdbId": "134506",
+    "tsdbName": "Switzerland",
+    "aliases": [
+      "Helvetia",
+      "Suisse",
+      "Schweiz",
+      "Svizzera",
+      "Suíça",
+      "Швейцария",
+      "スイス",
+      "سويسرا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/z1l3ww1794973212.png"
+  },
+  {
+    "iso": "SYR",
+    "espnId": "4380",
+    "espnName": "Syria",
+    "tsdbId": "140032",
+    "tsdbName": "Syria",
+    "aliases": [
+      "سوريا",
+      "Syrien",
+      "Síria",
+      "Сирия"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/xt04qs1742099920.png"
+  },
+  {
+    "iso": "TAH",
+    "espnId": "4863",
+    "espnName": "Tahiti",
+    "tsdbId": "140252",
+    "tsdbName": "Tahiti",
+    "aliases": [
+      "French Polynesia",
+      "法属玻里尼西亚",
+      "Французская Полинезия",
+      "Polinésia Francesa",
+      "Polinezja Francuska",
+      "Frans-Polynesië",
+      "Polinesia francese",
+      "Polynésie française"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/nfmoqp1600866065.png"
+  },
+  {
+    "iso": "TJK",
+    "espnId": "6723",
+    "espnName": "Tajikistan",
+    "tsdbId": "140159",
+    "tsdbName": "Tajikistan",
+    "aliases": [
+      "塔吉克斯坦",
+      "Tajiquistão",
+      "Tadschikistan",
+      "Tadżykistan",
+      "Тоҷикистон",
+      "Таджикистан",
+      "طاجيكستان"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/op54g41597936877.png"
+  },
+  {
+    "iso": "TAN",
+    "espnId": "5778",
+    "espnName": "Tanzania",
+    "tsdbId": "136498",
+    "tsdbName": "Tanzania",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/uovpkm1742103070.png"
+  },
+  {
+    "iso": "THA",
+    "espnId": "4396",
+    "espnName": "Thailand",
+    "tsdbId": "140162",
+    "tsdbName": "Thailand",
+    "aliases": [
+      "Siam",
+      "ประเทศไทย",
+      "泰国",
+      "Таиланд",
+      "Tailândia",
+      "Tajlandia"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/mx57ux1597937566.png"
+  },
+  {
+    "iso": "TOG",
+    "espnId": "4356",
+    "espnName": "Togo",
+    "tsdbId": "136484",
+    "tsdbName": "Togo",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/0jke8x1553368727.png"
+  },
+  {
+    "iso": "TRI",
+    "espnId": "2627",
+    "espnName": "Trinidad and Tobago",
+    "tsdbId": "140176",
+    "tsdbName": "Trinidad and Tobago",
+    "aliases": [
+      "Trinidad",
+      "ترينيداد وتوباغو",
+      "Trinidad und Tobago",
+      "Trynidad i Tobago",
+      "Тринидад и Тобаго",
+      "特立尼达和多巴哥"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/x0uq8u1598135774.png"
+  },
+  {
+    "iso": "TUN",
+    "espnId": "659",
+    "espnName": "Tunisia",
+    "tsdbId": "136142",
+    "tsdbName": "Tunisia",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/7r89rg1526727277.png"
+  },
+  {
+    "iso": "TKM",
+    "espnId": "7507",
+    "espnName": "Turkmenistan",
+    "tsdbId": "140165",
+    "tsdbName": "Turkmenistan",
+    "aliases": [
+      "Түркменистан",
+      "Turkmenia",
+      "تركمانستان",
+      "Turquemenistão",
+      "Туркмения",
+      "土库曼斯坦"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/8z5f421597942002.png"
+  },
+  {
+    "iso": "TUR",
+    "espnId": "465",
+    "espnName": "Türkiye",
+    "tsdbId": "135985",
+    "tsdbName": "Turkey",
+    "aliases": [
+      "Turkey",
+      "Türkei",
+      "Turquie",
+      "Турция",
+      "トルコ",
+      "تركيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/vhi9951794738535.png"
+  },
+  {
+    "iso": "USVI",
+    "espnId": "2645",
+    "espnName": "US Virgin Islands",
+    "tsdbId": "140287",
+    "tsdbName": "US Virgin Islands",
+    "aliases": [
+      "United States Virgin Islands"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/168a7h1600976809.png"
+  },
+  {
+    "iso": "UGA",
+    "espnId": "4211",
+    "espnName": "Uganda",
+    "tsdbId": "136486",
+    "tsdbName": "Uganda",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/vgb3iv1553368586.png"
+  },
+  {
+    "iso": "UKR",
+    "espnId": "457",
+    "espnName": "Ukraine",
+    "tsdbId": "133915",
+    "tsdbName": "Ukraine",
+    "aliases": [
+      "Україна",
+      "Ukrayina",
+      "Ucrânia",
+      "Украина",
+      "أوكرانيا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/k36g2e1591982718.png"
+  },
+  {
+    "iso": "UAE",
+    "espnId": "4397",
+    "espnName": "United Arab Emirates",
+    "tsdbId": "140163",
+    "tsdbName": "United Arab Emirates",
+    "aliases": [
+      "Uae",
+      "الإمارات العربية المتحدة‎",
+      "UAE",
+      "الإمارات",
+      "Vereinigte Arabische Emirate",
+      "VAE",
+      "Zjednoczone Emiraty Arabskie",
+      "ZEA",
+      "Emirados Árabes Unidos",
+      "EAU",
+      "Объединённые Арабские Эмираты",
+      "ОАЭ",
+      "Эмираты",
+      "פאראייניגטע אראבישע עמיראטן",
+      "阿拉伯联合酋长国"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/tua6w31713725676.png"
+  },
+  {
+    "iso": "USA",
+    "espnId": "660",
+    "espnName": "United States",
+    "tsdbId": "134514",
+    "tsdbName": "USA",
+    "aliases": [
+      "Estados Unidos",
+      "USMNT",
+      "United States of America",
+      "الولايات المتحدة",
+      "Vereinigte Staaten",
+      "ארצות הברית",
+      "Stany Zjednoczone",
+      "Соединённые Штаты Америки",
+      "США",
+      "美国",
+      "USA",
+      "Usa"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/21f0oi1597948195.png"
+  },
+  {
+    "iso": "URU",
+    "espnId": "212",
+    "espnName": "Uruguay",
+    "tsdbId": "134504",
+    "tsdbName": "Uruguay",
+    "aliases": [
+      "Uruguai",
+      "Уругвай",
+      "ウルグアイ",
+      "الأوروغواي"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/6vjbr11726167756.png"
+  },
+  {
+    "iso": "UZB",
+    "espnId": "2570",
+    "espnName": "Uzbekistan",
+    "tsdbId": "140151",
+    "tsdbName": "Uzbekistan",
+    "aliases": [
+      "Oʻzbekiston",
+      "Узбекистан",
+      "乌兹别克斯坦",
+      "Uzbequistão",
+      "Usbekistan",
+      "أوزبكستان"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/u5bgze1597943605.png"
+  },
+  {
+    "iso": "VAN",
+    "espnId": "4864",
+    "espnName": "Vanuatu",
+    "tsdbId": "140254",
+    "tsdbName": "Vanuatu",
+    "aliases": [
+      "Вануату",
+      "瓦努阿图"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/akn7zj1600867049.png"
+  },
+  {
+    "iso": "VEN",
+    "espnId": "213",
+    "espnName": "Venezuela",
+    "tsdbId": "136473",
+    "tsdbName": "Venezuela",
+    "aliases": [
+      "Венесуэла",
+      "ベネズエラ",
+      "فنزويلا"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/x167yg1690791367.png"
+  },
+  {
+    "iso": "VIE",
+    "espnId": "7349",
+    "espnName": "Vietnam",
+    "tsdbId": "140161",
+    "tsdbName": "Vietnam",
+    "aliases": [
+      "Việt Nam",
+      "Wietnam",
+      "Vietnã",
+      "Вьетнам",
+      "越南"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/i18iu41597944056.png"
+  },
+  {
+    "iso": "WAL",
+    "espnId": "578",
+    "espnName": "Wales",
+    "tsdbId": "135982",
+    "tsdbName": "Wales",
+    "aliases": [
+      "Cymru",
+      "Pays de Galles",
+      "País de Gales",
+      "Уэльс",
+      "ウェールズ",
+      "ويلز"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/pdayn21591983222.png"
+  },
+  {
+    "iso": "YEM",
+    "espnId": "6014",
+    "espnName": "Yemen",
+    "tsdbId": "140153",
+    "tsdbName": "Yemen",
+    "aliases": [
+      "اليمن",
+      "Jemen",
+      "תימן",
+      "Iémen",
+      "Йемен",
+      "也门"
+    ],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/n3qewy1597944058.png"
+  },
+  {
+    "iso": "ZAM",
+    "espnId": "4277",
+    "espnName": "Zambia",
+    "tsdbId": "136476",
+    "tsdbName": "Zambia",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/yvh0al1553349957.png"
+  },
+  {
+    "iso": "ZIM",
+    "espnId": "4214",
+    "espnName": "Zimbabwe",
+    "tsdbId": "136488",
+    "tsdbName": "Zimbabwe",
+    "aliases": [],
+    "badge": "https://r2.thesportsdb.com/images/media/team/badge/zargnl1718412654.png"
+  }
+]

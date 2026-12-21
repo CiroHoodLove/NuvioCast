@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Premier démarrage (Surface 6) -->
+    <string name="first_run_welcome">Bienvenue</string>
+    <string name="first_run_welcome_line">Ajoutez une playlist pour commencer à regarder les chaînes en direct.</string>
+    <string name="first_run_get_started">Commencer</string>
+    <string name="first_run_add_playlist">Ajouter une playlist</string>
+    <string name="first_run_from_phone">Depuis le téléphone</string>
+    <string name="first_run_scan_phone">Scannez avec votre téléphone sur le même Wi-Fi</string>
+    <string name="first_run_phone_connected">Téléphone connecté. Terminez sur votre téléphone.</string>
+    <string name="first_run_phone_timeout">Le téléphone ne s\'est pas connecté</string>
+    <string name="first_run_show_code_again">Afficher le code à nouveau</string>
+    <string name="first_run_back">Retour</string>
+    <string name="first_run_guide_waiting">Guide : en attente</string>
+    <string name="first_run_guide_reading">Guide : lecture</string>
+    <string name="first_run_guide_found_stage">Guide : trouvé</string>
+    <string name="first_run_channels_found">Playlist : %1$d chaînes trouvées</string>
+    <string name="first_run_could_not_import">Import impossible</string>
+    <string name="first_run_retry">Réessayer</string>
+    <string name="first_run_edit_details">Modifier les détails</string>
+    <string name="first_run_guide_found">Guide trouvé dans votre playlist</string>
+    <string name="first_run_opening_live_tv">Ouverture de la TV en direct</string>
+    <string name="first_run_opening_sports">Ouverture de Sports</string>
+    <string name="first_run_add_tv_guide">Ajouter un guide TV</string>
+    <string name="first_run_add_guide">Ajouter le guide</string>
+    <string name="first_run_add_a_guide">Ajouter un guide</string>
+    <string name="first_run_skip_for_now">Ignorer pour l\'instant</string>
+    <string name="first_run_guide_note">Vous pourrez toujours ajouter ou modifier un guide plus tard dans les Réglages.</string>
+    <string name="first_run_could_not_read_guide">Guide illisible</string>
+    <string name="first_run_channels_still_play">Les chaînes fonctionnent toujours.</string>
+    <string name="first_run_reason_channels_still_play">%1$s · Les chaînes fonctionnent toujours.</string>
+    <string name="first_run_waiting_phone">En attente de votre téléphone…</string>
+</resources>

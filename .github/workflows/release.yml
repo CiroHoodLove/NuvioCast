@@ -1,0 +1,210 @@
+name: Release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        options: [test, stable]
+        default: test
+      version:
+        description: "Version name (test example 1.2.0-beta.6.22, stable example 1.2.0)"
+        type: string
+        required: true
+      notes:
+        description: "Release notes"
+        type: string
+        required: false
+        default: ""
+      source_ref:
+        description: "Commit SHA or branch to build (rollback: paste the Source SHA from an older release)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build
+  cancel-in-progress: false
+
+jobs:
+  release-build:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/emulator /usr/local/lib/android/sdk/system-images /usr/local/lib/android/sdk/platforms/android-33 /usr/local/lib/android/sdk/platforms/android-34 /usr/local/lib/android/sdk/platforms/android-35 /usr/local/lib/android/sdk/build-tools/33.0.0 /usr/local/lib/android/sdk/build-tools/34.0.0 /usr/local/lib/android/sdk/build-tools/35.0.0 || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Cache Gradle build outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-
+
+      - name: Cache native builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.gradle/caches/nuvio-vpn-go
+            app/.cxx
+            vpn-android/.cxx
+            ffmpeg-decoder-downmix/.cxx
+          key: native-v2-${{ hashFiles('vpn-android/native/**', 'vpn-android/openvpn/**', 'native/dvr/**', 'app/src/main/cpp/**', 'ffmpeg-decoder-downmix/src/**') }}
+          restore-keys: |
+            native-v2-
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: vpn-android/native/go.sum
+
+      - name: Install CMake 3.22.1 and NDK 29.0.14206865
+        run: |
+          if [ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1"
+          fi
+          if [ ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865"
+          fi
+
+      - name: Prepare local properties
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+          LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
+        run: |
+          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+
+          if [ -n "$LOCAL_DEV_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_DEV_PROPERTIES_BASE64" | base64 --decode > local.dev.properties
+          else
+            touch local.dev.properties
+          fi
+
+      - name: Prepare signing config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 secret missing, refusing to publish an unsigned-key build"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing.jks"
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/signing.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify Usenet Android sidecars
+        run: |
+          python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      - name: Add swap space
+        run: |
+          sudo fallocate -l 6G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+
+      # versionCode = 1085 x 100 + build number. Release builds use
+      # 100 + run number so every release, test or stable, is newer than
+      # every build before it (Android only installs upwards).
+      - name: Set build number
+        run: echo "BUILD_NUMBER=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+
+      # Run 7 failure: a restored native cache left FetchContent git state
+      # whose update step cannot read its pinned tree. Clear the downloaded
+      # dependency state so CMake repopulates it fresh; compiled objects in
+      # the cache stay.
+      - name: Clear stale FetchContent state
+        run: |
+          find app/.cxx vpn-android/.cxx ffmpeg-decoder-downmix/.cxx -type d -name _deps -prune -exec rm -rf {} + 2>/dev/null || true
+          rm -rf vpn-android/build/openvpn-sources
+          echo "FetchContent state cleared"
+
+      # Release build type like the fork workflow: minified, build cache on,
+      # lint vital skipped. Single invocation; swap covers the memory peaks.
+      - name: Build APK
+        run: |
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8' 'org.gradle.caching=true' 'android.useAndroidX=true' 'kotlin.code.style=official' 'android.nonTransitiveRClass=true' > gradle.properties
+          if [ "${{ inputs.channel }}" = "stable" ]; then
+            ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' --tests '*PlayerPlayPauseTest' --tests '*PlayerStartupPlaybackPolicyTest' :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} --stacktrace
+          else
+            ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=armeabi-v7a -PlivetvMinify=false --stacktrace
+          fi
+
+      - name: Prepare release assets
+        run: |
+          ls app/build/outputs/apk/full/release/
+          # Publish per-ABI split APKs (the updater picks the asset matching
+          # the device ABI). Split files are named app-full-<abi>-release.apk;
+          # the glob keeps this correct whatever the exact prefix is.
+          cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"
+          if [ "${{ inputs.channel }}" = "stable" ]; then cp app/build/outputs/apk/full/release/*arm64-v8a*.apk "NuvioCast-${{ inputs.version }}-arm64-v8a.apk"; fi
+          git archive --format=zip -o "NuvioCast-${{ inputs.version }}-source.zip" HEAD -- . ':(exclude)keystore'
+          sha256sum NuvioCast-${{ inputs.version }}-*.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          PRERELEASE=""
+          if [ "${{ inputs.channel }}" = "test" ]; then PRERELEASE="--prerelease"; fi
+          NOTES="${{ inputs.notes }}"
+          if [ -z "$NOTES" ]; then NOTES="NuvioCast ${{ inputs.version }} (${{ inputs.channel }} channel). Installs over previous builds and keeps your data."; fi
+          NOTES="$NOTES
+
+          Source: $(git rev-parse HEAD)
+          VersionCode: $((108500 + BUILD_NUMBER))"
+          gh release create "v${{ inputs.version }}" \
+            --repo CiroHoodLove/NuvioCast-Releases \
+            --title "NuvioCast ${{ inputs.version }}" \
+            --notes "$NOTES" \
+            $PRERELEASE \
+            NuvioCast-${{ inputs.version }}-*.apk \
+            "NuvioCast-${{ inputs.version }}-source.zip"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: NuvioCast-${{ inputs.version }}-*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 3

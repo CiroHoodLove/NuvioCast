@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- First run (Surface 6) -->
+    <string name="first_run_welcome">Welcome</string>
+    <string name="first_run_welcome_line">Add a playlist to start watching live channels.</string>
+    <string name="first_run_get_started">Get started</string>
+    <string name="first_run_add_playlist">Add a playlist</string>
+    <string name="first_run_from_phone">From phone</string>
+    <string name="first_run_scan_phone">Scan with your phone on the same Wi-Fi</string>
+    <string name="first_run_phone_connected">Phone connected. Finish on your phone.</string>
+    <string name="first_run_phone_timeout">The phone did not connect</string>
+    <string name="first_run_show_code_again">Show code again</string>
+    <string name="first_run_back">Back</string>
+    <string name="first_run_guide_waiting">Guide: waiting</string>
+    <string name="first_run_guide_reading">Guide: reading</string>
+    <string name="first_run_guide_found_stage">Guide: found</string>
+    <string name="first_run_channels_found">Playlist: %1$d channels found</string>
+    <string name="first_run_could_not_import">Could not import</string>
+    <string name="first_run_retry">Retry</string>
+    <string name="first_run_edit_details">Edit details</string>
+    <string name="first_run_guide_found">Guide found in your playlist</string>
+    <string name="first_run_opening_live_tv">Opening Live TV</string>
+    <string name="first_run_opening_sports">Opening Sports</string>
+    <string name="first_run_add_tv_guide">Add a TV guide</string>
+    <string name="first_run_add_guide">Add guide</string>
+    <string name="first_run_add_a_guide">Add a guide</string>
+    <string name="first_run_skip_for_now">Skip for now</string>
+    <string name="first_run_guide_note">You can always add or change a guide later in Settings.</string>
+    <string name="first_run_could_not_read_guide">Could not read guide</string>
+    <string name="first_run_channels_still_play">Channels still play.</string>
+    <string name="first_run_reason_channels_still_play">%1$s · Channels still play.</string>
+    <string name="first_run_waiting_phone">Waiting for your phone…</string>
+</resources>
