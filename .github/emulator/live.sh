@@ -1,0 +1,1187 @@
+#!/usr/bin/env bash
+# NuvioCast emulator checks. Runs inside the android-emulator-runner step.
+# Evidence: screenshots + uiautomator dumps + results.txt + logs in $OUT.
+set -u
+
+OUT="${OUT:-emulator-evidence}"
+PKG="com.nuvio.tv"
+ACTIVITY=".MainActivity"
+EMULATOR_DIR="${EMULATOR_DIR:-.github/emulator}"
+HTTP_PORT="${HTTP_PORT:-8000}"
+M3U_URL="http://10.0.2.2:${HTTP_PORT}/test.m3u"
+EPG_URL="http://10.0.2.2:${HTTP_PORT}/epg.xml"
+ADB_TIMEOUT="${ADB_TIMEOUT:-30}"
+DIFF_THRESHOLD="${DIFF_THRESHOLD:-8}"
+DIFF_MIN_PCT="${DIFF_MIN_PCT:-0.5}"
+
+mkdir -p "$OUT"
+RESULTS="$OUT/results.txt"
+SERVE_DIR="$OUT/http-root"
+HTTP_LOG="$OUT/http.log"
+UI_TOOL="$OUT/.ui_tool.py"
+HTTP_PID=""
+ANY_FAIL=0
+
+# Select device serial if provided by CI/runner
+ADB_ARGS=()
+if [ -n "${ANDROID_SERIAL:-}" ]; then
+  ADB_ARGS=(-s "$ANDROID_SERIAL")
+fi
+
+# ---------------------------------------------------------------------------
+# Cleanup trap (always stop our local HTTP server)
+# ---------------------------------------------------------------------------
+cleanup() {
+  if [ -n "$HTTP_PID" ] && kill -0 "$HTTP_PID" 2>/dev/null; then
+    kill "$HTTP_PID" 2>/dev/null || true
+    wait "$HTTP_PID" 2>/dev/null || true
+  fi
+  rm -f "$UI_TOOL"
+}
+trap cleanup EXIT
+
+# ---------------------------------------------------------------------------
+# Embedded Python helper for UI hierarchy parsing & PNG screenshot diffing
+# ---------------------------------------------------------------------------
+cat > "$UI_TOOL" <<'EOF'
+import json
+import re
+import struct
+import sys
+import xml.etree.ElementTree as ET
+import zlib
+
+BOUNDS_RE = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
+
+
+def parse_bounds(raw):
+    m = BOUNDS_RE.match(raw or "")
+    if not m:
+        return (0, 0, 0, 0)
+    return tuple(int(v) for v in m.groups())
+
+
+def center(bounds):
+    x1, y1, x2, y2 = bounds
+    return ((x1 + x2) // 2, (y1 + y2) // 2)
+
+
+def load_tree(path):
+    try:
+        tree = ET.parse(path)
+        return tree.getroot()
+    except Exception:
+        return None
+
+
+def iter_with_parent(root):
+    parent_map = {}
+    for parent in root.iter():
+        for child in parent:
+            parent_map[child] = parent
+    for node in root.iter():
+        if node.tag == "node":
+            yield node, parent_map.get(node)
+
+
+def node_blob(node):
+    return " | ".join(
+        part for part in (
+            node.attrib.get("text", ""),
+            node.attrib.get("content-desc", ""),
+            node.attrib.get("resource-id", ""),
+        ) if part
+    )
+
+
+def subtree_labels(node, parent=None, include_parent_fallback=True):
+    labels = []
+    seen = set()
+
+    def add_attr(el):
+        for k in ("text", "content-desc"):
+            val = (el.attrib.get(k) or "").strip()
+            if val and val not in seen:
+                seen.add(val)
+                labels.append(val)
+
+    add_attr(node)
+    for desc in node.iter("node"):
+        if desc is not node:
+            add_attr(desc)
+    if not labels and include_parent_fallback and parent is not None and parent.tag == "node":
+        add_attr(parent)
+    return labels
+
+
+def node_dict(node, parent=None):
+    bounds = parse_bounds(node.attrib.get("bounds", ""))
+    cx, cy = center(bounds)
+    labels = subtree_labels(node, parent)
+    return {
+        "cx": cx,
+        "cy": cy,
+        "bounds": list(bounds),
+        "text": (node.attrib.get("text") or "").strip(),
+        "desc": (node.attrib.get("content-desc") or "").strip(),
+        "res_id": (node.attrib.get("resource-id") or "").strip(),
+        "class": (node.attrib.get("class") or "").strip(),
+        "pkg": (node.attrib.get("package") or "").strip(),
+        "focused": node.attrib.get("focused") == "true",
+        "focusable": node.attrib.get("focusable") == "true",
+        "selected": node.attrib.get("selected") == "true",
+        "checked": node.attrib.get("checked") == "true",
+        "clickable": node.attrib.get("clickable") == "true",
+        "labels": labels,
+    }
+
+
+def cmd_has(xml_path, pattern):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    rx = re.compile(pattern, re.IGNORECASE)
+    for node in root.iter("node"):
+        if rx.search(node_blob(node)):
+            return 0
+    return 1
+
+
+def cmd_top_pkg(xml_path):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    counts = {}
+    for node in root.iter("node"):
+        pkg = node.attrib.get("package", "")
+        if pkg:
+            counts[pkg] = counts.get(pkg, 0) + 1
+    if not counts:
+        return 1
+    print(max(counts, key=counts.get))
+    return 0
+
+
+def cmd_find(xml_path, pattern):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    rx = re.compile(pattern, re.IGNORECASE)
+    matches = []
+    for node, parent in iter_with_parent(root):
+        blob = node_blob(node)
+        if rx.search(blob):
+            info = node_dict(node, parent)
+            # Prefer clickable/focusable or smallest bounding box first
+            x1, y1, x2, y2 = info["bounds"]
+            area = max(0, x2 - x1) * max(0, y2 - y1)
+            if area == 0:
+                continue
+            exact = any(
+                rx.fullmatch(v)
+                for v in (info["text"], info["desc"])
+                if v
+            )
+            info["area"] = area
+            info["exact"] = exact
+            matches.append(info)
+    if not matches:
+        return 1
+    matches.sort(key=lambda m: (not m["exact"], not m["focused"], not (m["clickable"] or m["focusable"]), m["area"]))
+    print(json.dumps(matches[0]))
+    return 0
+
+
+def cmd_find_all(xml_path, pattern):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    rx = re.compile(pattern, re.IGNORECASE)
+    out = []
+    for node, parent in iter_with_parent(root):
+        if rx.search(node_blob(node)):
+            out.append(node_dict(node, parent))
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_find_input(xml_path, pattern=""):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    rx = re.compile(pattern, re.IGNORECASE) if pattern else None
+    inputs = []
+    all_texts = []
+    for node, parent in iter_with_parent(root):
+        info = node_dict(node, parent)
+        if info["text"] or info["desc"]:
+            all_texts.append(info)
+        cls = info["class"].lower()
+        if "edittext" in cls or "autocompletetextview" in cls:
+            x1, y1, x2, y2 = info["bounds"]
+            if x2 > x1 and y2 > y1:
+                # Score against hint/text/desc/res_id and nearby preceding label
+                hint_blob = " ".join((info["text"], info["desc"], info["res_id"]))
+                score = 0
+                if rx and rx.search(hint_blob):
+                    score += 10
+                inputs.append((score, info))
+    if not inputs:
+        return 1
+    if rx:
+        # Also look at text labels directly above each EditText (Compose labels often sit outside EditText)
+        scored = []
+        for base_score, inp in inputs:
+            score = base_score
+            for txt in all_texts:
+                if abs(txt["cx"] - inp["cx"]) < 500 and -120 <= (inp["cy"] - txt["cy"]) <= 120:
+                    if rx.search(" ".join((txt["text"], txt["desc"], txt["res_id"]))):
+                        score += 5
+            scored.append((score, inp["cy"], inp))
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        print(json.dumps(scored[0][2]))
+    else:
+        inputs.sort(key=lambda t: t[1]["cy"])
+        print(json.dumps(inputs[0][1]))
+    return 0
+
+
+def cmd_count_inputs(xml_path):
+    root = load_tree(xml_path)
+    if root is None:
+        print(0)
+        return 0
+    n = 0
+    for node in root.iter("node"):
+        cls = (node.attrib.get("class") or "").lower()
+        if "edittext" in cls or "autocompletetextview" in cls:
+            n += 1
+    print(n)
+    return 0
+
+
+def cmd_focus(xml_path):
+    root = load_tree(xml_path)
+    if root is None:
+        print(json.dumps({"focused": [], "selected": [], "error": "invalid_xml"}))
+        return 1
+    focused = []
+    selected = []
+    for node, parent in iter_with_parent(root):
+        if node.attrib.get("focused") == "true":
+            focused.append(node_dict(node, parent))
+        if node.attrib.get("selected") == "true":
+            selected.append(node_dict(node, parent))
+    print(json.dumps({"focused": focused, "selected": selected}))
+    return 0
+
+
+def cmd_labels(xml_path, limit=40):
+    root = load_tree(xml_path)
+    if root is None:
+        return 1
+    seen = set()
+    labels = []
+    for node in root.iter("node"):
+        for k in ("text", "content-desc"):
+            val = (node.attrib.get(k) or "").strip()
+            if val and val not in seen:
+                seen.add(val)
+                labels.append(val)
+                if len(labels) >= limit:
+                    print(" | ".join(labels))
+                    return 0
+    print(" | ".join(labels))
+    return 0
+
+
+def cmd_new_labels(before_xml, after_xml):
+    def get_set(p):
+        root = load_tree(p)
+        if root is None:
+            return set()
+        s = set()
+        for node in root.iter("node"):
+            for k in ("text", "content-desc"):
+                v = (node.attrib.get(k) or "").strip()
+                if v:
+                    s.add(v)
+        return s
+
+    diff = sorted(get_set(after_xml) - get_set(before_xml))
+    print(json.dumps(diff))
+    return 0
+
+
+def cmd_valid_png(path):
+    try:
+        with open(path, "rb") as f:
+            sig = f.read(8)
+            size = f.seek(0, 2)
+        return 0 if sig == b"\x89PNG\r\n\x1a\n" and size > 100 else 1
+    except Exception:
+        return 1
+
+
+def _paeth(a, b, c):
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def _load_png_stdlib(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos = 8
+    width = height = bit_depth = color_type = interlace = None
+    idat = []
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        ctype = data[pos + 4:pos + 8]
+        cdata = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", cdata)
+        elif ctype == b"IDAT":
+            idat.append(cdata)
+        elif ctype == b"IEND":
+            break
+    if width is None or bit_depth != 8 or interlace != 0 or color_type not in (0, 2, 4, 6):
+        raise ValueError(f"unsupported PNG format: bit_depth={bit_depth} color_type={color_type} interlace={interlace}")
+    bpp = {0: 1, 2: 3, 4: 2, 6: 4}[color_type]
+    raw = zlib.decompress(b"".join(idat))
+    stride = width * bpp
+    if len(raw) < height * (1 + stride):
+        raise ValueError("truncated PNG IDAT")
+    rows = []
+    prev = bytearray(stride)
+    off = 0
+    for _ in range(height):
+        ftype = raw[off]
+        off += 1
+        row = bytearray(raw[off:off + stride])
+        off += stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + _paeth(a, b, c)) & 0xFF
+        elif ftype != 0:
+            raise ValueError(f"unknown PNG filter {ftype}")
+        rows.append(bytes(row))
+        prev = row
+    return width, height, bpp, rows
+
+
+def cmd_diff(p1, p2, threshold_str="8"):
+    threshold = int(threshold_str)
+    try:
+        from PIL import Image, ImageChops  # optional fast path
+        im1 = Image.open(p1).convert("RGB")
+        im2 = Image.open(p2).convert("RGB")
+        if im1.size != im2.size:
+            print(json.dumps({"error": "size_mismatch", "s1": list(im1.size), "s2": list(im2.size)}))
+            return 1
+        diff = ImageChops.difference(im1, im2)
+        px = diff.getdata()
+        total = len(px)
+        changed = 0
+        delta_sum = 0
+        for r, g, b in px:
+            m = r if r >= g and r >= b else (g if g >= b else b)
+            delta_sum += (r + g + b)
+            if m >= threshold:
+                changed += 1
+        print(json.dumps({
+            "changed_pct": round(100.0 * changed / max(1, total), 3),
+            "mean_delta": round(delta_sum / max(1, total * 3), 3),
+            "method": "pillow",
+        }))
+        return 0
+    except ImportError:
+        pass
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+
+    try:
+        w1, h1, bpp1, r1 = _load_png_stdlib(p1)
+        w2, h2, bpp2, r2 = _load_png_stdlib(p2)
+        if (w1, h1) != (w2, h2):
+            print(json.dumps({"error": "size_mismatch", "s1": [w1, h1], "s2": [w2, h2]}))
+            return 1
+        step = 4
+        total = 0
+        changed = 0
+        delta_sum = 0
+        for y in range(0, h1, step):
+            row1 = r1[y]
+            row2 = r2[y]
+            for x in range(0, w1, step):
+                o1 = x * bpp1
+                o2 = x * bpp2
+                if bpp1 >= 3 and bpp2 >= 3:
+                    dr = abs(row1[o1] - row2[o2])
+                    dg = abs(row1[o1 + 1] - row2[o2 + 1])
+                    db = abs(row1[o1 + 2] - row2[o2 + 2])
+                else:
+                    dr = dg = db = abs(row1[o1] - row2[o2])
+                m = dr if dr >= dg and dr >= db else (dg if dg >= db else db)
+                delta_sum += (dr + dg + db)
+                total += 1
+                if m >= threshold:
+                    changed += 1
+        print(json.dumps({
+            "changed_pct": round(100.0 * changed / max(1, total), 3),
+            "mean_delta": round(delta_sum / max(1, total * 3), 3),
+            "method": "stdlib_step4",
+        }))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(2)
+    cmd = sys.argv[1]
+    if cmd == "has":
+        sys.exit(cmd_has(sys.argv[2], sys.argv[3]))
+    if cmd == "top-pkg":
+        sys.exit(cmd_top_pkg(sys.argv[2]))
+    if cmd == "find":
+        sys.exit(cmd_find(sys.argv[2], sys.argv[3]))
+    if cmd == "find-all":
+        sys.exit(cmd_find_all(sys.argv[2], sys.argv[3]))
+    if cmd == "find-input":
+        pat = sys.argv[3] if len(sys.argv) > 3 else ""
+        sys.exit(cmd_find_input(sys.argv[2], pat))
+    if cmd == "count-inputs":
+        sys.exit(cmd_count_inputs(sys.argv[2]))
+    if cmd == "focus":
+        sys.exit(cmd_focus(sys.argv[2]))
+    if cmd == "labels":
+        lim = int(sys.argv[3]) if len(sys.argv) > 3 else 40
+        sys.exit(cmd_labels(sys.argv[2], lim))
+    if cmd == "new-labels":
+        sys.exit(cmd_new_labels(sys.argv[2], sys.argv[3]))
+    if cmd == "valid-png":
+        sys.exit(cmd_valid_png(sys.argv[2]))
+    if cmd == "diff":
+        thr = sys.argv[4] if len(sys.argv) > 4 else "8"
+        sys.exit(cmd_diff(sys.argv[2], sys.argv[3], thr))
+    sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
+EOF
+
+# ---------------------------------------------------------------------------
+# Core helpers (bounded timeouts on every adb call)
+# ---------------------------------------------------------------------------
+adb_t() {
+  timeout --kill-after=5s "$ADB_TIMEOUT" adb ${ADB_ARGS[@]+"${ADB_ARGS[@]}"} "$@"
+}
+
+record_result() {
+  local check="$1" status="$2" evidence="$3" detail="$4"
+  printf '%-28s | %-7s | %-48s | %s\n' "$check" "$status" "$evidence" "$detail" | tee -a "$RESULTS"
+  if [ "$status" = "FAIL" ]; then
+    ANY_FAIL=1
+  fi
+}
+
+shot() {
+  local name="$1"
+  local attempt
+  for attempt in 1 2; do
+    adb_t exec-out screencap -p > "$OUT/$name.png" 2>/dev/null || true
+    if python3 "$UI_TOOL" valid-png "$OUT/$name.png"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "[WARN] Failed to capture valid PNG: $name.png"
+  return 1
+}
+
+dump() {
+  local name="$1"
+  local dest="$OUT/$name.xml"
+  local attempt out_msg
+  rm -f "$dest"
+  for attempt in 1 2 3; do
+    adb_t shell rm -f /sdcard/ui.xml >/dev/null 2>&1 </dev/null || true
+    if [ "$attempt" -lt 3 ]; then
+      out_msg=$(adb_t shell uiautomator dump /sdcard/ui.xml 2>&1 </dev/null || true)
+    else
+      # Fallback if idle-state wait keeps failing on animated Compose views
+      out_msg=$(adb_t shell uiautomator dump --compressed /sdcard/ui.xml 2>&1 </dev/null || true)
+    fi
+    if printf '%s' "$out_msg" | grep -qi 'dumped to'; then
+      adb_t pull /sdcard/ui.xml "$dest" >/dev/null 2>&1 </dev/null || true
+      if [ -s "$dest" ] && grep -q '<hierarchy' "$dest"; then
+        return 0
+      fi
+    fi
+    sleep 0.6
+  done
+  echo "[WARN] uiautomator dump failed for $name (last msg: ${out_msg:-none})"
+  printf '<hierarchy/>\n' > "$dest"
+  return 1
+}
+
+key() {
+  adb_t shell input keyevent "$1" >/dev/null 2>&1 </dev/null || true
+  sleep "${2:-0.5}"
+}
+
+tap_xy() {
+  echo "[NAV] fallback tap at ($1, $2)"
+  adb_t shell input tap "$1" "$2" >/dev/null 2>&1 </dev/null || true
+  sleep "${3:-0.8}"
+}
+
+ui_has() { python3 "$UI_TOOL" has "$OUT/$1.xml" "$2" 2>/dev/null; }
+ui_find() { python3 "$UI_TOOL" find "$OUT/$1.xml" "$2" 2>/dev/null; }
+ui_find_input() { python3 "$UI_TOOL" find-input "$OUT/$1.xml" "${2:-}" 2>/dev/null; }
+ui_focus_json() { python3 "$UI_TOOL" focus "$OUT/$1.xml" 2>/dev/null || printf '{"focused":[],"selected":[]}'; }
+ui_labels() { python3 "$UI_TOOL" labels "$OUT/$1.xml" "${2:-30}" 2>/dev/null || true; }
+
+json_field() {
+  python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+    v = d.get(sys.argv[2], "")
+    print(json.dumps(v) if isinstance(v, (dict, list)) else v)
+except Exception:
+    pass
+' "$1" "$2"
+}
+
+focus_summary() {
+  python3 -c '
+import json, sys
+data = json.loads(sys.stdin.read() or "{}")
+def fmt(items):
+    out = []
+    for it in items:
+        lbl = " / ".join(it.get("labels") or []) or "(no-label)"
+        out.append(f"{lbl}@{it.get(\"bounds\")}")
+    return "; ".join(out)
+f = fmt(data.get("focused", []))
+s = fmt(data.get("selected", []))
+print(f"FOCUSED=[{f or \"none\"}] SELECTED=[{s or \"none\"}]")
+' <<<"$(ui_focus_json "$1")"
+}
+
+focused_matches() {
+  local xml_name="$1" pattern="$2" include_selected="${3:-0}"
+  python3 -c '
+import json, re, sys
+data = json.loads(sys.stdin.read() or "{}")
+rx = re.compile(sys.argv[1], re.IGNORECASE)
+pool = list(data.get("focused", []))
+if sys.argv[2] == "1":
+    pool += list(data.get("selected", []))
+for it in pool:
+    hay = " | ".join(list(it.get("labels") or []) + [it.get("res_id", "")])
+    if rx.search(hay):
+        sys.exit(0)
+sys.exit(1)
+' "$pattern" "$include_selected" <<<"$(ui_focus_json "$xml_name")"
+}
+
+has_any_focused() {
+  python3 -c '
+import json, sys
+data = json.loads(sys.stdin.read() or "{}")
+sys.exit(0 if data.get("focused") else 1)
+' <<<"$(ui_focus_json "$1")"
+}
+
+is_ime_shown() {
+  adb_t shell dumpsys input_method 2>/dev/null </dev/null | grep -q 'mInputShown=true'
+}
+
+dismiss_ime_if_open() {
+  if is_ime_shown; then
+    echo "[INFO] Soft keyboard visible; dismissing with BACK"
+    key KEYCODE_BACK 0.7
+  fi
+}
+
+clear_focused_field() {
+  # Move to end, try Ctrl+A + DEL, then fallback bounded backspaces
+  adb_t shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 </dev/null || true
+  adb_t shell input keycombination 113 29 >/dev/null 2>&1 </dev/null || true
+  adb_t shell input keyevent KEYCODE_DEL >/dev/null 2>&1 </dev/null || true
+  sleep 0.2
+}
+
+type_url() {
+  local url="$1"
+  if ! printf '%s' "$url" | grep -Eq '^[A-Za-z0-9:/._-]+$'; then
+    echo "[WARN] URL contains unexpected characters for input text: $url"
+    return 1
+  fi
+  adb_t shell "input text '$url'" >/dev/null 2>&1 </dev/null || true
+  sleep 0.8
+}
+
+poll_until_has() {
+  local pattern="$1" max_wait="$2" label="$3" dump_name="${4:-_poll}"
+  local elapsed=0 step=2
+  while [ "$elapsed" -le "$max_wait" ]; do
+    dump "$dump_name" || true
+    if ui_has "$dump_name" "$pattern"; then
+      echo "[WAIT] Matched '$label' after ~${elapsed}s"
+      return 0
+    fi
+    sleep "$step"
+    elapsed=$((elapsed + step))
+  done
+  echo "[WAIT] Timed out (${max_wait}s) waiting for '$label'"
+  return 1
+}
+
+dismiss_system_dialog() {
+  local dump_name="$1"
+  local top_pkg
+  top_pkg=$(python3 "$UI_TOOL" top-pkg "$OUT/$dump_name.xml" 2>/dev/null || true)
+  case "$top_pkg" in
+    *permissioncontroller*|*packageinstaller*)
+      echo "[INFO] System dialog ($top_pkg) detected; trying Allow/OK"
+      local btn
+      btn=$(ui_find "$dump_name" '^(allow|while using|only this time|ok|accept)$' || true)
+      if [ -n "$btn" ]; then
+        local cx cy
+        cx=$(json_field "$btn" cx); cy=$(json_field "$btn" cy)
+        tap_xy "$cx" "$cy" 1.0
+      else
+        key KEYCODE_DPAD_CENTER 1.0
+      fi
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+# Navigate D-pad toward a target node found in $dump_name; fallback tap only if
+# D-pad cannot reach/verify focus (never used for D-pad test assertions!).
+navigate_to_node_and_activate() {
+  local dump_name="$1" pattern="$2" allow_tap_fallback="${3:-1}" activate="${4:-1}" max_steps=10
+  local target cx cy step=0
+  target=$(ui_find "$dump_name" "$pattern" || true)
+  if [ -z "$target" ]; then
+    return 1
+  fi
+  cx=$(json_field "$target" cx)
+  cy=$(json_field "$target" cy)
+
+  while [ "$step" -lt "$max_steps" ]; do
+    if focused_matches "$dump_name" "$pattern" 0; then
+      echo "[NAV] D-pad focus reached /$pattern/"
+      if [ "$activate" = "1" ]; then
+        key KEYCODE_DPAD_CENTER 1.2
+      fi
+      return 0
+    fi
+    local fjson fcx fcy
+    fjson=$(ui_focus_json "$dump_name")
+    fcx=$(python3 -c '
+import json, sys
+fs = json.loads(sys.argv[1]).get("focused", [])
+print(fs[0]["cx"] if fs else "")
+' "$fjson")
+    fcy=$(python3 -c '
+import json, sys
+fs = json.loads(sys.argv[1]).get("focused", [])
+print(fs[0]["cy"] if fs else "")
+' "$fjson")
+    if [ -z "$fcx" ] || [ -z "$fcy" ]; then
+      # No focus signal from Compose; cannot steer blindly
+      break
+    fi
+    local dx=$((cx - fcx))
+    local dy=$((cy - fcy))
+    if [ "${dx#-}" -ge "${dy#-}" ]; then
+      if [ "$dx" -gt 30 ]; then key KEYCODE_DPAD_RIGHT 0.45
+      elif [ "$dx" -lt -30 ]; then key KEYCODE_DPAD_LEFT 0.45
+      else break; fi
+    else
+      if [ "$dy" -gt 30 ]; then key KEYCODE_DPAD_DOWN 0.45
+      elif [ "$dy" -lt -30 ]; then key KEYCODE_DPAD_UP 0.45
+      else break; fi
+    fi
+    dump "$dump_name" || true
+    # Re-resolve target coords in case list scrolled
+    local new_target
+    new_target=$(ui_find "$dump_name" "$pattern" || true)
+    if [ -n "$new_target" ]; then
+      cx=$(json_field "$new_target" cx)
+      cy=$(json_field "$new_target" cy)
+    fi
+    step=$((step + 1))
+  done
+
+  if [ "$allow_tap_fallback" = "1" ] && [ -n "$cx" ] && [ -n "$cy" ]; then
+    tap_xy "$cx" "$cy" 1.2
+    return 0
+  fi
+  return 1
+}
+
+diff_screenshots() {
+  local img1="$1" img2="$2"
+  python3 "$UI_TOOL" diff "$img1" "$img2" "$DIFF_THRESHOLD" 2>/dev/null || printf '{"error":"diff_failed"}'
+}
+
+# Guide/EPG presence regex from test.m3u + gen_epg.py data
+GUIDE_DATA_RE='test one|test two|test three|test four|show test[1-4]'
+# Source-choice card labels from first-run-flow.md
+SOURCE_OTHER_RE='xtream|stalker|addon|from phone'
+# Guide display toggle labels from first-run-flow.md
+SETTINGS_PANEL_RE='preview window|smaller top|guide darkness|show info panel'
+
+ensure_app_foreground() {
+  local dump_name="${1:-_fg}"
+  dump "$dump_name" || true
+  local top_pkg
+  top_pkg=$(python3 "$UI_TOOL" top-pkg "$OUT/$dump_name.xml" 2>/dev/null || true)
+  if [ "$top_pkg" != "$PKG" ]; then
+    echo "[INFO] Foreground package is '${top_pkg:-unknown}'; relaunching $PKG/$ACTIVITY"
+    adb_t shell am start -W -n "$PKG/$ACTIVITY" >/dev/null 2>&1 </dev/null || true
+    sleep 3
+    dump "$dump_name" || true
+  fi
+}
+
+ensure_on_guide() {
+  local dump_name="$1"
+  local i
+  for i in 1 2 3 4; do
+    dump "$dump_name" || true
+    dismiss_system_dialog "$dump_name" && continue
+    if ui_has "$dump_name" "$GUIDE_DATA_RE" && ! ui_has "$dump_name" "$SETTINGS_PANEL_RE" && ! ui_has "$dump_name" 'record|enregistrer'; then
+      return 0
+    fi
+    if ui_has "$dump_name" '\b(live tv|guide)\b'; then
+      # Try navigating directly via nav rail if visible
+      if ui_has "$dump_name" 'recordings|sports|multiview'; then
+        navigate_to_node_and_activate "$dump_name" '\b(live tv|guide)\b' 1 1 && sleep 2 && continue
+      fi
+    fi
+    key KEYCODE_BACK 0.9
+    ensure_app_foreground "$dump_name"
+  done
+  dump "$dump_name" || true
+  ui_has "$dump_name" "$GUIDE_DATA_RE"
+}
+
+# ---------------------------------------------------------------------------
+# Initialize results file
+# ---------------------------------------------------------------------------
+{
+  echo "# NuvioCast Emulator Test Summary"
+  echo "# Generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  echo "# Format: CHECK | STATUS | EVIDENCE | DETAIL"
+  echo ""
+} > "$RESULTS"
+
+# ---------------------------------------------------------------------------
+# Step 0: Wait for emulator readiness, serve test M3U + EPG, install & launch
+# ---------------------------------------------------------------------------
+echo "=== Waiting for emulator ==="
+timeout 120s adb ${ADB_ARGS[@]+"${ADB_ARGS[@]}"} wait-for-device || {
+  record_result "SETUP_EMULATOR" "FAIL" "results.txt" "adb wait-for-device timed out"
+  exit 1
+}
+
+boot_ok=0
+for i in $(seq 1 60); do
+  boot_val=$(adb_t shell getprop sys.boot_completed 2>/dev/null </dev/null | tr -d '\r' || true)
+  if [ "$boot_val" = "1" ]; then
+    boot_ok=1
+    break
+  fi
+  sleep 2
+done
+if [ "$boot_ok" -ne 1 ]; then
+  record_result "SETUP_EMULATOR" "FAIL" "results.txt" "sys.boot_completed never became 1"
+  exit 1
+fi
+
+# Wait briefly for package manager
+for i in $(seq 1 20); do
+  if adb_t shell pm path android >/dev/null 2>&1 </dev/null; then
+    break
+  fi
+  sleep 1
+done
+
+echo "Android release: $(adb_t shell getprop ro.build.version.release </dev/null 2>/dev/null | tr -d '\r')"
+echo "API level:       $(adb_t shell getprop ro.build.version.sdk </dev/null 2>/dev/null | tr -d '\r')"
+echo "Locale:          $(adb_t shell getprop persist.sys.locale </dev/null 2>/dev/null | tr -d '\r') / $(adb_t shell getprop ro.product.locale </dev/null 2>/dev/null | tr -d '\r')"
+echo "Screen size:     $(adb_t shell wm size </dev/null 2>/dev/null | tr -d '\r')"
+echo "Screen density:  $(adb_t shell wm density </dev/null 2>/dev/null | tr -d '\r')"
+echo "CPU ABIs:        $(adb_t shell getprop ro.product.cpu.abilist </dev/null 2>/dev/null | tr -d '\r')"
+
+# Serve test playlist + EPG from a clean temp dir under $OUT so repo stays clean
+mkdir -p "$SERVE_DIR"
+if [ ! -f "$EMULATOR_DIR/test.m3u" ]; then
+  record_result "SETUP_HTTP" "FAIL" "http.log" "Missing $EMULATOR_DIR/test.m3u"
+  exit 1
+fi
+cp "$EMULATOR_DIR/test.m3u" "$SERVE_DIR/test.m3u"
+python3 "$EMULATOR_DIR/gen_epg.py" "$SERVE_DIR/epg.xml" || {
+  record_result "SETUP_HTTP" "FAIL" "http.log" "gen_epg.py failed"
+  exit 1
+}
+
+python3 -u -m http.server "$HTTP_PORT" --bind 0.0.0.0 --directory "$SERVE_DIR" >"$HTTP_LOG" 2>&1 &
+HTTP_PID=$!
+
+http_ready=0
+for i in $(seq 1 15); do
+  if python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${HTTP_PORT}/test.m3u', timeout=2).read(16); urllib.request.urlopen('http://127.0.0.1:${HTTP_PORT}/epg.xml', timeout=2).read(16)" >/dev/null 2>&1; then
+    http_ready=1
+    break
+  fi
+  sleep 1
+done
+if [ "$http_ready" -ne 1 ]; then
+  record_result "SETUP_HTTP" "FAIL" "http.log" "Local HTTP server did not become ready on port $HTTP_PORT"
+else
+  echo "HTTP server ready (PID=$HTTP_PID) serving $M3U_URL and $EPG_URL"
+fi
+
+APK=$(ls app/build/outputs/apk/full/release/*x86_64*.apk 2>/dev/null | head -1 || true)
+if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+  record_result "SETUP_INSTALL" "FAIL" "results.txt" "x86_64 APK not found"
+  exit 1
+fi
+echo "APK: $APK"
+if ! timeout 120s adb ${ADB_ARGS[@]+"${ADB_ARGS[@]}"} install -r "$APK"; then
+  record_result "SETUP_INSTALL" "FAIL" "logcat.txt" "adb install failed"
+  adb_t logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null || true
+  exit 1
+fi
+
+adb_t logcat -c >/dev/null 2>&1 </dev/null || true
+adb_t shell am start -W -n "$PKG/$ACTIVITY" >/dev/null 2>&1 </dev/null || true
+
+# Poll until app renders a non-empty UI tree
+launch_ready=0
+for i in $(seq 1 22); do
+  dump 01-launch || true
+  dismiss_system_dialog 01-launch && continue
+  top_pkg=$(python3 "$UI_TOOL" top-pkg "$OUT/01-launch.xml" 2>/dev/null || true)
+  labels=$(ui_labels 01-launch 5)
+  if [ "$top_pkg" = "$PKG" ] && [ -n "$labels" ]; then
+    launch_ready=1
+    echo "[WAIT] App launched and rendered after ~$((i * 2))s"
+    break
+  fi
+  sleep 2
+done
+shot 01-launch
+echo "01-launch labels: $(ui_labels 01-launch 25)"
+echo "01-launch focus:  $(focus_summary 01-launch)"
+if [ "$launch_ready" -ne 1 ]; then
+  record_result "SETUP_LAUNCH" "UNKNOWN" "01-launch.png,01-launch.xml" "App did not expose non-empty UI labels within 44s"
+fi
+
+# ---------------------------------------------------------------------------
+# Step 1: Dump-driven First Run state machine
+# Assumption: action verbs (Continue/Next/Save/Add/Finish/Done/Start/etc.)
+# are matched by substring because first-run-flow.md describes their role
+# without quoting exact labels.
+# ---------------------------------------------------------------------------
+echo "=== First Run (dump-driven) ==="
+source_done=0
+m3u_submitted=0
+epg_submitted=0
+epg_skipped=0
+fr_done=0
+max_fr_steps=20
+
+for step in $(seq 1 "$max_fr_steps"); do
+  dump _fr || true
+  shot "02-fr-step-$(printf '%02d' "$step")"
+  cp "$OUT/_fr.xml" "$OUT/02-fr-step-$(printf '%02d' "$step").xml"
+
+  if dismiss_system_dialog _fr; then
+    continue
+  fi
+
+  step_labels=$(ui_labels _fr 20)
+  input_count=$(python3 "$UI_TOOL" count-inputs "$OUT/_fr.xml" 2>/dev/null || echo 0)
+  echo "[FR step $step] inputs=$input_count | labels=$step_labels | $(focus_summary _fr)"
+
+  # Check if already on Live TV guide with playlist/EPG data
+  if ui_has _fr "$GUIDE_DATA_RE" && ! ui_has _fr "$SOURCE_OTHER_RE" && [ "$input_count" -eq 0 ]; then
+    echo "[FR] Landed in Live TV guide with test data!"
+    fr_done=1
+    break
+  fi
+
+  # State A: Welcome / Source choice screen (cards: M3U, Xtream, Stalker, Addon, From phone)
+  if ui_has _fr '\bm3u\b' && ui_has _fr "$SOURCE_OTHER_RE"; then
+    echo "[FR] Detected Source Choice screen"
+    shot 02-firstrun-source; cp "$OUT/_fr.xml" "$OUT/02-firstrun-source.xml"
+    # M3U is the first card; try D-pad first, fallback tap bounds center
+    if ! navigate_to_node_and_activate _fr '\bm3u\b' 1 1; then
+      key KEYCODE_DPAD_UP 0.3
+      key KEYCODE_DPAD_LEFT 0.3
+      key KEYCODE_DPAD_CENTER 1.2
+    fi
+    source_done=1
+    # Poll briefly for screen transition away from source choice
+    for w in $(seq 1 6); do
+      dump _fr_wait || true
+      if ! (ui_has _fr_wait '\bm3u\b' && ui_has _fr_wait "$SOURCE_OTHER_RE"); then
+        break
+      fi
+      sleep 1
+    done
+    continue
+  fi
+
+  # State B: EPG / Guide step (check BEFORE M3U form since both have EditText)
+  if [ "$epg_submitted" -eq 0 ] && [ "$epg_skipped" -eq 0 ] && \
+     ui_has _fr 'epg|xmltv|use playlist guide|guide url|program guide'; then
+    echo "[FR] Detected Guide (EPG) step"
+    shot 04-firstrun-guide-before; cp "$OUT/_fr.xml" "$OUT/04-firstrun-guide-before.xml"
+    epg_inp=$(ui_find_input _fr 'epg|xmltv|guide|url|http' || true)
+    if [ -n "$epg_inp" ] && [ "$m3u_submitted" -eq 1 ]; then
+      # Focus EPG URL field, enter URL, verify it appears in dump
+      ecx=$(json_field "$epg_inp" cx); ecy=$(json_field "$epg_inp" cy)
+      if ! navigate_to_node_and_activate _fr 'epg|xmltv|guide.*url' 0 0; then
+        tap_xy "$ecx" "$ecy" 0.6
+      fi
+      clear_focused_field
+      type_url "$EPG_URL"
+      dump _fr_epg || true
+      if ! ui_has _fr_epg 'epg\.xml'; then
+        echo "[FR] EPG URL not seen in dump; retrying via tap"
+        tap_xy "$ecx" "$ecy" 0.6
+        clear_focused_field
+        type_url "$EPG_URL"
+        dump _fr_epg || true
+      fi
+      dismiss_ime_if_open
+      dump _fr_epg || true
+      shot 04-firstrun-guide; cp "$OUT/_fr_epg.xml" "$OUT/04-firstrun-guide.xml"
+      # Submit EPG step (substring assumption for Continue/Next/Finish/Save/Done/Add)
+      if navigate_to_node_and_activate _fr_epg '^(continue|next|finish|done|save|add|apply|confirm|get started|open)' 1 1; then
+        epg_submitted=1
+      elif navigate_to_node_and_activate _fr_epg 'skip' 1 1; then
+        epg_skipped=1
+      else
+        key KEYCODE_DPAD_DOWN 0.6
+        key KEYCODE_DPAD_CENTER 1.5
+        epg_submitted=1
+      fi
+      sleep 2
+      continue
+    elif [ "$m3u_submitted" -eq 1 ]; then
+      # No URL field (or playlist already carries one): prefer Skip / Use playlist guide / Continue
+      if navigate_to_node_and_activate _fr 'skip|use playlist guide|continue|next|finish|done' 1 1; then
+        epg_skipped=1
+        shot 04-firstrun-guide; cp "$OUT/_fr.xml" "$OUT/04-firstrun-guide.xml"
+        sleep 2
+        continue
+      fi
+    fi
+  fi
+
+  # State C: M3U URL form
+  if [ "$m3u_submitted" -eq 0 ] && [ "$input_count" -ge 1 ]; then
+    echo "[FR] Detected M3U form ($input_count EditText field(s))"
+    # Prefer the URL field if multiple EditTexts exist (name + URL)
+    url_inp=$(ui_find_input _fr 'url|m3u|http|playlist url|link|address' || true)
+    if [ -z "$url_inp" ]; then
+      url_inp=$(ui_find_input _fr "" || true)
+    fi
+    if [ -n "$url_inp" ]; then
+      ucx=$(json_field "$url_inp" cx); ucy=$(json_field "$url_inp" cy)
+      # If already focused on an EditText matching url, use it; else tap the URL EditText
+      if ! python3 -c '
+import json, sys
+fs = json.loads(sys.argv[1]).get("focused", [])
+t = json.loads(sys.argv[2])
+ok = any("edittext" in f.get("class","").lower() and abs(f["cy"] - t["cy"]) < 40 for f in fs)
+sys.exit(0 if ok else 1)
+' "$(ui_focus_json _fr)" "$url_inp"; then
+        tap_xy "$ucx" "$ucy" 0.7
+      fi
+      clear_focused_field
+      type_url "$M3U_URL"
+      dump _fr_m3u || true
+      if ! ui_has _fr_m3u 'test\.m3u'; then
+        echo "[FR] M3U URL not seen in dump; retrying via tap"
+        tap_xy "$ucx" "$ucy" 0.7
+        clear_focused_field
+        type_url "$M3U_URL"
+        dump _fr_m3u || true
+      fi
+      dismiss_ime_if_open
+      dump _fr_m3u || true
+      shot 03-firstrun-after-url; cp "$OUT/_fr_m3u.xml" "$OUT/03-firstrun-after-url.xml"
+      # Submit M3U form (substring assumption for Continue/Next/Add/Save/Connect)
+      if ! navigate_to_node_and_activate _fr_m3u 'continue|next|add|save|connect|submit|done|ok' 1 1; then
+        key KEYCODE_DPAD_DOWN 0.6
+        key KEYCODE_DPAD_CENTER 1.5
+      fi
+      m3u_submitted=1
+      # Poll up to 12s for form transition or error message
+      for w in $(seq 1 6); do
+        dump _fr_after || true
+        if ui_has _fr_after 'invalid|error|failed|unable'; then
+          echo "[FR][WARN] Possible inline error after M3U submit: $(ui_labels _fr_after 15)"
+          break
+        fi
+        if ui_has _fr_after 'epg|xmltv|use playlist guide|skip' || ui_has _fr_after "$GUIDE_DATA_RE"; then
+          break
+        fi
+        new_cnt=$(python3 "$UI_TOOL" count-inputs "$OUT/_fr_after.xml" 2>/dev/null || echo 0)
+        if [ "$new_cnt" -eq 0 ]; then
+          break
+        fi
+        sleep 2
+      done
+      continue
+    fi
+  fi
+
+  # State D: Loading / syncing / importing wait
+  if ui_has _fr 'loading|importing|syncing|fetching|downloading|please wait'; then
+    echo "[FR] Loading screen detected; waiting..."
+    sleep 3
+    continue
+  fi
+
+  # State E: Finish / Skip / Welcome / Get started button
+  if [ "$m3u_submitted" -eq 1 ] && [ "$epg_submitted" -eq 1 ] && ui_has _fr 'skip'; then
+    # Fallback if EPG URL step blocked entry: Skip must not block entry
+    echo "[FR] Still seeing Skip after EPG submit; activating Skip"
+    if navigate_to_node_and_activate _fr 'skip' 1 1; then
+      epg_skipped=1
+      sleep 2
+      continue
+    fi
+  fi
+
+  if navigate_to_node_and_activate _fr '^(finish|done|get started|start|open|enter|continue|next|skip|live tv|ok)' 1 1; then
+    echo "[FR] Activated generic finish/continue/skip control"
+    sleep 2
+    continue
+  fi
+
+  # Fallback: wait once before giving up on unknown screen
+  if [ "$step" -le 3 ]; then
+    echo "[FR] Unrecognized initial screen; waiting 2s and pressing DPAD_CENTER once"
+    sleep 2
+    key KEYCODE_DPAD_CENTER 1.2
+  else
+    echo "[FR] Unrecognized screen after step $step; stopping First Run loop"
+    break
+  fi
+done
+
+# Poll up to 60s for EPG / guide render
+if [ "$fr_done" -ne 1 ]; then
+  if poll_until_has "$GUIDE_DATA_RE" 60 "guide channels/EPG programmes" 05-guide-home; then
+    fr_done=1
+  fi
+fi
+shot 05-guide-home
+dump 05-guide-home || true
+echo "05-guide-home labels: $(ui_labels 05-guide-home 30)"
+echo "05-guide-home focus:  $(focus_summary 05-guide-home)"
+echo "--- HTTP server log so far ---"
+cat "$HTTP_LOG" 2>/dev/null || true
+
+if [ "$fr_done" -eq 1 ]; then
+  record_result "FIRST_RUN" "PASS" "02-firstrun-*.png,05-guide-home.png,http.log" "Reached Live TV guide with test channels/EPG visible (m3u=$m3u_submitted, epg=$epg_submitted, skipped=$epg_skipped)"
+elif ui_has 05-guide-home "$SOURCE_OTHER_RE" || ui_has 05-guide-home 'invalid url'; then
+  record_result "FIRST_RUN" "FAIL" "02-fr-step-*.png,05-guide-home.png,http.log" "Still on First Run or URL error after automation"
+else
+  record_result "FIRST_RUN" "UNKNOWN" "02-fr-step-*.png,05-guide-home.png,http.log" "Left First Run but test channel/EPG labels not confirmed in dump"
+fi
+
+
+# ---------------------------------------------------------------------------
+# Live streaming loop: push frames to the `live` branch, execute D-pad cmds
+# ---------------------------------------------------------------------------
+echo "=== Live stream loop ==="
+LIVE_DIR="$WORK_DIR/live-repo"
+rm -rf "$LIVE_DIR"; mkdir -p "$LIVE_DIR"
+cd "$LIVE_DIR"
+git init -q -b live
+git config user.name "rig"
+git config user.email "rig@localhost"
+git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+LAST_SEQ=0
+END=$(( $(date +%s) + 3000 ))
+FRAME_N=0
+while [ "$(date +%s)" -lt "$END" ]; do
+  # pull commands
+  if git fetch -q origin live 2>/dev/null; then
+    CMD=$(git show origin/live:cmd.txt 2>/dev/null || true)
+    if [ -n "$CMD" ]; then
+      SEQ=$(echo "$CMD" | awk '{print $1}')
+      if [ "$SEQ" != "$LAST_SEQ" ] && [ -n "$SEQ" ]; then
+        LAST_SEQ="$SEQ"
+        KEYS=$(echo "$CMD" | cut -d' ' -f2-)
+        if [ "$KEYS" = "STOP" ]; then echo "STOP received"; break; fi
+        for k in $KEYS; do
+          case "$k" in
+            LONG_*) adb shell input swipe 960 540 960 540 900 >/dev/null 2>&1 || true ;;
+            *) adb shell input keyevent "$k" >/dev/null 2>&1 || true ;;
+          esac
+          sleep 0.4
+        done
+      fi
+    fi
+  fi
+  # capture + push frame
+  if adb exec-out screencap -p > frame.png 2>/dev/null; then
+    python3 -c "
+from PIL import Image
+im=Image.open('frame.png').convert('RGB')
+im.thumbnail((1280,720))
+im.save('frame.jpg', quality=70)
+" 2>/dev/null || cp frame.png frame.jpg
+    echo "$LAST_SEQ $(date +%s)" > status.txt
+    git add frame.jpg status.txt cmd.txt 2>/dev/null || git add frame.jpg status.txt
+    git commit -qm "frame $FRAME_N" 2>/dev/null || true
+    git push -qf origin live 2>/dev/null || true
+    FRAME_N=$((FRAME_N+1))
+  fi
+  sleep 2
+done
+echo "Live loop ended after $FRAME_N frames"

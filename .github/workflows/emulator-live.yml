@@ -1,0 +1,58 @@
+name: Emulator live preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_tag:
+        description: "Release tag holding the x86_64 APK"
+        required: false
+        default: "rig-apk-48"
+
+permissions:
+  contents: write
+
+jobs:
+  emulator-live:
+    name: Live emulator stream
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - name: Check out emulator scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/emulator
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/* /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean || true
+
+      - name: Download prebuilt APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/build/outputs/apk/full/release
+          gh release download "${{ inputs.apk_tag }}" -R "${{ github.repository }}" -p "*x86_64*.apk" -D app/build/outputs/apk/full/release
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run live emulator
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: tv_1080p
+          force-avd-creation: false
+          emulator-boot-timeout: 600
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          disable-spellchecker: true
+          script: bash .github/emulator/live.sh
