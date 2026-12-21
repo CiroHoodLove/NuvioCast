@@ -15,7 +15,7 @@ jobs:
   emulator-live:
     name: Live emulator stream
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 100
     steps:
       - name: Check out emulator scripts
         uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
           ls -la /dev/kvm || true
 
       - name: Run live emulator
-        timeout-minutes: 60
+        timeout-minutes: 100
         env:
           GH_TOKEN: ${{ github.token }}
         uses: reactivecircus/android-emulator-runner@v2
