@@ -72,7 +72,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +82,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +100,7 @@ import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.livetv.sports.TeamInfo
 import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** One line in a drawer menu. */
 internal class MuiItem(
@@ -163,13 +167,34 @@ internal fun MuiMenu(
 ) {
     BackHandler(onBack = onClose)
     val first = remember { FocusRequester() }
-    val startAt = if (focusIndex > 0) focusIndex else items.indexOfFirst { !it.header }.coerceAtLeast(0)
+    val closeReq = remember { FocusRequester() }
+    val panelReq = remember { FocusRequester() }
+    var panelFocused by remember { mutableStateOf(false) }
+    val firstFocusable = items.indexOfFirst { !it.header }
+    val startAt = when {
+        focusIndex in items.indices && !items[focusIndex].header -> focusIndex
+        firstFocusable >= 0 -> firstFocusable
+        else -> -1
+    }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(
-        initialFirstVisibleItemIndex = (startAt - 3).coerceAtLeast(0)
+        initialFirstVisibleItemIndex = (startAt.coerceAtLeast(0) - 3).coerceAtLeast(0)
     )
+    val latestHasRow by rememberUpdatedState(startAt >= 0)
+    // Watchdog matching MuiMatchDrawer: retry until focus genuinely lands inside the panel,
+    // fall back to close X / panel group if a target row isn't composed or the list is empty,
+    // and reclaim immediately if the focused row is removed (e.g. blocking a channel in Fix channel).
     LaunchedEffect(Unit) {
-        delay(40)
-        runCatching { first.requestFocus() }
+        snapshotFlow { panelFocused }.collectLatest { inside ->
+            if (inside) return@collectLatest
+            var tries = 0
+            while (tries < 80) {
+                delay(if (tries == 0) 40L else 50L)
+                if (latestHasRow) runCatching { first.requestFocus() }
+                if (!panelFocused && tries >= 4) runCatching { closeReq.requestFocus() }
+                if (!panelFocused && tries >= 8) runCatching { panelReq.requestFocus() }
+                tries++
+            }
+        }
     }
     val slide = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { if (slide.value > 0f) slide.animateTo(0f, androidx.compose.animation.core.tween(170)) }
@@ -177,7 +202,10 @@ internal fun MuiMenu(
     Box(Modifier.fillMaxSize().background(Mui.Scrim).muiTrapSideKeys()) {
         Column(
             Modifier.align(Alignment.CenterEnd).graphicsLayer { translationX = slide.value * size.width }.fillMaxHeight().width(if (wide) 610.dp else 420.dp)
+                .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp))
                 .background(Mui.Panel).padding(horizontal = 22.dp, vertical = 30.dp)
+                .onFocusChanged { panelFocused = it.hasFocus }
+                .focusRequester(panelReq)
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .focusGroup()
         ) {
@@ -191,7 +219,7 @@ internal fun MuiMenu(
                     MuiText(title, size = 22, weight = FontWeight.SemiBold)
                     if (subtitle != null) MuiText(subtitle, size = 16, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
                 }
-                MuiFocusBox(Modifier.size(46.dp), shape = CircleShape, scale = 1f, onClick = onClose) { focused ->
+                MuiFocusBox(Modifier.size(46.dp), shape = CircleShape, scale = 1f, requester = closeReq, onClick = onClose) { focused ->
                     Box(
                         Modifier.fillMaxSize().clip(CircleShape).background(Mui.Raised),
                         contentAlignment = Alignment.Center,

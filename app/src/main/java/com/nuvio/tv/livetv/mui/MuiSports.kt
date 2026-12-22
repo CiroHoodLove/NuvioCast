@@ -1977,6 +1977,8 @@ private fun MuiMatchDrawer(
     val followReq = remember { FocusRequester() }
     val panelReq = remember { FocusRequester() }
     var panelFocused by remember { mutableStateOf(false) }
+    var recordOpen by remember { mutableStateOf(false) }
+    val focusSuspended = suspended || recordOpen
     val upcomingFirst = ev.state == GameState.PRE
     val hasRows = if (ev.state == GameState.POST) replays.isNotEmpty() else live.isNotEmpty()
     // Until focus really is inside the panel (watched through onFocusChanged, never guessed from a return value, because
@@ -1986,8 +1988,8 @@ private fun MuiMatchDrawer(
     // The watch never stops while the drawer is open: focus is lost again whenever the button that had it leaves the screen
     // (the channel list loads or re-sorts under the cursor, a row is replaced, a reminder toggles), and Compose then hands it
     // to the first thing on the page behind, the Sports menu. Each time that happens the loop below runs again.
-    LaunchedEffect(ev.id, upcomingFirst, hasRows, two, suspended) {
-        if (suspended) return@LaunchedEffect
+    LaunchedEffect(ev.id, upcomingFirst, hasRows, two, focusSuspended) {
+        if (focusSuspended) return@LaunchedEffect
         androidx.compose.runtime.snapshotFlow { panelFocused }.collectLatest { inside ->
             if (inside) return@collectLatest
             var tries = 0
@@ -2004,10 +2006,9 @@ private fun MuiMatchDrawer(
     val slide = remember { Animatable(0f) }
 
     // "Follow <team>" buttons at the bottom: Left from the last channel row goes to them (followReq, above).
-    var recordOpen by remember { mutableStateOf(false) }
     // Checks pause while a menu or dialog sits over the drawer (the team picker, Fix channel, the
     // record dialog): the lease closes, and reopens when the drawer is in front again.
-    val probeSuspended = suspended || recordOpen
+    val probeSuspended = focusSuspended
     val latestProbeChannels = rememberUpdatedState(probeChannels)
     DisposableEffect(lifecycleOwner, ev.id, sportsSettings.autoCheckChannels, ev.state, probeSuspended) {
         val observer = LifecycleEventObserver { _, event ->
@@ -2053,7 +2054,10 @@ private fun MuiMatchDrawer(
                 .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)).background(Mui.Card)
                 .onFocusChanged { panelFocused = it.hasFocus }
                 .focusRequester(panelReq)
-                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusProperties {
+                    enter = { if (focusSuspended) FocusRequester.Cancel else FocusRequester.Default }
+                    exit = { FocusRequester.Cancel }
+                }
                 .focusGroup(),
             state = channelListState,
             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 26.dp),

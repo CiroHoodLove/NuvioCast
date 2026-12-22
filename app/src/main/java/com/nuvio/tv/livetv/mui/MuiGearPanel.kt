@@ -26,18 +26,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The shell of a Mui settings panel: a drawer on the right with a title, a close button and a scrolling body. It holds
@@ -52,11 +62,32 @@ internal fun MuiSidePanel(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
+    val closeReq = remember { FocusRequester() }
+    val panelReq = remember { FocusRequester() }
+    var panelFocused by remember { mutableStateOf(false) }
+    // Watchdog matching MuiMenu/MuiMatchDrawer: give the caller's own initial focus request (~60 ms)
+    // first crack at the body's first tile, then fall back to close X / panel group and reclaim on loss.
+    LaunchedEffect(Unit) {
+        snapshotFlow { panelFocused }.collectLatest { inside ->
+            if (inside) return@collectLatest
+            var tries = 0
+            while (tries < 80) {
+                delay(if (tries == 0) 120L else 50L)
+                if (!panelFocused) runCatching { closeReq.requestFocus() }
+                if (!panelFocused && tries >= 4) runCatching { panelReq.requestFocus() }
+                tries++
+            }
+        }
+    }
     MuiScale {
-        Box(Modifier.fillMaxSize().background(Mui.Scrim)) {
+        Box(Modifier.fillMaxSize().background(Mui.Scrim).muiTrapSideKeys()) {
             Column(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(width).background(Mui.Panel)
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(width)
+                    .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp))
+                    .background(Mui.Panel)
                     .padding(horizontal = 22.dp, vertical = 28.dp)
+                    .onFocusChanged { panelFocused = it.hasFocus }
+                    .focusRequester(panelReq)
                     .focusProperties { exit = { FocusRequester.Cancel } }
                     .focusGroup()
             ) {
@@ -65,7 +96,7 @@ internal fun MuiSidePanel(
                         MuiText(title, size = 22, weight = FontWeight.SemiBold)
                         if (subtitle != null) MuiText(subtitle, size = 16, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
                     }
-                    MuiFocusBox(Modifier.size(46.dp), shape = CircleShape, scale = 1f, onClick = onClose) { _ ->
+                    MuiFocusBox(Modifier.size(46.dp), shape = CircleShape, scale = 1f, requester = closeReq, onClick = onClose) { _ ->
                         Box(Modifier.fillMaxSize().clip(CircleShape).background(Mui.Raised), contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Close, null, tint = Mui.Text, modifier = Modifier.size(20.dp))
                         }
