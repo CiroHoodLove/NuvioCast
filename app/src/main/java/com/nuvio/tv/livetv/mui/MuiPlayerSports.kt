@@ -77,6 +77,7 @@ private fun matchQualityRank(ev: SportsEvent): Int {
         GameState.LIVE -> 30
         GameState.POST -> 20
         GameState.PRE -> 10
+        GameState.OFF -> 0
     }
     var score = stateRank
     if (ev.hasScore) score += 4
