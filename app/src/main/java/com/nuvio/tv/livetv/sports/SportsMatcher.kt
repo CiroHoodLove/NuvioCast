@@ -1568,7 +1568,7 @@ internal class SportsMatcher(
 
         /** The text names either team (strong or weak) or the competition itself. */
         fun namesTeamOrLeague(text: String): Boolean =
-            any(text, a) || any(text, aWeak) || any(text, b) || any(text, bWeak) || any(text, leagueWords)
+            any(text, a) || any(text, b) || any(text, leagueWords)
 
         /** The first word of every name this game looks for in a channel's name (to find those channels quickly). */
         fun anchorTokens(): Set<String> {
@@ -1695,7 +1695,7 @@ internal class SportsMatcher(
             "soccer/caf.champions", "soccer/caf.confed", "soccer/caf.nations", "soccer/caf.nations_qual", "soccer/alg.1"
         )
         private val CAF_FALLBACK_NETWORKS = listOf(
-            "bein sports", "bein sports mena", "bein sports ar", "bein sports max",
+            "bein sports",
             "eptv", "tv6 algerie", "canal plus sport afrique", "canal plus foot",
             "supersport", "new world sport", "startimes"
         )
@@ -1798,13 +1798,13 @@ internal class SportsMatcher(
             "football", "basketball", "hockey", "baseball", "soccer", "game", "live", "ncaa", "college", "sports",
             "nfl", "nba", "nhl", "mlb", "mls", "playoff", "playoffs", "bowl", "series",
             // French live / sport terms
-            "foot", "direct", "en direct", "match", "sport", "coupe", "ligue", "championnat",
+            "foot", "match", "sport", "coupe", "ligue", "championnat",
             "finale", "demi finale", "quart de finale", "tournoi"
         )
 
         private fun isLive(nt: String, nd: String): Boolean =
             nt.startsWith(" live ") || hasWord(nt, "live") ||
-                hasWord(nt, "en direct") || hasWord(nt, "direct") ||
+                hasWord(nt, "en direct") || nt.startsWith(" direct ") ||
                 nd.startsWith(" live ") ||
                 hasWord(nd, "live coverage") || hasWord(nd, "live action") || hasWord(nd, "coverage of") ||
                 hasWord(nd, "en direct")

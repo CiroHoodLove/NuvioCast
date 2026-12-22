@@ -953,11 +953,11 @@ object SportsCatalog {
         val weak = LinkedHashSet<String>()
         fun n(s: String?) = s?.let { norm(it).trim() }?.takeIf { it.length >= 3 }
         val full = n(team.fullName)
-        val fullNoClub = full?.replace(CLUB_BITS, "")?.trim()?.takeIf { it.length >= 3 }
+        val fullNoClub = full?.replace(CLUB_BITS, "")?.trim()?.takeIf { it.length >= 3 && (it == full || it !in RESERVED_INITIALISMS) }
         full?.let { strong += it }
         fullNoClub?.let { strong += it }
         val nick = n(team.name)
-        val nickNoClub = nick?.replace(CLUB_BITS, "")?.trim()?.takeIf { it.length >= 3 }
+        val nickNoClub = nick?.replace(CLUB_BITS, "")?.trim()?.takeIf { it.length >= 3 && (it == nick || it !in RESERVED_INITIALISMS) }
         val loc = n(team.location)
         if (league.schoolNames) {
             loc?.let { strong += it }
