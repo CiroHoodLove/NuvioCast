@@ -1621,7 +1621,10 @@ class SportsRepository @Inject constructor(
                                 fetchScoreboard(l, from, to, askDays)
                             } catch (e: java.io.IOException) {
                                 // ESPN wouldn't answer: the shared copy instead of nothing.
-                                if (feeds.sharedDead(now)) throw e
+                                if (feeds.sharedDead(now)) {
+                                    if (SportsTsdbRuntime.threeSixFive.supports(l)) return@sportsCatching SportsTsdbRuntime.threeSixFive.fetchLeagueEvents(dir, l, f.teams)
+                                    throw e
+                                }
                                 direct = false
                                 askDays = days
                                 fetchViaSharedCache(l, days, now, espnProblem = describe(e))
@@ -3812,10 +3815,11 @@ class SportsRepository @Inject constructor(
         val at = old?.substringBefore('\n')?.toLongOrNull()
         if (old != null && at != null) {
             val rawDisk = old.substringAfter('\n')
-            if (league.tsdbId != null && SportsTsdbTable.isIncompleteJson(rawDisk)) {
+            val tsdbStyle = league.tsdbId != null || SportsTsdbRuntime.threeSixFive.supports(league)
+            if (tsdbStyle && SportsTsdbTable.isIncompleteJson(rawDisk)) {
                 runCatching { file.delete() }
                 null
-            } else if (league.tsdbId != null) {
+            } else if (tsdbStyle) {
                 Standings.parseTsdb(league, rawDisk, at)
             } else {
                 parseTable(league, rawDisk, at)
@@ -3931,7 +3935,7 @@ class SportsRepository @Inject constructor(
             if (diskTable != null) {
                 val (movedDisk, _) = Standings.withChanges(diskTable, savedMoves)
                 _standings.update { it + (leagueId to movedDisk) }
-                val maxDiskAge = if (league.tsdbId != null && SportsTsdbRuntime.threeSixFive.supports(league)) {
+                val maxDiskAge = if (SportsTsdbRuntime.threeSixFive.supports(league)) {
                     15 * MINUTE
                 } else {
                     HOUR
@@ -3954,7 +3958,7 @@ class SportsRepository @Inject constructor(
             }
             // Standings-first cold paint for 365Scores-backed leagues: paint immediately from
             // the single standings request (zero games pagination wait), then enrich in background.
-            if (league.tsdbId != null && SportsTsdbRuntime.threeSixFive.supports(league)) {
+            if (SportsTsdbRuntime.threeSixFive.supports(league)) {
                 val rawFast = runCatching {
                     SportsTsdbRuntime.threeSixFive.fetchStandingsJsonFast(dir, league, follows.value.teams)
                 }.getOrNull()
@@ -3983,7 +3987,7 @@ class SportsRepository @Inject constructor(
             if (!force) {
                 _standings.value[leagueId]?.let { if (now - it.fetchedAt < HOUR) return@withContext it }
             }
-            if (league.tsdbId != null) {
+            if (league.tsdbId != null || SportsTsdbRuntime.threeSixFive.supports(league)) {
                 // 365Scores runs ACTIVE directly for covered leagues; TSDB round store / legacy
                 // remains fallback only. A partial/incomplete table is NEVER cached or displayed.
                 val rawTsdb = runCatching {
@@ -4180,7 +4184,37 @@ class SportsRepository @Inject constructor(
             val tsdb = SportsTsdbTable.teams(league)
             if (tsdb.isNotEmpty()) return@withContext tsdb
         }
+        if (SportsTsdbRuntime.threeSixFive.supports(league)) {
+            val threeSixFiveTeams = teamsFromThreeSixFive(league)
+            if (threeSixFiveTeams.isNotEmpty()) return@withContext threeSixFiveTeams
+        }
         teamsFromOwnEvents(league)
+    }
+
+    /** Distinct participants from 365Scores fixtures/results (also works for knockout super cups with no table). */
+    private suspend fun teamsFromThreeSixFive(league: League): List<TeamInfo> {
+        synchronized(teamCache) { teamCache[league.id] }?.takeIf { it.isNotEmpty() }?.let { return it }
+        val games = runCatching {
+            SportsTsdbRuntime.threeSixFive.fetchLeagueEvents(dir, league, follows.value.teams)
+        }.getOrDefault(emptyList())
+        val byId = LinkedHashMap<String, TeamInfo>()
+        for (ev in games) {
+            for (sd in ev.sides) {
+                val t = sd.team
+                if (t.id.isNotBlank() && t.name.isNotBlank()) {
+                    byId.putIfAbsent(t.id, if (t.leagueId == league.id) t else t.copy(leagueId = league.id))
+                }
+            }
+        }
+        for (b in runCatching { SportsTsdbRuntime.threeSixFive.collectTeamBadges(dir, league) }.getOrDefault(emptyList())) {
+            if (b.id.isNotBlank() && b.name.isNotBlank()) {
+                val abbr = b.shortName.ifBlank { b.name }.filter { it.isLetterOrDigit() }.take(4).uppercase(Locale.ROOT).ifBlank { "CLB" }
+                byId.putIfAbsent(b.id, TeamInfo(league.id, b.id, b.shortName.ifBlank { b.name }, b.name, abbr, null, null, null, b.crestUrl))
+            }
+        }
+        val sorted = byId.values.sortedBy { (it.location ?: it.fullName).lowercase(Locale.ROOT) }
+        if (sorted.isNotEmpty()) synchronized(teamCache) { teamCache[league.id] = sorted }
+        return sorted
     }
 
     /** Fallback when a competition's `/teams` endpoint is empty: distinct sides from that competition's own events. */
@@ -4227,7 +4261,13 @@ class SportsRepository @Inject constructor(
         SportsTsdbRuntime.fetchLeagueEvents(dir, league, follows.value.teams)
 
     private suspend fun tsdbFallback(league: League, events: List<SportsEvent>): List<SportsEvent> =
-        if (events.isEmpty() && league.tsdbId != null) fetchTsdbLeagueEvents(league) else events
+        when {
+            events.isNotEmpty() -> events
+            league.tsdbId != null -> fetchTsdbLeagueEvents(league)
+            SportsTsdbRuntime.threeSixFive.supports(league) ->
+                runCatching { SportsTsdbRuntime.threeSixFive.fetchLeagueEvents(dir, league, follows.value.teams) }.getOrDefault(emptyList())
+            else -> events
+        }
 
     private fun leagueTeams(league: League): List<TeamInfo> {
         synchronized(teamCache) { teamCache[league.id] }?.let { return it }

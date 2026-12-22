@@ -1765,7 +1765,13 @@ private fun PlaybackNavHost(
                     onOpenRecordings = { navController.navigate(Screen.Recordings.route) { launchSingleTop = true } },
                     onOpenMultiview = { navController.navigate(Screen.LiveTvMultiview.route) { launchSingleTop = true } },
                     reserveNavPill = hideBuiltInHeaders,
-                    onOpenSports = { navController.navigate(Screen.Sports.route) { launchSingleTop = true } },
+                    onOpenSports = {
+                        navController.navigate(Screen.Sports.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onFindInNuvio = { navController.navigate(Screen.Search.route) { launchSingleTop = true } },
                     onOpenNuvioTitle = { t ->
                         navController.navigate(

@@ -1446,6 +1446,12 @@ class SportsThreeSixFiveSource(
     }
 
     companion object {
+        /** Verified 365Scores competition badge URL for leagues in [STATIC_COMPETITION_IDS], or null. */
+        fun competitionLogoUrl(leagueId: String): String? =
+            STATIC_COMPETITION_IDS[leagueId]?.let { compId ->
+                "https://imagecache.365scores.com/image/upload/f_png,w_256,h_256,c_limit,q_auto:eco/v1/Competitions/$compId"
+            }
+
         private const val BASE_URL = "https://webws.365scores.com/web"
         private const val COMMON_QUERY = "appTypeId=5&langId=1&timezoneName=UTC&userCountryId=-1"
         private const val ALGERIA_COUNTRY_ID = 139

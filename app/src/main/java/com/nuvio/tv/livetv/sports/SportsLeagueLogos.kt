@@ -60,12 +60,27 @@ internal object SportsLeagueLogos {
         return null
     }
 
+    private fun darkenColor(color: Int, factor: Float = 0.62f): Int {
+        val r = ((color ushr 16 and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val g = ((color ushr 8 and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val b = ((color and 0xFF) * factor).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** Fallback logo + colour-matched disc gradient from 365Scores when not in bundled config or FALLBACK. */
+    private fun threeSixFiveCfg(leagueId: String): Cfg? {
+        val url = com.nuvio.tv.livetv.sports.load.SportsThreeSixFiveSource.competitionLogoUrl(leagueId) ?: return null
+        val raw = SportsCatalog.league(leagueId)?.color ?: 0xFF2D2D2D
+        val bg = (raw or 0xFF000000).toInt()
+        return Cfg(url = url, makeWhite = false, isWhiteDisc = false, bg = bg, bg2 = darkenColor(bg))
+    }
+
     private fun resolvedCfg(leagueId: String): Cfg? {
         val own = config[leagueId]
         if (own != null && own.url.isNotBlank()) return own
         val parent = parentLeagueId(leagueId)?.let { config[it] }
         if (parent != null && parent.url.isNotBlank()) return parent
-        return own
+        return own ?: threeSixFiveCfg(leagueId)
     }
 
     fun cfg(leagueId: String): Cfg? = resolvedCfg(leagueId)
@@ -94,12 +109,14 @@ internal object SportsLeagueLogos {
             ?: parentLeagueId(leagueId)?.let { p ->
                 config[p]?.url?.takeIf { it.isNotBlank() } ?: FALLBACK[p]
             }
+            ?: com.nuvio.tv.livetv.sports.load.SportsThreeSixFiveSource.competitionLogoUrl(leagueId)
 
     /** The league is described by the bundled file (or the table), so its logo is drawn as configured, never cut out or tinted by guesswork. */
     fun showsOriginal(leagueId: String): Boolean {
         if (config[leagueId]?.url?.isNotBlank() == true || leagueId in FALLBACK) return true
-        val parent = parentLeagueId(leagueId) ?: return false
-        return config[parent]?.url?.isNotBlank() == true || parent in FALLBACK
+        val parent = parentLeagueId(leagueId)
+        if (parent != null && (config[parent]?.url?.isNotBlank() == true || parent in FALLBACK)) return true
+        return com.nuvio.tv.livetv.sports.load.SportsThreeSixFiveSource.competitionLogoUrl(leagueId) != null
     }
 
     /** White artwork (a silhouette made white on its coloured disc) when the file says so. */
