@@ -885,7 +885,14 @@ private fun BarBody(
                 }
             }
             sportsContent?.let { content ->
-                SportsExpansionSlot(sportsVisible, topSpace = 6.dp, horizontalPad = 48.dp, bottomSpace = 18.dp, content = content)
+                SportsExpansionSlot(
+                    visible = sportsVisible,
+                    topSpace = 6.dp,
+                    horizontalPad = 48.dp,
+                    bottomSpace = 18.dp,
+                    placeholder = { MuiPlayerSportsPlaceholder() },
+                    content = content,
+                )
             }
         }
         return
@@ -937,7 +944,7 @@ private fun BarBody(
             }
         }
         sportsContent?.let { content ->
-            SportsExpansionSlot(sportsVisible, topSpace = 14.dp, content = content)
+            SportsExpansionSlot(sportsVisible, topSpace = 14.dp, placeholder = { MuiPlayerSportsPlaceholder() }, content = content)
         }
     }
 }
@@ -1314,7 +1321,7 @@ private fun BarButton(
     val tint = if (on) Mui.onAccent else (a.tint ?: Mui.Text)
     val h = if (flat) 44.dp else 50.dp
     if (a.expandedPill) {
-        val pillFg = Color(0xFF0D0D0D)
+        val pillFg = Mui.onAccent
         val ringColor = Mui.accent
         val maxMod = if (maxPillWidth != null) Modifier.widthIn(max = maxPillWidth) else Modifier
         Row(
@@ -1343,9 +1350,7 @@ private fun BarButton(
                         )
                     } else Modifier
                 )
-                .clip(RoundedCornerShape(50))
-                .background(Color.White)
-                .border(2.dp, ringColor, RoundedCornerShape(50))
+                .background(ringColor, RoundedCornerShape(50))
                 .padding(start = 14.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -698,12 +698,21 @@ private fun MuiBrowse(
     }
 
     PrefetchLogos(channelState, remember(ui.channels) { ui.channels.map { it.logo } }, logoHeight = 42.dp)
-    val realGroupCount = remember(rows) { rows.count { it != null } }
+    // Built-in placeholder categories (Favorites/Recent/All) emit with count 0 before playlists finish loading.
+    val hasRealPlaylistGroups = remember(rows) {
+        rows.any { g ->
+            g != null &&
+                g.id != ChannelGroup.FAVORITES &&
+                g.id != ChannelGroup.RECENT &&
+                g.id != ChannelGroup.ALL &&
+                g.id != ChannelGroup.SEARCH
+        }
+    }
     val selectedGroup = remember(groups, ui.selectedGroupId) { groups.firstOrNull { it.id == ui.selectedGroupId } }
-    val expectChannels = ui.hasSources && (selectedGroup == null || selectedGroup.count > 0)
+    val expectChannels = ui.hasSources && (!hasRealPlaylistGroups || selectedGroup == null || selectedGroup.count > 0)
     var groupsSettled by remember { mutableStateOf(false) }
-    LaunchedEffect(ui.hasSources, realGroupCount) {
-        if (!ui.hasSources || realGroupCount > 0) { groupsSettled = false; return@LaunchedEffect }
+    LaunchedEffect(ui.hasSources, hasRealPlaylistGroups) {
+        if (!ui.hasSources || hasRealPlaylistGroups) { groupsSettled = false; return@LaunchedEffect }
         delay(10_000L)
         groupsSettled = true
     }
@@ -713,7 +722,7 @@ private fun MuiBrowse(
         delay(6_000L)
         channelsSettled = true
     }
-    val showGroupsShimmer = !groupCentered || (ui.hasSources && realGroupCount == 0 && !groupsSettled)
+    val showGroupsShimmer = !groupCentered || (ui.hasSources && !hasRealPlaylistGroups && !groupsSettled)
     val showChannelsShimmer = expectChannels && ui.channels.isEmpty() && !channelsSettled
     val shimmerState = rememberPlaceholderShimmerOffsetState(
         label = "liveTvShimmer",

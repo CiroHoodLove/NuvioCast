@@ -1,6 +1,6 @@
 package com.nuvio.tv.livetv.mui
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -30,10 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
@@ -59,11 +62,11 @@ internal const val PLAYER_FOLLOWING_CAP = 10
 private const val PLAYER_PRE_GRACE_MS = 3 * 3_600_000L
 private const val SAME_MATCH_TIMED_MS = 12 * 3_600_000L
 private const val SAME_MATCH_UNTIMED_MS = 24 * 3_600_000L
-private const val FOCUS_EXPAND_RATIO = 1.10f
+private const val FOCUS_EXPAND_RATIO = 1.08f
 private val PLAYER_FOLLOWING_QUERY = SportsPageQuery(0, CHIP_MINE, null, null)
 private val FOLLOWING_CARD_GAP = 16.dp
 private val FOLLOWING_CARD_H = 128.dp
-private val FOLLOWING_GLOW_ROOM = 22.dp
+private val FOLLOWING_GLOW_ROOM = 26.dp
 
 /** Lightweight bridge so MuiPlayer's key handler sees the expanded row without instantiating SportsViewModel while closed. */
 internal class PlayerSportsBridge {
@@ -185,6 +188,58 @@ private fun Modifier.playerRowGlowRoom(room: Dp): Modifier = layout { measurable
     layout(constraints.maxWidth.coerceAtMost(w), p.height) { p.place(-r, 0) }
 }
 
+/** Lightweight header + skeleton row with the exact final height of [MuiPlayerSportsExpansion]. */
+@Composable
+internal fun MuiPlayerSportsPlaceholder() {
+    Column(Modifier.fillMaxWidth()) {
+        MuiText(
+            stringResource(R.string.mui_player_following),
+            size = 18,
+            strong = true,
+            color = Mui.Text,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cardW = ((maxWidth - FOLLOWING_CARD_GAP * 3) / 4).coerceAtLeast(120.dp)
+            FollowingRowSkeleton(cardW = cardW, expandedH = FOLLOWING_CARD_H * FOCUS_EXPAND_RATIO)
+        }
+    }
+}
+
+@Composable
+private fun FollowingRowSkeleton(cardW: Dp, expandedH: Dp) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(FOLLOWING_CARD_GAP),
+    ) {
+        repeat(4) {
+            Column(Modifier.width(cardW)) {
+                Box(Modifier.fillMaxWidth().height(expandedH), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(FOLLOWING_CARD_H)
+                            .clip(RoundedCornerShape(CARD_R))
+                            .background(Mui.Card)
+                    )
+                }
+                Box(
+                    Modifier.padding(top = 10.dp)
+                        .fillMaxWidth(0.72f)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Mui.Raised)
+                )
+                Box(
+                    Modifier.padding(top = 6.dp)
+                        .fillMaxWidth(0.45f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Mui.Card)
+                )
+            }
+        }
+    }
+}
+
 /**
  * Play-bar Following expansion. Mounted only while expanded so [SportsViewModel] is never created
  * and [SportsRepository.setViewing] stays at 0 when closed.
@@ -252,7 +307,11 @@ internal fun MuiPlayerSportsExpansion(
     val liveTvLabel = stringResource(R.string.mui_live_tv)
     val pickEvent: (SportsEvent) -> Unit = { ev ->
         val latest = sportsVm.eventById(ev.id) ?: ev
-        val best = if (latest.state == GameState.POST) null else sportsVm.repo.bestChannel(latest.id)
+        val best = if (latest.state == GameState.POST) null else {
+            sportsVm.repo.bestChannel(latest.id)
+                ?: matches[latest.id]?.firstOrNull()
+                ?: matches[ev.id]?.firstOrNull()
+        }
         if (best != null) {
             SportsLaunch.pickGame(latest.id, best.channel.key)
             liveVm.preview(best.channel)
@@ -303,48 +362,13 @@ internal fun MuiPlayerSportsExpansion(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardW = ((maxWidth - FOLLOWING_CARD_GAP * 3) / 4).coerceAtLeast(120.dp)
             val expandedH = FOLLOWING_CARD_H * FOCUS_EXPAND_RATIO
-            val focusedW = cardW * FOCUS_EXPAND_RATIO
-            val unfocusedW = if (focusedCardIndex in displayEvents.indices && displayEvents.size >= 4) {
-                (cardW - (focusedW - cardW) / 3f).coerceAtLeast(108.dp)
-            } else {
-                cardW
-            }
-            val sizeSpec = remember(ModernPrefs.animationsOn) {
-                if (ModernPrefs.animationsOn) tween<Dp>(140, easing = SportsSnapEasing) else snap()
+            val shiftPx = with(LocalDensity.current) { (cardW * (FOCUS_EXPAND_RATIO - 1f) * 0.55f).toPx() }
+            val shiftSpec = remember(ModernPrefs.animationsOn) {
+                if (ModernPrefs.animationsOn) tween<Float>(140, easing = SportsSnapEasing) else snap()
             }
             when {
                 showSkeleton -> {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(FOLLOWING_CARD_GAP),
-                    ) {
-                        repeat(4) {
-                            Column(Modifier.width(cardW)) {
-                                Box(Modifier.fillMaxWidth().height(expandedH), contentAlignment = Alignment.Center) {
-                                Box(
-                                    Modifier.fillMaxWidth()
-                                        .height(FOLLOWING_CARD_H)
-                                        .clip(RoundedCornerShape(CARD_R))
-                                        .background(Mui.Card)
-                                )
-                                }
-                                Box(
-                                    Modifier.padding(top = 10.dp)
-                                        .fillMaxWidth(0.72f)
-                                        .height(16.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Mui.Raised)
-                                )
-                                Box(
-                                    Modifier.padding(top = 6.dp)
-                                        .fillMaxWidth(0.45f)
-                                        .height(12.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Mui.Card)
-                                )
-                            }
-                        }
-                    }
+                    FollowingRowSkeleton(cardW = cardW, expandedH = expandedH)
                 }
                 displayEvents.isEmpty() -> {
                     Box(
@@ -367,17 +391,22 @@ internal fun MuiPlayerSportsExpansion(
                     ) {
                         itemsIndexed(displayEvents, key = { _, ev -> ev.id }) { i, ev ->
                             val isFocused = (i == focusedCardIndex)
-                            val targetW = if (isFocused) focusedW else unfocusedW
-                            val targetH = if (isFocused) expandedH else FOLLOWING_CARD_H
-                            val animW by animateDpAsState(targetW, sizeSpec, label = "followCardW")
-                            val animH by animateDpAsState(targetH, sizeSpec, label = "followCardH")
+                            val targetTx = when {
+                                focusedCardIndex !in displayEvents.indices -> 0f
+                                i < focusedCardIndex -> -shiftPx
+                                i > focusedCardIndex -> shiftPx
+                                else -> 0f
+                            }
+                            val animTx by animateFloatAsState(targetTx, shiftSpec, label = "followCardTx")
                             MuiMatchCard(
                                 ev = ev,
                                 now = now,
                                 use24h = use24h,
                                 hideScores = settings.hideScores,
                                 channelName = matches[ev.id]?.firstOrNull()?.channel?.name,
-                                modifier = Modifier.width(animW),
+                                modifier = Modifier.width(cardW)
+                                    .zIndex(if (isFocused) 1f else 0f)
+                                    .graphicsLayer { translationX = animTx },
                                 reminded = ev.id in reminders,
                                 showScore = true,
                                 ignorePause = true,
@@ -385,8 +414,8 @@ internal fun MuiPlayerSportsExpansion(
                                 manualFocused = isFocused,
                                 watching = (ev.id == watchingId),
                                 pulseAlpha = pulseAlpha,
-                                cardWidth = animW,
-                                cardHeight = animH,
+                                cardWidth = cardW,
+                                cardHeight = FOLLOWING_CARD_H,
                                 slotHeight = expandedH,
                                 onClick = { latestPick(ev) },
                             )

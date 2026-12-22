@@ -86,6 +86,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -180,18 +181,25 @@ internal fun MuiMenu(
         initialFirstVisibleItemIndex = (startAt.coerceAtLeast(0) - 3).coerceAtLeast(0)
     )
     val latestHasRow by rememberUpdatedState(startAt >= 0)
+    val latestPanelFocused by rememberUpdatedState(panelFocused)
+    val focusManager = LocalFocusManager.current
     // Watchdog matching MuiMatchDrawer: retry until focus genuinely lands inside the panel,
     // fall back to close X / panel group if a target row isn't composed or the list is empty,
     // and reclaim immediately if the focused row is removed (e.g. blocking a channel in Fix channel).
     LaunchedEffect(Unit) {
+        focusManager.clearFocus(force = true)
         snapshotFlow { panelFocused }.collectLatest { inside ->
             if (inside) return@collectLatest
             var tries = 0
-            while (tries < 80) {
+            while (tries < 80 && !latestPanelFocused) {
                 delay(if (tries == 0) 40L else 50L)
-                if (latestHasRow) runCatching { first.requestFocus() }
-                if (!panelFocused && tries >= 4) runCatching { closeReq.requestFocus() }
-                if (!panelFocused && tries >= 8) runCatching { panelReq.requestFocus() }
+                if (latestPanelFocused) break
+                when {
+                    tries < 4 && latestHasRow -> runCatching { first.requestFocus() }
+                    tries < 8 -> runCatching { closeReq.requestFocus() }
+                    latestHasRow -> runCatching { first.requestFocus() }
+                    else -> runCatching { closeReq.requestFocus() }
+                }
                 tries++
             }
         }

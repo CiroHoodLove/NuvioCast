@@ -39,9 +39,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -137,6 +140,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1451,12 +1455,12 @@ internal fun MuiMatchCard(
                 Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f + spread) - crest / 2f, y = crestY - crest / 2f)) { MuiTeamLogo(sides[1].team, crest, halo = true, haloAlpha = shade, ignorePause = ignorePause) }
                 if (centreText != null || liveMinute != null) {
                     val laneW = (cw * (spread * 2f) - crest - 4.dp).coerceAtLeast(60.dp)
-                    val centreSize = when {
-                        centreText == null -> 16
-                        centreText.length >= 7 -> 16
-                        centreText.length >= 6 -> 18
-                        else -> 22
-                    }
+                    val centreSize = (ch.value * when {
+                        centreText == null -> 0.13f
+                        centreText.length >= 7 -> 0.132f
+                        centreText.length >= 6 -> 0.148f
+                        else -> 0.175f
+                    }).toInt().coerceAtLeast(13)
                     Column(
                         Modifier.align(Alignment.TopCenter)
                             .offset(y = crestY - ch * 0.21f)
@@ -1466,11 +1470,11 @@ internal fun MuiMatchCard(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         if (centreText != null) {
-                            ShadowedCentreText(centreText, sizeSp = centreSize, weight = FontWeight.Bold)
+                            ShadowedCentreText(centreText, sizeSp = centreSize, weight = FontWeight.Black)
                         }
                         if (liveMinute != null) {
                             if (centreText != null) Spacer(Modifier.height(2.dp))
-                            ShadowedCentreText(liveMinute, sizeSp = 12, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC))
+                            ShadowedCentreText(liveMinute, sizeSp = (ch.value * 0.095f).toInt().coerceAtLeast(11), weight = FontWeight.Bold, color = Color(0xFFE6E8EC))
                         }
                     }
                 }
@@ -1496,17 +1500,25 @@ internal fun MuiMatchCard(
             }
         }
     }
+    var cardFocused by remember { mutableStateOf(false) }
+    val isExpanded = manualFocused ?: cardFocused
+    val focusScaleSpec = remember(ModernPrefs.animationsOn) {
+        if (ModernPrefs.animationsOn) tween<Float>(140, easing = SportsSnapEasing) else snap()
+    }
+    val focusScale by animateFloatAsState(if (isExpanded) 1.08f else 1f, focusScaleSpec, label = "matchCardScale")
     val cardBox: @Composable (Modifier) -> Unit = { boxMod ->
+        val scaledMod = boxMod
+            .zIndex(if (isExpanded) 1f else 0f)
+            .graphicsLayer { scaleX = focusScale; scaleY = focusScale }
         if (manualFocused == null) {
-            MuiFocusBox(boxMod, shape = RoundedCornerShape(CARD_R), scale = 1f, glow = true, onClick = onClick) { focused ->
+            MuiFocusBox(scaledMod.onFocusChanged { cardFocused = it.hasFocus }, shape = RoundedCornerShape(CARD_R), scale = 1f, glow = true, onClick = onClick) { focused ->
                 cardContent(focused)
             }
         } else {
             val ringColor = Mui.accent
             val interaction = remember { MutableInteractionSource() }
             Box(
-                boxMod
-                    .zIndex(if (manualFocused) 1f else 0f)
+                scaledMod
                     .drawBehind {
                         if (manualFocused) {
                             val r = CARD_R.toPx()
@@ -1979,6 +1991,11 @@ private fun MuiMatchDrawer(
     var panelFocused by remember { mutableStateOf(false) }
     var recordOpen by remember { mutableStateOf(false) }
     val focusSuspended = suspended || recordOpen
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(focusSuspended) {
+        // Evict focus immediately so stacked overlays (Fix channel, Pin competitions, Record) can grab it cleanly.
+        if (focusSuspended) focusManager.clearFocus(force = true)
+    }
     val upcomingFirst = ev.state == GameState.PRE
     val hasRows = if (ev.state == GameState.POST) replays.isNotEmpty() else live.isNotEmpty()
     // Until focus really is inside the panel (watched through onFocusChanged, never guessed from a return value, because
@@ -2055,8 +2072,9 @@ private fun MuiMatchDrawer(
                 .onFocusChanged { panelFocused = it.hasFocus }
                 .focusRequester(panelReq)
                 .focusProperties {
+                    canFocus = !focusSuspended
                     enter = { if (focusSuspended) FocusRequester.Cancel else FocusRequester.Default }
-                    exit = { FocusRequester.Cancel }
+                    exit = { if (focusSuspended) FocusRequester.Default else FocusRequester.Cancel }
                 }
                 .focusGroup(),
             state = channelListState,
@@ -3099,30 +3117,28 @@ private fun PlayerCardStatusPill(
     pulseAlpha: State<Float>?,
     modifier: Modifier = Modifier,
 ) {
-    val pillBg = Color(0xFF300308)
+    // Soft half-faded dark red fill so the card's split gradient bleeds through subtly.
+    val pillBg = Color(0x90300308)
     val dotColor = Color(0xFFFF4545)
     val glowColor = Color(0xFFFF2A2A)
     Row(
         modifier
             .height(26.dp)
-            .clip(RoundedCornerShape(50))
-            .background(pillBg)
+            .background(pillBg, RoundedCornerShape(50))
             .padding(start = if (isWatching) 7.dp else 9.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (isWatching) 4.dp else 6.dp),
     ) {
-        Box(
-            Modifier
-                .size(if (isWatching) 16.dp else 10.dp)
-                .graphicsLayer { alpha = pulseAlpha?.value ?: 1f },
-            contentAlignment = Alignment.Center,
-        ) {
+        // Apply pulse alpha directly inside Canvas draw calls (no graphicsLayer alpha = no offscreen square clip).
+        Box(Modifier.size(if (isWatching) 16.dp else 10.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
+                val a = pulseAlpha?.value ?: 1f
+                val pulsedDot = dotColor.copy(alpha = a)
                 val c = Offset(size.width / 2f, size.height / 2f)
-                val glowR = (if (isWatching) 11.dp else 10.dp).toPx()
+                val glowR = (if (isWatching) 12.dp else 10.dp).toPx()
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glowColor.copy(alpha = 0.72f), Color.Transparent),
+                        colors = listOf(glowColor.copy(alpha = 0.70f * a), glowColor.copy(alpha = 0.16f * a), Color.Transparent),
                         center = c,
                         radius = glowR,
                     ),
@@ -3130,17 +3146,17 @@ private fun PlayerCardStatusPill(
                     center = c,
                 )
                 if (isWatching) {
-                    drawCircle(color = dotColor, radius = 1.9.dp.toPx(), center = c)
+                    drawCircle(color = pulsedDot, radius = 1.9.dp.toPx(), center = c)
                     val innerR = 4.3.dp.toPx()
                     val outerR = 6.9.dp.toPx()
                     val innerS = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
                     val outerS = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round)
-                    drawArc(dotColor, 145f, 70f, false, Offset(c.x - innerR, c.y - innerR), Size(innerR * 2, innerR * 2), style = innerS)
-                    drawArc(dotColor, -35f, 70f, false, Offset(c.x - innerR, c.y - innerR), Size(innerR * 2, innerR * 2), style = innerS)
-                    drawArc(dotColor, 145f, 70f, false, Offset(c.x - outerR, c.y - outerR), Size(outerR * 2, outerR * 2), style = outerS)
-                    drawArc(dotColor, -35f, 70f, false, Offset(c.x - outerR, c.y - outerR), Size(outerR * 2, outerR * 2), style = outerS)
+                    drawArc(pulsedDot, 145f, 70f, false, Offset(c.x - innerR, c.y - innerR), Size(innerR * 2, innerR * 2), style = innerS)
+                    drawArc(pulsedDot, -35f, 70f, false, Offset(c.x - innerR, c.y - innerR), Size(innerR * 2, innerR * 2), style = innerS)
+                    drawArc(pulsedDot, 145f, 70f, false, Offset(c.x - outerR, c.y - outerR), Size(outerR * 2, outerR * 2), style = outerS)
+                    drawArc(pulsedDot, -35f, 70f, false, Offset(c.x - outerR, c.y - outerR), Size(outerR * 2, outerR * 2), style = outerS)
                 } else {
-                    drawCircle(color = dotColor, radius = 4.2.dp.toPx(), center = c)
+                    drawCircle(color = pulsedDot, radius = 4.2.dp.toPx(), center = c)
                 }
             }
         }
@@ -3158,7 +3174,7 @@ private fun PlayerCardStatusPill(
 private fun ShadowedCentreText(
     text: String,
     sizeSp: Int,
-    weight: FontWeight = FontWeight.Bold,
+    weight: FontWeight = FontWeight.Black,
     color: Color = Color.White,
     modifier: Modifier = Modifier,
 ) {
@@ -3177,7 +3193,8 @@ private fun ShadowedCentreText(
         modifier = modifier,
         maxLines = 1,
         textAlign = TextAlign.Center,
-        style = TextStyle(
+        // Inherit LocalTextStyle so the app's match-card font family matches the game page drawer.
+        style = LocalTextStyle.current.copy(
             color = color,
             fontSize = sizeSp.sp,
             fontWeight = weight,
