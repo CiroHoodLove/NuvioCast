@@ -941,8 +941,10 @@ private fun BarBody(
     }
 }
 
-/** Shared snappy ease-out curve (fast start, smooth settle) for Following expand and card resize. */
+/** Shared snappy ease-out curve for focused-card resize. */
 internal val SportsSnapEasing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1.0f)
+/** Smooth deceleration glide (soft landing, no overshoot) for Following panel expand/collapse. */
+private val SportsGlideEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
 
 /** Lightweight vertical expand/collapse wrapper that unmounts Following content once collapsed. */
 @Composable
@@ -966,10 +968,11 @@ private fun SportsExpansionSlot(
     if (ModernPrefs.animationsOn) {
         AnimatedVisibility(
             visible = visible,
-            enter = expandVertically(tween(durationMillis = 160, easing = SportsSnapEasing), expandFrom = Alignment.Top) +
-                fadeIn(tween(durationMillis = 80, delayMillis = 160, easing = SportsSnapEasing), initialAlpha = 0f),
-            exit = fadeOut(tween(durationMillis = 60, easing = SportsSnapEasing)) +
-                shrinkVertically(tween(durationMillis = 130, delayMillis = 60, easing = SportsSnapEasing), shrinkTowards = Alignment.Top),
+            enter = expandVertically(tween(durationMillis = 340, easing = SportsGlideEasing), expandFrom = Alignment.Top) +
+                fadeIn(tween(durationMillis = 140, delayMillis = 190, easing = SportsGlideEasing), initialAlpha = 0f) +
+                slideInVertically(tween(durationMillis = 140, delayMillis = 190, easing = SportsGlideEasing)) { (it * 0.08f).toInt() },
+            exit = fadeOut(tween(durationMillis = 100, easing = SportsGlideEasing)) +
+                shrinkVertically(tween(durationMillis = 260, easing = SportsGlideEasing), shrinkTowards = Alignment.Top),
         ) { body() }
     } else if (visible) {
         body()
