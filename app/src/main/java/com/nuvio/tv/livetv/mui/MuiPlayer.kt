@@ -966,8 +966,10 @@ private fun SportsExpansionSlot(
     if (ModernPrefs.animationsOn) {
         AnimatedVisibility(
             visible = visible,
-            enter = expandVertically(tween(160, easing = SportsSnapEasing), expandFrom = Alignment.Top) + fadeIn(tween(120, easing = SportsSnapEasing)),
-            exit = shrinkVertically(tween(130, easing = SportsSnapEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(100, easing = SportsSnapEasing)),
+            enter = expandVertically(tween(durationMillis = 160, easing = SportsSnapEasing), expandFrom = Alignment.Top) +
+                fadeIn(tween(durationMillis = 80, delayMillis = 160, easing = SportsSnapEasing), initialAlpha = 0f),
+            exit = fadeOut(tween(durationMillis = 60, easing = SportsSnapEasing)) +
+                shrinkVertically(tween(durationMillis = 130, delayMillis = 60, easing = SportsSnapEasing), shrinkTowards = Alignment.Top),
         ) { body() }
     } else if (visible) {
         body()
