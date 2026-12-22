@@ -528,9 +528,22 @@ internal class SportsMatcher(
         val tNames = System.currentTimeMillis()
 
         // ---- 3. The network ESPN lists, with a sports show on at the time.
-        val networkEvents = teamEvents.filter { it.broadcasts.isNotEmpty() && it.startMs > input.now - 5 * HOUR && it.startMs <= input.networksUntil }
+        val region = SportsCatalog.regionOf(input.settings)
+        val fallbackFor = HashMap<String, List<String>>()
+        teamEvents.forEach { ev ->
+            if (ev.broadcasts.isEmpty() && ev.id !in noStart) {
+                val fb = fallbackBroadcasts(ev.leagueId, region)
+                if (fb.isNotEmpty()) fallbackFor[ev.id] = fb
+            }
+        }
+        fun broadcastsOf(ev: SportsEvent): Pair<List<String>, Boolean> =
+            if (ev.broadcasts.isNotEmpty()) ev.broadcasts to false
+            else fallbackFor[ev.id].orEmpty() to true
+        val networkEvents = teamEvents.filter {
+            (it.broadcasts.isNotEmpty() || it.id in fallbackFor) && it.startMs > input.now - 5 * HOUR && it.startMs <= input.networksUntil
+        }
         val candidates = HashMap<String, List<LiveChannel>>()
-        networkEvents.flatMap { it.broadcasts }.map { networkKey(it) }.distinct().forEach { n ->
+        networkEvents.flatMap { broadcastsOf(it).first }.map { networkKey(it) }.distinct().forEach { n ->
             val mapped = NETWORKS[n]
             // A network not on the hand-built list is usually a regional sports network (ESPN's
             // broadcasts say "Bally Sports Detroit", "FanDuel Sports Network - Detroit", "NESN",
@@ -567,20 +580,21 @@ internal class SportsMatcher(
             for (ev in slot) for (b in ev.broadcasts) {
                 input.settings.networkChannels[networkKey(b)]?.let { key -> add(ev.id, key, 75, "Your channel for $b", null) }
             }
-            val keys = slot.flatMap { ev -> ev.broadcasts.flatMap { candidates[networkKey(it)].orEmpty() } }.map { it.key }.distinct()
+            val keys = slot.flatMap { ev -> broadcastsOf(ev).first.flatMap { candidates[networkKey(it)].orEmpty() } }.map { it.key }.distinct()
             if (keys.isEmpty()) return@forEach
             val onNow: Map<String, EpgProgram?> = showsOnAt(at - input.shiftMs, keys)
                 .mapValues { (_, p) -> p.copy(startMs = p.startMs + input.shiftMs, stopMs = p.stopMs + input.shiftMs) }
             for (ev in slot) {
                 val league = SportsCatalog.league(ev.leagueId) ?: continue
                 val sporty = sportyWords.getOrPut(league.id) { (league.guideWords + SPORT_WORDS).map { norm(it).trim() } }
-                for (b in ev.broadcasts) {
+                val (bcasts, isFallback) = broadcastsOf(ev)
+                for (b in bcasts) {
                     val n = networkKey(b)
-                    input.settings.networkChannels[n]?.let { key -> add(ev.id, key, 75, "Your channel for $b", onNow[key]) }
+                    if (!isFallback) input.settings.networkChannels[n]?.let { key -> add(ev.id, key, 75, "Your channel for $b", onNow[key]) }
                     // No start time (a race weekend, a tournament): the network's listing says nothing about what's on now.
                     if (ev.id in noStart) continue
                     val national = n in NATIONAL
-                    val reason = "$b listed by ESPN"
+                    val reason = if (isFallback) "$b (CAF/regional broadcaster)" else "$b listed by ESPN"
                     val networkMatches = candidates[n].orEmpty()
                         .mapNotNull { ch ->
                             val p = onNow[ch.key]
@@ -588,6 +602,13 @@ internal class SportsMatcher(
                             val score = when {
                                 p != null && input.exclusions.matches(p.title) -> 0
                                 ev.id !in discIds && nt != null && nt.disc -> 0
+                                isFallback -> when {
+                                    p == null -> 0
+                                    terms[ev.id]?.otherGame(nt!!.show) == true -> 0
+                                    SportsCatalog.NOT_LIVE_WORDS.any { hasWord(nt!!.title, it) } -> 0
+                                    terms[ev.id]?.namesTeamOrLeague(nt!!.show) == true -> FALLBACK_BROADCAST_SCORE
+                                    else -> 0
+                                }
                                 p == null -> if (keys.size < 400 && national) 45 else 0
                                 // The guide says it's a different game: not this one.
                                 terms[ev.id]?.otherGame(nt!!.show) == true -> 0
@@ -1519,6 +1540,7 @@ internal class SportsMatcher(
                     (aT && bW) || (bT && aW) -> 90
                     (aT || aD) && (bT || bD) -> 82
                     (aT || bT) && any(nt, leagueWords) -> 58
+                    (aT || bT) && any(nd, leagueWords) && !MATCHUP.containsMatchIn(nt) -> 58
                     else -> 0
                 }
             }
@@ -1543,6 +1565,10 @@ internal class SportsMatcher(
 
         /** The show's title or description names the competition itself ("Formula 1", "Grand Prix"). */
         fun namesLeague(nt: String, nd: String): Boolean = leagueWords.any { hasWord(nt, it) || hasWord(nd, it) }
+
+        /** The text names either team (strong or weak) or the competition itself. */
+        fun namesTeamOrLeague(text: String): Boolean =
+            any(text, a) || any(text, aWeak) || any(text, b) || any(text, bWeak) || any(text, leagueWords)
 
         /** The first word of every name this game looks for in a channel's name (to find those channels quickly). */
         fun anchorTokens(): Set<String> {
@@ -1606,16 +1632,27 @@ internal class SportsMatcher(
         return c.contains(' ') && c.length >= 8 && " $t ".contains(" $c ")
     }
 
+    private val leagueGuideWordsCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    private fun leagueGuideWords(league: League): List<String> =
+        leagueGuideWordsCache.getOrPut(league.id) {
+            league.guideWords.map { norm(it).trim() }.filter { it.length >= 2 }.distinct()
+        }
+
     private fun termsFor(ev: SportsEvent): Terms {
         val league = SportsCatalog.league(ev.leagueId)
-        val leagueWords = league?.guideWords.orEmpty().map { norm(it).trim() }.filter { it.length >= 2 }
+        val leagueWords = league?.let(::leagueGuideWords).orEmpty()
         val away = ev.away
         val home = ev.home
         if (league != null && away != null && home != null) {
             val (a, aw) = SportsCatalog.teamNames(away.team, league)
             val (b, bw) = SportsCatalog.teamNames(home.team, league)
             fun ab(t: TeamInfo) = norm(t.abbr).trim().takeIf { it.length in 2..4 }
-            return Terms(a, aw, b, bw, ab(away.team), ab(home.team), leagueWords, emptyList(), (a + b).distinct())
+            fun safeWeak(strong: List<String>, weak: List<String>, t: TeamInfo): List<String> {
+                val a34 = norm(t.abbr).trim().takeIf { it.length in 3..4 && it !in UNSAFE_ABBR } ?: return weak
+                return if (a34 in strong || a34 in weak) weak else weak + a34
+            }
+            return Terms(a, safeWeak(a, aw, away.team), b, safeWeak(b, bw, home.team), ab(away.team), ab(home.team), leagueWords, emptyList(), (a + b).distinct())
         }
         // A wrestling show: its own name ("RAW #1743" -> "raw", "SmackDown", "NXT"), so a channel
         // called "LIVE EVENT 01 - WWE Monday Night RAW" is found.
@@ -1652,6 +1689,33 @@ internal class SportsMatcher(
         const val AHEAD_MS = 56 * HOUR
         const val NATIONAL_GUIDE_SCORE = 62
         const val REGIONAL_GUIDE_SCORE = 52
+        const val FALLBACK_BROADCAST_SCORE = 44
+
+        private val CAF_FALLBACK_LEAGUES = setOf(
+            "soccer/caf.champions", "soccer/caf.confed", "soccer/caf.nations", "soccer/caf.nations_qual", "soccer/alg.1"
+        )
+        private val CAF_FALLBACK_NETWORKS = listOf(
+            "bein sports", "bein sports mena", "bein sports ar", "bein sports max",
+            "eptv", "tv6 algerie", "canal plus sport afrique", "canal plus foot",
+            "supersport", "new world sport", "startimes"
+        )
+        private val UNSAFE_ABBR = setOf(
+            "est", "usb", "rca", "fcb", "asm", "css", "usa", "eng", "fra", "esp", "ita", "ger", "por", "ned",
+            "bel", "alg", "mar", "tun", "egy", "ksa", "bra", "arg", "mex", "caf", "ucl", "uel", "epl", "mls",
+            "nba", "nfl", "nhl", "mlb", "can", "cup", "pro", "top", "max", "vip", "raw", "now", "air", "end",
+            "one", "all", "new", "sat", "sun", "mon", "tue", "wed", "thu", "fri", "red", "sky", "tnt", "fox",
+            "cbs", "nbc", "abc", "bbc", "itv", "tsn", "men", "win", "won", "old", "big", "fan", "fit", "fun",
+            "hot", "box", "day", "run", "set", "get", "hit", "out", "own", "pay", "see", "try", "use", "way",
+            "who", "why", "yes", "yet", "far", "the", "and", "for", "not", "but", "bar", "car", "man", "int"
+        )
+
+        private fun fallbackBroadcasts(leagueId: String, region: String): List<String> {
+            if (leagueId !in CAF_FALLBACK_LEAGUES) return emptyList()
+            return when (region) {
+                "OTHER", "UK", "IE" -> CAF_FALLBACK_NETWORKS
+                else -> emptyList() // US, CA, AU: skip MENA/Algerian terrestrial fallback
+            }
+        }
 
         /** What the guide gave each half-hour of games, and the guide-only sports by day (see [match], [guideEventsDays]). */
         // New names: a copy saved as one JSON document by an earlier version is never read
@@ -1732,17 +1796,23 @@ internal class SportsMatcher(
         /** Words that make a show on a sports network look like a game (not news or a talk show). */
         private val SPORT_WORDS = listOf(
             "football", "basketball", "hockey", "baseball", "soccer", "game", "live", "ncaa", "college", "sports",
-            "nfl", "nba", "nhl", "mlb", "mls", "playoff", "playoffs", "bowl", "series"
+            "nfl", "nba", "nhl", "mlb", "mls", "playoff", "playoffs", "bowl", "series",
+            // French live / sport terms
+            "foot", "direct", "en direct", "match", "sport", "coupe", "ligue", "championnat",
+            "finale", "demi finale", "quart de finale", "tournoi"
         )
 
         private fun isLive(nt: String, nd: String): Boolean =
-            nt.startsWith(" live ") || hasWord(nt, "live") || nd.startsWith(" live ") ||
-                hasWord(nd, "live coverage") || hasWord(nd, "live action") || hasWord(nd, "coverage of")
+            nt.startsWith(" live ") || hasWord(nt, "live") ||
+                hasWord(nt, "en direct") || hasWord(nt, "direct") ||
+                nd.startsWith(" live ") ||
+                hasWord(nd, "live coverage") || hasWord(nd, "live action") || hasWord(nd, "coverage of") ||
+                hasWord(nd, "en direct")
 
         /** "x at y", "x vs y", "x v y" in a show title (text already through norm). */
-        private val MATCHUP = Regex("""\s(?:at|vs|v|versus)\s""")
+        private val MATCHUP = Regex("""\s(?:at|vs|v|versus|contre)\s""")
 
-        private val LIVE_PREFIX = Regex("""^\s*(?:live\s*[:\-–|]?\s*)""", RegexOption.IGNORE_CASE)
+        private val LIVE_PREFIX = Regex("""^\s*(?:(?:live|en\s+direct|direct)\s*[:\-–|]?\s*)""", RegexOption.IGNORE_CASE)
         // Guides mark first showings: "New: AEW Collision", "AEW Collision (New)", "… - NEW". Only
         // with the colon, dash or brackets ("New England Patriots" and "New York" stay as they are).
         private val NEW_PREFIX = Regex("""^\s*\(?new\)?\s*[:\-–|]\s*""", RegexOption.IGNORE_CASE)
@@ -1767,7 +1837,14 @@ internal class SportsMatcher(
             "sky sports", "sky sports main event", "sky sports football", "sky sports premier league", "sky sports arena",
             "tnt sports", "dazn", "itv", "itv1", "itv4", "bbc", "bbc one", "bbc two", "bbc iplayer",
             "tsn", "sportsnet", "sportsnet one", "ctv", "cbc",
-            "fox sports australia", "kayo", "stan sport", "seven", "nine", "optus sport"
+            "fox sports australia", "kayo", "stan sport", "seven", "nine", "optus sport",
+            // CAF / MENA / African broadcasters
+            "bein sports 1", "bein sports 2", "bein sports 3", "bein sports 4", "bein sports 5",
+            "bein sports 6", "bein sports 7", "bein sports 8", "bein sports 9",
+            "bein sports mena", "bein sports ar", "bein sports max",
+            "eptv", "entv", "tv1 algerie", "tv6 algerie", "programme national",
+            "canal plus sport afrique", "canal plus foot",
+            "supersport", "new world sport", "new world tv", "startimes"
         )
 
         /** Words a network's own name is never worth searching on (too common to mean anything alone). */
@@ -1858,7 +1935,28 @@ internal class SportsMatcher(
             // ---- bein sports numbered variants (ESPN lists these for several international competitions)
             "bein sports 1" to listOf("bein sports 1", "bein 1"),
             "bein sports 2" to listOf("bein sports 2", "bein 2"),
-            "bein sports 3" to listOf("bein sports 3", "bein 3")
+            "bein sports 3" to listOf("bein sports 3", "bein 3"),
+            "bein sports 4" to listOf("bein sports 4", "bein 4"),
+            "bein sports 5" to listOf("bein sports 5", "bein 5"),
+            "bein sports 6" to listOf("bein sports 6", "bein 6"),
+            "bein sports 7" to listOf("bein sports 7", "bein 7"),
+            "bein sports 8" to listOf("bein sports 8", "bein 8"),
+            "bein sports 9" to listOf("bein sports 9", "bein 9"),
+            "bein sports mena" to listOf("bein sports mena", "bein mena"),
+            "bein sports ar" to listOf("bein sports ar", "bein arabic", "bein sports arabic"),
+            "bein sports max" to listOf("bein sports max", "bein max"),
+            // ---- CAF / Algerian / African broadcasters
+            "eptv" to listOf("eptv", "entv", "programme national", "tv1 algerie", "tv 1 algerie", "algerie tv1"),
+            "entv" to listOf("entv", "eptv", "programme national", "tv1 algerie"),
+            "tv1 algerie" to listOf("tv1 algerie", "tv 1 algerie", "programme national", "entv", "eptv"),
+            "tv6 algerie" to listOf("tv6 algerie", "tv 6 algerie", "eptv tv6", "algerie tv6"),
+            "programme national" to listOf("programme national", "tv1 algerie", "entv", "eptv"),
+            "canal plus sport afrique" to listOf("canal plus sport afrique", "canal sport afrique", "canal plus afrique sport"),
+            "canal plus foot" to listOf("canal plus foot", "canal foot"),
+            "supersport" to listOf("supersport", "super sport"),
+            "new world sport" to listOf("new world sport", "nw sport", "new world tv sport"),
+            "new world tv" to listOf("new world tv", "new world sport"),
+            "startimes" to listOf("startimes", "star times")
         )
 
         /** Channel-name words that rule a channel out for that network (FOX News isn't FOX). */
@@ -1876,7 +1974,22 @@ internal class SportsMatcher(
             "itv" to listOf("itv2", "itv3", "itv4", "itvbe"),
             "bbc" to listOf("news", "parliament", "alba", "four"),
             "seven" to listOf("news", "mate extra"),
-            "nine" to listOf("news", "gem extra")
+            "nine" to listOf("news", "gem extra"),
+            "bein sports" to listOf("news", "movies", "series", "drama", "gourmet", "baraem", "jeem", "coran", "tamazight", "blitz"),
+            "bein sports mena" to listOf("news", "movies", "coran", "tamazight", "blitz"),
+            "bein sports ar" to listOf("news", "movies", "coran", "tamazight", "blitz"),
+            "bein sports max" to listOf("news", "movies", "coran", "tamazight", "blitz"),
+            "eptv" to listOf("news", "movies", "cinema", "coran", "quran", "tamazight", "tv4", "tv5", "blitz"),
+            "entv" to listOf("news", "movies", "cinema", "coran", "quran", "tamazight", "tv4", "tv5", "blitz"),
+            "tv1 algerie" to listOf("news", "movies", "cinema", "coran", "quran", "tamazight", "tv4", "tv5", "blitz"),
+            "tv6 algerie" to listOf("news", "movies", "cinema", "coran", "quran", "tamazight", "blitz"),
+            "programme national" to listOf("news", "movies", "cinema", "coran", "quran", "tamazight", "tv4", "tv5", "blitz"),
+            "canal plus sport afrique" to listOf("news", "movies", "cinema", "series", "kids", "blitz"),
+            "canal plus foot" to listOf("news", "movies", "cinema", "series", "kids", "blitz"),
+            "supersport" to listOf("news", "movies", "cinema", "blitz"),
+            "new world sport" to listOf("news", "movies", "cinema", "blitz"),
+            "new world tv" to listOf("news", "movies", "cinema", "blitz"),
+            "startimes" to listOf("news", "movies", "cinema", "series", "kids", "blitz")
         )
 
         fun nameQuality(name: String): String? = reportedSportsQuality(name)?.label
