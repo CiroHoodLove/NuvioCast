@@ -1,5 +1,11 @@
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -166,6 +173,18 @@ internal fun MuiPlayerSportsExpansion(
     val watchingId = remember(channel?.key, displayEvents, matches, now / 60_000L) {
         playingEventId(channel?.key, displayEvents, matches, now)
     }
+    val needsPulse = ModernPrefs.animationsOn && displayEvents.any { it.id == watchingId || it.state == GameState.LIVE }
+    val pulseAlpha: State<Float>? = if (needsPulse) {
+        rememberInfiniteTransition(label = "followingPulse").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "followingPulseAlpha",
+        )
+    } else null
     val liveTvLabel = stringResource(R.string.mui_live_tv)
     val pickEvent: (SportsEvent) -> Unit = { ev ->
         val latest = sportsVm.eventById(ev.id) ?: ev
@@ -284,6 +303,7 @@ internal fun MuiPlayerSportsExpansion(
                                 allowArt = false,
                                 manualFocused = (i == focusedCardIndex),
                                 watching = (ev.id == watchingId),
+                                pulseAlpha = pulseAlpha,
                                 cardWidth = cardW,
                                 cardHeight = FOLLOWING_CARD_H,
                                 onClick = { latestPick(ev) },

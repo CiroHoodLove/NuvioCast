@@ -3,9 +3,12 @@ package com.nuvio.tv.livetv.mui
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,6 +89,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.livetv.modern.ModernPrefs
 import com.nuvio.tv.livetv.model.EpgProgram
@@ -646,7 +650,8 @@ internal fun MuiPlayer(
             }
         }
         val barOption = if (barVisible && !(sportsExpanded && sportsCardIndex >= 0)) option else -1
-        val sportsContent: (@Composable () -> Unit)? = if (sportsExpanded && sportsChannel && !isVideo) {
+        val sportsVisible = sportsExpanded && sportsChannel && !isVideo
+        val sportsContent: (@Composable () -> Unit)? = if (sportsChannel && !isVideo) {
             {
                 MuiPlayerSportsExpansion(
                     channel = channel,
@@ -668,7 +673,7 @@ internal fun MuiPlayer(
         } else null
         val body: @Composable () -> Unit = {
             BarBody(channel, programs, now, use24h, pb, actions, barOption, quality, barStyle == "full", isVideo, videoTl, scrubFocused, scrubPreviewMs, onScrubFraction,
-                catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction, sportsContent)
+                catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction, sportsVisible, sportsContent)
         }
         if (barVisible) {
             MuiText(clock, size = 17, weight = FontWeight.SemiBold, color = Color(0xFFBDBDC7),
@@ -844,6 +849,7 @@ private fun BarBody(
     commercialBreaks: List<CommercialBreak> = emptyList(),
     catchupScrubTargetMs: Long? = null,
     onCatchupScrubFraction: (Float) -> Unit = {},
+    sportsVisible: Boolean = false,
     sportsContent: (@Composable () -> Unit)? = null,
 ) {
     val list = channel?.let { programs[it.key] }
@@ -861,21 +867,24 @@ private fun BarBody(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Mui.Line))
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 10.dp)) {
                 val fit = fitBar(actions, option, quality != null, maxWidth.value, 44f, 8f)
+                val hasExpanded = actions.any { it.expandedPill }
+                val maxPillW = if (hasExpanded) {
+                    val others = actions.count { !it.expandedPill } * 44f + (if (quality != null) 120f else 0f) + (actions.size - 1) * 8f
+                    (maxWidth.value - others).coerceAtLeast(88f).dp
+                } else null
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (fit.from > 0) Icon(Icons.Filled.ChevronLeft, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
                     for (i in fit.from until fit.to) {
                         val a = actions[i]
                         if (a.qualityBefore && quality != null) { QualityChip(quality); Spacer(Modifier.weight(1f)) }
-                        BarButton(a, i == option, flat = true, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel)
+                        BarButton(a, i == option, flat = true, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel, maxPillWidth = maxPillW)
                         if (i < fit.to - 1) Spacer(Modifier.weight(1f))
                     }
                     if (fit.to < actions.size) Icon(Icons.Filled.ChevronRight, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
                 }
             }
             sportsContent?.let { content ->
-                Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 18.dp)) {
-                    content()
-                }
+                SportsExpansionSlot(sportsVisible, topSpace = 6.dp, horizontalPad = 48.dp, bottomSpace = 18.dp, content = content)
             }
         }
         return
@@ -890,21 +899,75 @@ private fun BarBody(
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fit = fitBar(actions, option, quality != null, maxWidth.value, 50f, 10f)
             val all = fit.from == 0 && fit.to == actions.size
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (fit.from > 0) Icon(Icons.Filled.ChevronLeft, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
-                for (i in fit.from until fit.to) {
-                    val a = actions[i]
-                    if (a.gapBefore && all) Spacer(Modifier.weight(1f))
-                    if (a.qualityBefore && quality != null) QualityPill(quality)
-                    BarButton(a, i == option, flat = false, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel)
+            val gapIdx = actions.indexOfFirst { it.gapBefore }
+            val hasExpanded = actions.any { it.expandedPill }
+            val maxPillW = if (hasExpanded) {
+                val others = actions.count { !it.expandedPill } * 50f + (if (quality != null) 128f else 0f) + (actions.size - 1) * 10f
+                (maxWidth.value - others).coerceAtLeast(88f).dp
+            } else null
+            if (all && gapIdx > 0) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (i in 0 until gapIdx) {
+                            val a = actions[i]
+                            if (a.qualityBefore && quality != null) QualityPill(quality)
+                            BarButton(a, i == option, flat = false, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel, maxPillWidth = maxPillW)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (i in gapIdx until actions.size) {
+                            val a = actions[i]
+                            if (a.qualityBefore && quality != null) QualityPill(quality)
+                            BarButton(a, i == option, flat = false, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel, maxPillWidth = maxPillW)
+                        }
+                    }
                 }
-                if (fit.to < actions.size) Icon(Icons.Filled.ChevronRight, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (fit.from > 0) Icon(Icons.Filled.ChevronLeft, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
+                    for (i in fit.from until fit.to) {
+                        val a = actions[i]
+                        if (a.qualityBefore && quality != null) QualityPill(quality)
+                        BarButton(a, i == option, flat = false, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel, maxPillWidth = maxPillW)
+                    }
+                    if (fit.to < actions.size) Icon(Icons.Filled.ChevronRight, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
+                }
             }
         }
         sportsContent?.let { content ->
-            Spacer(Modifier.height(14.dp))
-            content()
+            SportsExpansionSlot(sportsVisible, topSpace = 14.dp, content = content)
         }
+    }
+}
+
+/** Lightweight vertical expand/collapse wrapper that unmounts Following content once collapsed. */
+@Composable
+private fun SportsExpansionSlot(
+    visible: Boolean,
+    topSpace: Dp,
+    horizontalPad: Dp = 0.dp,
+    bottomSpace: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    val body: @Composable () -> Unit = {
+        Box(
+            Modifier.fillMaxWidth().padding(
+                start = horizontalPad,
+                end = horizontalPad,
+                top = topSpace,
+                bottom = bottomSpace,
+            )
+        ) { content() }
+    }
+    if (ModernPrefs.animationsOn) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = expandVertically(tween(220, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(140)),
+        ) { body() }
+    } else if (visible) {
+        body()
     }
 }
 
@@ -1058,11 +1121,16 @@ private class BarFit(val labelsAll: Boolean, val from: Int, val to: Int, val foc
  */
 private fun fitBar(actions: List<BarAction>, option: Int, hasQuality: Boolean, availDp: Float, h: Float, gap: Float): BarFit {
     val n = actions.size
-    fun labelW(a: BarAction) = if (a.expandedPill) 77f + a.label.length * 8.8f else 70f + a.label.length * 10.5f
-    val q = if (hasQuality) 140f + gap else 0f
+    val hasExpanded = actions.any { it.expandedPill }
+    fun labelW(a: BarAction) = if (a.expandedPill) 62f + a.label.length * 7.6f else 70f + a.label.length * 10.5f
+    val q = if (hasQuality) 128f + gap else 0f
     val gaps = gap * (n - 1)
     val all = actions.sumOf { (if (it.showLabel || it.expandedPill) labelW(it) else h).toDouble() }.toFloat() + gaps + q
     if (all <= availDp) return BarFit(true, 0, n)
+    // While Following is expanded, keep every left button and right anchor in place; pill width is capped by maxPillWidth.
+    if (hasExpanded && n * h + gaps + q <= availDp) {
+        return BarFit(false, 0, n, focusedLabel = false)
+    }
     val pillExtra = actions.sumOf { (if (it.expandedPill) labelW(it) - h else 0f).toDouble() }.toFloat()
     val baseAll = n * h + pillExtra + gaps + q
     val extra = if (option in 0 until n && actions[option].showLabel && !actions[option].expandedPill) labelW(actions[option]) - h else 0f
@@ -1230,6 +1298,7 @@ private fun BarButton(
     flat: Boolean,
     labelOnlyWhenOn: Boolean = false,
     showFocusedLabel: Boolean = true,
+    maxPillWidth: Dp? = null,
 ) {
     // The picked button takes the Appearance accent.
     val fg = if (on) Mui.onAccent else Mui.Text
@@ -1238,8 +1307,10 @@ private fun BarButton(
     if (a.expandedPill) {
         val pillFg = Color(0xFF0D0D0D)
         val ringColor = Mui.accent
+        val maxMod = if (maxPillWidth != null) Modifier.widthIn(max = maxPillWidth) else Modifier
         Row(
             Modifier.height(h)
+                .then(maxMod)
                 .then(
                     if (on) Modifier.zIndex(1f).drawWithContent {
                         drawContent()
@@ -1265,14 +1336,15 @@ private fun BarButton(
                 )
                 .clip(RoundedCornerShape(50))
                 .background(Color.White)
-                .padding(start = 16.dp, end = 12.dp),
+                .border(2.dp, ringColor, RoundedCornerShape(50))
+                .padding(start = 14.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(a.icon, null, tint = pillFg, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            MuiText(a.label, size = 16, strong = true, color = pillFg, maxLines = 1)
-            Spacer(Modifier.width(4.dp))
-            Icon(Icons.Filled.ChevronRight, null, tint = pillFg, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(6.dp))
+            MuiText(a.label, modifier = Modifier.weight(1f, fill = false), size = 15, strong = true, color = pillFg, maxLines = 1)
+            Spacer(Modifier.width(3.dp))
+            Icon(Icons.Filled.ChevronRight, null, tint = pillFg, modifier = Modifier.size(18.dp))
         }
     } else if (!a.showLabel || (labelOnlyWhenOn && !(on && showFocusedLabel))) {
         val bg = if (on) Mui.accent else if (flat) Color.Transparent else Mui.Raised
