@@ -6,4 +6,7 @@
     <string name="mui8_remind_at_start">Je vous le rappellerai %1$s, au début.</string>
     <string name="mui8_remind_when">Je vous le rappellerai %1$s, %2$d min avant le début.</string>
     <string name="mui8_today_at">aujourd\'hui à %1$s</string>
+    <string name="mui_player_following">Suivis</string>
+    <string name="mui_player_all_matches">Tous les matchs</string>
+    <string name="mui_player_no_followed_matches">Aucun match suivi</string>
 </resources>

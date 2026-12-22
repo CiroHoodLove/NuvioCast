@@ -67,11 +67,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -110,6 +116,10 @@ private class BarAction(
     val gapBefore: Boolean = false,
     /** The picture quality tag sits just before this button. */
     val qualityBefore: Boolean = false,
+    /** Marks the football/Sports toggle button so Back and Up return directly to it. */
+    val isSports: Boolean = false,
+    /** While Following is expanded, this button renders as the white "All matches ›" pill. */
+    val expandedPill: Boolean = false,
     val run: () -> Unit,
 )
 
@@ -171,6 +181,11 @@ internal fun MuiPlayer(
     // The player's other sheets (more options, subtitles, backups, recent channels...): see MuiPlayerPanels.
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
     val anyPanel = panel != MuiPanel.NONE || sheet != null
+    // Play-bar Following expansion (sports channels only); manual two-zone focus (-1 = bar buttons, >=0 = cards).
+    var sportsExpanded by remember { mutableStateOf(false) }
+    var sportsExpandedAt by remember { mutableStateOf(0L) }
+    var sportsCardIndex by remember { mutableIntStateOf(-1) }
+    val sportsBridge = remember { PlayerSportsBridge() }
 
     // Catch-up and recordings: the session, the spot in it, its commercial breaks and the
     // "Up next" offer at its end (the same engine the classic player drives).
@@ -266,7 +281,7 @@ internal fun MuiPlayer(
     }
     // When it pops up it takes the highlight: an open bar closes, unless you're seeking on it.
     LaunchedEffect(skipPopup) {
-        if (skipPopup == null || scrubFocused || scrubTargetMs.value != null) return@LaunchedEffect
+        if (skipPopup == null || scrubFocused || scrubTargetMs.value != null || sportsExpanded) return@LaunchedEffect
         if (barVisible) { barVisible = false; option = -1 }
     }
 
@@ -303,9 +318,10 @@ internal fun MuiPlayer(
         resume = { wasPlaying -> if (wasPlaying) vm.playback.player?.playWhenReady = true }
     )
 
-    LaunchedEffect(barTick, anyPanel) {
+    val holdBar = anyPanel || sportsExpanded
+    LaunchedEffect(barTick, holdBar) {
         barVisible = true
-        if (!anyPanel) {
+        if (!holdBar) {
             delay(4_500)
             barVisible = false
             option = -1
@@ -338,7 +354,8 @@ internal fun MuiPlayer(
     // A video (a highlight or trailer), not a live channel: no EPG, no channel logo, no channel buttons,
     // and the user picks the picture quality instead.
     val isVideo = pb.channelKey?.startsWith("video:") == true
-    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, sportsChannel, upcomingShow?.startMs, isVideo, isCatchup) {
+    val allMatchesLabel = stringResource(R.string.mui_player_all_matches)
+    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, sportsChannel, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup) {
         buildList {
             add(BarAction("Back", Icons.Filled.ChevronLeft, null, false) { onExit(true) })
             if (isVideo) {
@@ -370,10 +387,38 @@ internal fun MuiPlayer(
                 val c = channel
                 if (c != null && upcomingShow != null) vm.toggleReminder(c, upcomingShow) else LiveTvNotice.show(bellNone)
             })
-            if (sportsChannel) add(BarAction("Sports", Icons.Filled.SportsSoccer, null, false) { onOpenSports() })
+            if (sportsChannel) add(
+                BarAction(
+                    label = if (sportsExpanded) allMatchesLabel else "Sports",
+                    icon = Icons.Filled.SportsSoccer,
+                    tint = null,
+                    showLabel = false,
+                    isSports = true,
+                    expandedPill = sportsExpanded,
+                ) {
+                    if (sportsExpanded) {
+                        sportsExpanded = false
+                        sportsCardIndex = -1
+                        onOpenSports()
+                    } else {
+                        sportsExpanded = true
+                        sportsExpandedAt = android.os.SystemClock.uptimeMillis()
+                        sportsCardIndex = -1
+                        barTick++
+                    }
+                }
+            )
             add(BarAction("Recent channels", Icons.Filled.History, null, false) { sheet = PlayerSheet.QUICK })
             add(BarAction("More", Icons.Filled.MoreHoriz, null, false) { sheet = PlayerSheet.GEAR })
             }
+        }
+    }
+    val sportsActionIndex = remember(actions) { actions.indexOfFirst { it.isSports } }
+    LaunchedEffect(channel?.key, sportsChannel) {
+        if (!sportsChannel && sportsExpanded) {
+            sportsExpanded = false
+            sportsCardIndex = -1
+            option = option.coerceAtMost((actions.size - 1).coerceAtLeast(-1))
         }
     }
     val clock = remember(now / 60_000L, use24h) {
@@ -420,10 +465,19 @@ internal fun MuiPlayer(
         vm.preview(next)
     }
 
-    // Back: leaves the scrub bar first when it is focused, then hides the info bar, then leaves full screen.
+    // Back: collapses Following first (focus back on football), then leaves scrub bar, then hides info bar, then exits.
     BackHandler(enabled = !anyPanel && upNext == null) {
-        if (scrubFocused) { scrubFocused = false; scrubPreviewMs = null; barTick++ }
-        else if (barVisible) { barVisible = false; option = -1 } else onExit(true)
+        when {
+            sportsExpanded -> {
+                sportsExpanded = false
+                sportsCardIndex = -1
+                if (sportsActionIndex >= 0) option = sportsActionIndex
+                barTick++
+            }
+            scrubFocused -> { scrubFocused = false; scrubPreviewMs = null; barTick++ }
+            barVisible -> { barVisible = false; option = -1 }
+            else -> onExit(true)
+        }
     }
     // While "Up next" shows, Back stops instead of playing the next episode.
     BackHandler(enabled = upNext != null) { onExit(true) }
@@ -461,16 +515,26 @@ internal fun MuiPlayer(
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
                 val repeat = keyRepeat.isRepeat(code)
                 when (code) {
-                    Key.DirectionUp, Key.ChannelUp -> {
-                        // A video has no channels to zap to: Up focuses its progress bar instead.
-                        // Catch-up and recordings scrub the same way.
+                    Key.ChannelUp -> {
                         if (isVideo) { barTick++; if (videoTl != null) scrubFocused = true }
                         else if (isCatchup) { barTick++; scrubFocused = true }
                         else { zap(-1); barTick++ }
                     }
-                    Key.DirectionDown, Key.ChannelDown -> {
-                        // A video has no channels to zap to: Down goes to the progress bar so the
-                        // video can be scrubbed, and leaves it when it is already focused.
+                    Key.DirectionUp -> {
+                        if (sportsExpanded) {
+                            if (sportsCardIndex >= 0) {
+                                sportsCardIndex = -1
+                                if (sportsActionIndex >= 0) option = sportsActionIndex
+                                barTick++
+                            }
+                        }
+                        // A video has no channels to zap to: Up focuses its progress bar instead.
+                        // Catch-up and recordings scrub the same way.
+                        else if (isVideo) { barTick++; if (videoTl != null) scrubFocused = true }
+                        else if (isCatchup) { barTick++; scrubFocused = true }
+                        else { zap(-1); barTick++ }
+                    }
+                    Key.ChannelDown -> {
                         if (isVideo) {
                             barTick++
                             if (scrubFocused) { scrubFocused = false; scrubPreviewMs = null }
@@ -482,8 +546,32 @@ internal fun MuiPlayer(
                         }
                         else { zap(1); barTick++ }
                     }
+                    Key.DirectionDown -> {
+                        if (sportsExpanded) {
+                            if (sportsCardIndex < 0 && sportsBridge.events.isNotEmpty()) {
+                                sportsCardIndex = 0
+                                barTick++
+                            }
+                        }
+                        // A video has no channels to zap to: Down goes to the progress bar so the
+                        // video can be scrubbed, and leaves it when it is already focused.
+                        else if (isVideo) {
+                            barTick++
+                            if (scrubFocused) { scrubFocused = false; scrubPreviewMs = null }
+                            else if (videoTl != null) scrubFocused = true
+                        }
+                        else if (isCatchup) {
+                            barTick++
+                            if (scrubFocused) scrubFocused = false else scrubFocused = true
+                        }
+                        else { zap(1); barTick++ }
+                    }
                     Key.DirectionLeft -> {
-                        if (isVideo && scrubFocused && videoTl != null) scrubBy(-10_000L)
+                        if (sportsExpanded && sportsCardIndex >= 0) {
+                            sportsCardIndex = (sportsCardIndex - 1).coerceAtLeast(0)
+                            barTick++
+                        }
+                        else if (isVideo && scrubFocused && videoTl != null) scrubBy(-10_000L)
                         else if (isCatchup && scrubFocused) scrubCatchup(-10_000L)
                         else {
                             option = if (!barVisible || option < 0) 0 else (option - 1).coerceAtLeast(0)
@@ -491,7 +579,12 @@ internal fun MuiPlayer(
                         }
                     }
                     Key.DirectionRight -> {
-                        if (isVideo && scrubFocused && videoTl != null) scrubBy(10_000L)
+                        if (sportsExpanded && sportsCardIndex >= 0) {
+                            val last = (sportsBridge.events.size - 1).coerceAtLeast(0)
+                            sportsCardIndex = (sportsCardIndex + 1).coerceAtMost(last)
+                            barTick++
+                        }
+                        else if (isVideo && scrubFocused && videoTl != null) scrubBy(10_000L)
                         else if (isCatchup && scrubFocused) scrubCatchup(10_000L)
                         else {
                             option = if (!barVisible || option < 0) 0 else (option + 1).coerceAtMost(actions.size - 1)
@@ -503,12 +596,24 @@ internal fun MuiPlayer(
                         when {
                             // Guard against the remote press that opened the player bouncing.
                             android.os.SystemClock.uptimeMillis() - openedAt < 300L -> Unit
+                            // Guard against OK bouncing immediately after expanding Following.
+                            sportsExpanded && android.os.SystemClock.uptimeMillis() - sportsExpandedAt < 400L -> Unit
+                            // Following card focused: tune in place or open its Sports game page.
+                            sportsExpanded && sportsCardIndex >= 0 -> {
+                                val idx = sportsCardIndex.coerceIn(0, (sportsBridge.events.size - 1).coerceAtLeast(0))
+                                sportsBridge.events.getOrNull(idx)?.let { ev -> sportsBridge.onPick?.invoke(ev) }
+                            }
                             // The scrub bar is focused: OK leaves it and goes back to the buttons.
                             barVisible && scrubFocused -> { scrubFocused = false; scrubPreviewMs = null; barTick++ }
                             // The Skip commercials pop-up is highlighted: the skip lands on release.
                             skipPopup != null && !barVisible -> Unit
                             // A bar button picked with Left / Right: OK runs it.
                             barVisible && option >= 0 -> actions.getOrNull(option)?.run()
+                            // Keep the expanded Following bar open instead of exiting full screen on a stray OK.
+                            sportsExpanded -> {
+                                if (sportsActionIndex >= 0) option = sportsActionIndex
+                                barTick++
+                            }
                             // Live TV: OK leaves full screen, even while the info bar is showing.
                             !isVideo -> onExit(false)
                             // Videos/highlights: OK shows the controls and never leaves.
@@ -540,9 +645,30 @@ internal fun MuiPlayer(
                 barTick++
             }
         }
+        val barOption = if (barVisible && !(sportsExpanded && sportsCardIndex >= 0)) option else -1
+        val sportsContent: (@Composable () -> Unit)? = if (sportsExpanded && sportsChannel && !isVideo) {
+            {
+                MuiPlayerSportsExpansion(
+                    channel = channel,
+                    liveVm = vm,
+                    focusedCardIndex = sportsCardIndex,
+                    bridge = sportsBridge,
+                    onTuned = {
+                        sportsExpanded = false
+                        sportsCardIndex = -1
+                        barTick++
+                    },
+                    onOpenGame = {
+                        sportsExpanded = false
+                        sportsCardIndex = -1
+                        onOpenSports()
+                    },
+                )
+            }
+        } else null
         val body: @Composable () -> Unit = {
-            BarBody(channel, programs, now, use24h, pb, actions, if (barVisible) option else -1, quality, barStyle == "full", isVideo, videoTl, scrubFocused, scrubPreviewMs, onScrubFraction,
-                catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction)
+            BarBody(channel, programs, now, use24h, pb, actions, barOption, quality, barStyle == "full", isVideo, videoTl, scrubFocused, scrubPreviewMs, onScrubFraction,
+                catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction, sportsContent)
         }
         if (barVisible) {
             MuiText(clock, size = 17, weight = FontWeight.SemiBold, color = Color(0xFFBDBDC7),
@@ -558,9 +684,22 @@ internal fun MuiPlayer(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Mui.Bg.copy(alpha = 0.96f))
             ) { body() }
             else -> {
-                // Pure black along the bottom edge, fading upwards into the picture.
+                // Fade zone stays anchored to the 130dp top padding above the header regardless of expanded height.
+                val fadePx = with(LocalDensity.current) { 130.dp.toPx() }
                 val gradient = Modifier.drawBehind {
-                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xA6000000), 0.8f to Color(0xF2000000), 1f to Color.Black))
+                    val h = size.height.coerceAtLeast(1f)
+                    val topEnd = (fadePx / h).coerceIn(0f, 1f)
+                    val mid = (topEnd * 0.56f).coerceIn(0f, topEnd)
+                    val deep = (topEnd + (1f - topEnd) * 0.45f).coerceIn(topEnd, 1f)
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            mid to Color(0xA6000000),
+                            topEnd to Color(0xF2000000),
+                            deep to Color.Black,
+                            1f to Color.Black,
+                        )
+                    )
                 }
                 if (ModernPrefs.animationsOn) {
                     AnimatedVisibility(
@@ -705,6 +844,7 @@ private fun BarBody(
     commercialBreaks: List<CommercialBreak> = emptyList(),
     catchupScrubTargetMs: Long? = null,
     onCatchupScrubFraction: (Float) -> Unit = {},
+    sportsContent: (@Composable () -> Unit)? = null,
 ) {
     val list = channel?.let { programs[it.key] }
     val cur = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
@@ -726,10 +866,15 @@ private fun BarBody(
                     for (i in fit.from until fit.to) {
                         val a = actions[i]
                         if (a.qualityBefore && quality != null) { QualityChip(quality); Spacer(Modifier.weight(1f)) }
-                        BarButton(a, i == option, flat = true, labelOnlyWhenOn = !fit.labelsAll)
+                        BarButton(a, i == option, flat = true, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel)
                         if (i < fit.to - 1) Spacer(Modifier.weight(1f))
                     }
                     if (fit.to < actions.size) Icon(Icons.Filled.ChevronRight, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
+                }
+            }
+            sportsContent?.let { content ->
+                Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 18.dp)) {
+                    content()
                 }
             }
         }
@@ -751,10 +896,14 @@ private fun BarBody(
                     val a = actions[i]
                     if (a.gapBefore && all) Spacer(Modifier.weight(1f))
                     if (a.qualityBefore && quality != null) QualityPill(quality)
-                    BarButton(a, i == option, flat = false, labelOnlyWhenOn = !fit.labelsAll)
+                    BarButton(a, i == option, flat = false, labelOnlyWhenOn = !fit.labelsAll, showFocusedLabel = fit.focusedLabel)
                 }
                 if (fit.to < actions.size) Icon(Icons.Filled.ChevronRight, null, tint = Mui.Dim, modifier = Modifier.size(28.dp))
             }
+        }
+        sportsContent?.let { content ->
+            Spacer(Modifier.height(14.dp))
+            content()
         }
     }
 }
@@ -899,26 +1048,30 @@ private fun formatScrubTime(ms: Long): String {
 }
 
 /** Which of the bar's buttons are drawn, and whether they all carry their words. */
-private class BarFit(val labelsAll: Boolean, val from: Int, val to: Int)
+private class BarFit(val labelsAll: Boolean, val from: Int, val to: Int, val focusedLabel: Boolean = true)
 
 /**
  * No button is ever squeezed. Everything is measured against the width the bar really has:
  * 1) all buttons with their words, 2) else icons only with the picked one carrying its words,
- * 3) else a window of icons that slides along with the picked button (arrows show there is more).
+ * 3) else icons only keeping expanded pills visible without clipping neighbours,
+ * 4) else a window of icons that slides along with the picked button (arrows show there is more).
  */
 private fun fitBar(actions: List<BarAction>, option: Int, hasQuality: Boolean, availDp: Float, h: Float, gap: Float): BarFit {
     val n = actions.size
-    fun labelW(a: BarAction) = 70f + a.label.length * 10.5f
+    fun labelW(a: BarAction) = if (a.expandedPill) 77f + a.label.length * 8.8f else 70f + a.label.length * 10.5f
     val q = if (hasQuality) 140f + gap else 0f
     val gaps = gap * (n - 1)
-    val all = actions.sumOf { (if (it.showLabel) labelW(it) else h).toDouble() }.toFloat() + gaps + q
+    val all = actions.sumOf { (if (it.showLabel || it.expandedPill) labelW(it) else h).toDouble() }.toFloat() + gaps + q
     if (all <= availDp) return BarFit(true, 0, n)
-    val extra = if (option in 0 until n && actions[option].showLabel) labelW(actions[option]) - h else 0f
-    if (n * h + gaps + q + extra <= availDp) return BarFit(false, 0, n)
-    val k = ((availDp - (q + extra + 60f) + gap) / (h + gap)).toInt().coerceIn(3, n)
+    val pillExtra = actions.sumOf { (if (it.expandedPill) labelW(it) - h else 0f).toDouble() }.toFloat()
+    val baseAll = n * h + pillExtra + gaps + q
+    val extra = if (option in 0 until n && actions[option].showLabel && !actions[option].expandedPill) labelW(actions[option]) - h else 0f
+    if (baseAll + extra <= availDp) return BarFit(false, 0, n)
+    if (baseAll <= availDp) return BarFit(false, 0, n, focusedLabel = false)
+    val k = ((availDp - (q + pillExtra + 60f) + gap) / (h + gap)).toInt().coerceIn(3, n)
     val centre = if (option >= 0) option else 0
     val from = (centre - (k - 1) / 2).coerceIn(0, n - k)
-    return BarFit(false, from, from + k)
+    return BarFit(false, from, from + k, focusedLabel = false)
 }
 
 /**
@@ -1071,12 +1224,57 @@ private fun QualityPill(q: String) {
 
 /** One bar button: the focused one turns white (like the design's selected pill). */
 @Composable
-private fun BarButton(a: BarAction, on: Boolean, flat: Boolean, labelOnlyWhenOn: Boolean = false) {
+private fun BarButton(
+    a: BarAction,
+    on: Boolean,
+    flat: Boolean,
+    labelOnlyWhenOn: Boolean = false,
+    showFocusedLabel: Boolean = true,
+) {
     // The picked button takes the Appearance accent.
     val fg = if (on) Mui.onAccent else Mui.Text
     val tint = if (on) Mui.onAccent else (a.tint ?: Mui.Text)
     val h = if (flat) 44.dp else 50.dp
-    if (!a.showLabel || (labelOnlyWhenOn && !on)) {
+    if (a.expandedPill) {
+        val pillFg = Color(0xFF0D0D0D)
+        val ringColor = Mui.accent
+        Row(
+            Modifier.height(h)
+                .then(
+                    if (on) Modifier.zIndex(1f).drawWithContent {
+                        drawContent()
+                        val g = 2.dp.toPx()
+                        val sw = 2.5.dp.toPx()
+                        val r = size.height / 2f
+                        drawRoundRect(
+                            color = Color(0xFF0D0D0D),
+                            topLeft = Offset(-g / 2f, -g / 2f),
+                            size = Size(size.width + g, size.height + g),
+                            cornerRadius = CornerRadius(r + g / 2f),
+                            style = Stroke(g),
+                        )
+                        val off = g + sw / 2f
+                        drawRoundRect(
+                            color = ringColor,
+                            topLeft = Offset(-off, -off),
+                            size = Size(size.width + off * 2f, size.height + off * 2f),
+                            cornerRadius = CornerRadius(r + off),
+                            style = Stroke(sw),
+                        )
+                    } else Modifier
+                )
+                .clip(RoundedCornerShape(50))
+                .background(Color.White)
+                .padding(start = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(a.icon, null, tint = pillFg, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            MuiText(a.label, size = 16, strong = true, color = pillFg, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Filled.ChevronRight, null, tint = pillFg, modifier = Modifier.size(19.dp))
+        }
+    } else if (!a.showLabel || (labelOnlyWhenOn && !(on && showFocusedLabel))) {
         val bg = if (on) Mui.accent else if (flat) Color.Transparent else Mui.Raised
         Box(Modifier.size(h).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
             Icon(a.icon, null, tint = tint, modifier = Modifier.size(24.dp))
