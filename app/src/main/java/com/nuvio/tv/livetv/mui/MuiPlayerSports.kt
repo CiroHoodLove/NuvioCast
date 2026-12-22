@@ -2,7 +2,6 @@ package com.nuvio.tv.livetv.mui
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -311,7 +310,7 @@ internal fun MuiPlayerSportsExpansion(
                 cardW
             }
             val sizeSpec = remember(ModernPrefs.animationsOn) {
-                if (ModernPrefs.animationsOn) tween<Dp>(180, easing = FastOutSlowInEasing) else snap()
+                if (ModernPrefs.animationsOn) tween<Dp>(140, easing = SportsSnapEasing) else snap()
             }
             when {
                 showSkeleton -> {

@@ -3,7 +3,7 @@ package com.nuvio.tv.livetv.mui
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -941,6 +941,9 @@ private fun BarBody(
     }
 }
 
+/** Shared snappy ease-out curve (fast start, smooth settle) for Following expand and card resize. */
+internal val SportsSnapEasing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1.0f)
+
 /** Lightweight vertical expand/collapse wrapper that unmounts Following content once collapsed. */
 @Composable
 private fun SportsExpansionSlot(
@@ -963,8 +966,8 @@ private fun SportsExpansionSlot(
     if (ModernPrefs.animationsOn) {
         AnimatedVisibility(
             visible = visible,
-            enter = expandVertically(tween(220, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(140)),
+            enter = expandVertically(tween(160, easing = SportsSnapEasing), expandFrom = Alignment.Top) + fadeIn(tween(120, easing = SportsSnapEasing)),
+            exit = shrinkVertically(tween(130, easing = SportsSnapEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(100, easing = SportsSnapEasing)),
         ) { body() }
     } else if (visible) {
         body()
