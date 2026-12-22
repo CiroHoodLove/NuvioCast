@@ -36,10 +36,11 @@ object SportsCatalog {
         // ---- Hockey and baseball
         League("hockey/nhl", Sport.HOCKEY, "NHL", "NHL", "hockey/nhl", guideWords = listOf("NHL"),
             regions = setOf("US", "CA", "OTHER"), minutes = 160, color = 0xFF111111),
-        League("baseball/mlb", Sport.BASEBALL, "MLB", "MLB", "baseball/mlb", guideWords = listOf("MLB", "Baseball"),
+        League("baseball/mlb", Sport.BASEBALL, "MLB", "MLB", "baseball/mlb", guideWords = listOf("MLB", "Baseball", "Ligue Majeure de Baseball"),
             regions = setOf("US", "CA", "OTHER"), minutes = 185, color = 0xFF002D72),
         // ---- Football (soccer)
-        League("soccer/eng.1", Sport.FOOTBALL, "Premier League", "EPL", "soccer/eng.1", guideWords = listOf("Premier League", "EPL"),
+        League("soccer/eng.1", Sport.FOOTBALL, "Premier League", "EPL", "soccer/eng.1",
+            guideWords = listOf("Premier League", "EPL", "Premier League Anglaise"),
             regions = EVERYWHERE, minutes = 115, color = 0xFF3D195B),
         League("soccer/eng.2", Sport.FOOTBALL, "Championship", "EFL", "soccer/eng.2", guideWords = listOf("Championship", "EFL"),
             regions = UK, minutes = 115, color = 0xFF1C2C5B),
@@ -47,74 +48,93 @@ object SportsCatalog {
             regions = UK, minutes = 115, color = 0xFF1C2C5B),
         League("soccer/eng.4", Sport.FOOTBALL, "League Two", "L2", "soccer/eng.4", guideWords = listOf("League Two", "EFL"),
             regions = UK, minutes = 115, color = 0xFF1C2C5B),
-        League("soccer/eng.fa", Sport.FOOTBALL, "FA Cup", "FA CUP", "soccer/eng.fa", guideWords = listOf("FA Cup"),
+        League("soccer/eng.fa", Sport.FOOTBALL, "FA Cup", "FA CUP", "soccer/eng.fa",
+            guideWords = listOf("FA Cup", "Coupe d'Angleterre"),
             regions = UK, minutes = 125, color = 0xFF7A0019),
         League("soccer/eng.league_cup", Sport.FOOTBALL, "Carabao Cup", "EFL CUP", "soccer/eng.league_cup",
-            guideWords = listOf("Carabao Cup", "EFL Cup", "League Cup"), regions = UK, minutes = 125, color = 0xFF00563F),
+            guideWords = listOf("Carabao Cup", "EFL Cup", "League Cup", "Coupe de la Ligue Anglaise"), regions = UK, minutes = 125, color = 0xFF00563F),
         League("soccer/sco.1", Sport.FOOTBALL, "Scottish Premiership", "SPFL", "soccer/sco.1",
-            guideWords = listOf("Scottish Premiership", "SPFL"), regions = UK, minutes = 115, color = 0xFF2B2D7A),
+            guideWords = listOf("Scottish Premiership", "SPFL", "Championnat d'Écosse"), regions = UK, minutes = 115, color = 0xFF2B2D7A),
         League("soccer/eng.w.1", Sport.FOOTBALL, "Women's Super League", "WSL", "soccer/eng.w.1",
             guideWords = listOf("Women's Super League", "WSL"), regions = UK, minutes = 115, color = 0xFF2C1E5A),
         League("soccer/uefa.champions", Sport.FOOTBALL, "Champions League", "UCL", "soccer/uefa.champions",
-            guideWords = listOf("Champions League", "UCL"), regions = EVERYWHERE, minutes = 120, color = 0xFF0B1E5B),
+            guideWords = listOf("Champions League", "UEFA Champions League", "UCL", "UEFA CL", "Ligue des Champions", "Liga de Campeones"),
+            regions = EVERYWHERE, minutes = 120, color = 0xFF0B1E5B),
         League("soccer/uefa.europa", Sport.FOOTBALL, "Europa League", "UEL", "soccer/uefa.europa",
-            guideWords = listOf("Europa League", "UEL"), regions = setOf("UK", "IE", "US", "OTHER"), minutes = 120, color = 0xFFF26522),
+            guideWords = listOf("Europa League", "UEL", "Ligue Europa", "Liga Europa"),
+            regions = setOf("UK", "IE", "US", "OTHER"), minutes = 120, color = 0xFFF26522),
         League("soccer/uefa.europa.conf", Sport.FOOTBALL, "Conference League", "UECL", "soccer/uefa.europa.conf",
-            guideWords = listOf("Conference League", "UECL"), regions = UK, minutes = 120, color = 0xFF00A859),
-        League("soccer/esp.1", Sport.FOOTBALL, "LaLiga", "LALIGA", "soccer/esp.1", guideWords = listOf("LaLiga", "La Liga"),
+            guideWords = listOf("Conference League", "Europa Conference League", "UECL", "Ligue Conférence", "Ligue Europa Conférence", "Liga Conferencia"),
+            regions = UK, minutes = 120, color = 0xFF00A859),
+        League("soccer/esp.1", Sport.FOOTBALL, "LaLiga", "LALIGA", "soccer/esp.1",
+            guideWords = listOf("LaLiga", "La Liga", "Liga EA Sports", "Liga Española", "Primera División", "Championnat d'Espagne"),
             regions = EVERYWHERE, minutes = 115, color = 0xFFEE3524),
-        League("soccer/ita.1", Sport.FOOTBALL, "Serie A", "SERIE A", "soccer/ita.1", guideWords = listOf("Serie A"),
+        League("soccer/ita.1", Sport.FOOTBALL, "Serie A", "SERIE A", "soccer/ita.1",
+            guideWords = listOf("Serie A", "Lega Serie A", "Calcio Serie A", "Championnat d'Italie"),
             regions = setOf("UK", "IE", "US", "AU", "OTHER"), minutes = 115, color = 0xFF024494),
-        League("soccer/ger.1", Sport.FOOTBALL, "Bundesliga", "BUNDES", "soccer/ger.1", guideWords = listOf("Bundesliga"),
+        League("soccer/ger.1", Sport.FOOTBALL, "Bundesliga", "BUNDES", "soccer/ger.1",
+            guideWords = listOf("Bundesliga", "Fußball Bundesliga", "Championnat d'Allemagne"),
             regions = setOf("UK", "IE", "US", "AU", "OTHER"), minutes = 115, color = 0xFFD20515),
-        League("soccer/fra.1", Sport.FOOTBALL, "Ligue 1", "LIGUE 1", "soccer/fra.1", guideWords = listOf("Ligue 1"),
+        League("soccer/fra.1", Sport.FOOTBALL, "Ligue 1", "LIGUE 1", "soccer/fra.1",
+            guideWords = listOf("Ligue 1", "Ligue 1 McDonald's", "L1 McDonald's", "Championnat de France"),
             regions = setOf("UK", "IE", "OTHER"), minutes = 115, color = 0xFF091C3E),
         League("soccer/usa.1", Sport.FOOTBALL, "MLS", "MLS", "soccer/usa.1", guideWords = listOf("MLS"),
             regions = NA, minutes = 115, color = 0xFF001F5B),
         League("soccer/usa.nwsl", Sport.FOOTBALL, "NWSL", "NWSL", "soccer/usa.nwsl", guideWords = listOf("NWSL"),
             regions = US, minutes = 115, color = 0xFF0A2240),
-        League("soccer/mex.1", Sport.FOOTBALL, "Liga MX", "LIGA MX", "soccer/mex.1", guideWords = listOf("Liga MX"),
+        League("soccer/mex.1", Sport.FOOTBALL, "Liga MX", "LIGA MX", "soccer/mex.1",
+            guideWords = listOf("Liga MX", "Liga BBVA MX", "Championnat du Mexique"),
             regions = US, minutes = 115, color = 0xFF1A7F3C),
         // ---- International (national teams: following one covers all of these)
         League("soccer/fifa.world", Sport.FOOTBALL, "World Cup", "WORLD CUP", "soccer/fifa.world",
-            guideWords = listOf("World Cup", "FIFA World Cup"), regions = EVERYWHERE, minutes = 120, color = 0xFF56042C, national = true),
+            guideWords = listOf("World Cup", "FIFA World Cup", "Coupe du Monde", "Copa del Mundo", "Mondiale", "Mundial"),
+            regions = EVERYWHERE, minutes = 120, color = 0xFF56042C, national = true),
         League("soccer/uefa.euro", Sport.FOOTBALL, "European Championship", "EURO", "soccer/uefa.euro",
-            guideWords = listOf("European Championship", "UEFA Euro"), regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF143CDB, national = true),
+            guideWords = listOf("European Championship", "UEFA Euro", "Euro UEFA", "Championnat d'Europe", "Eurocopa"),
+            regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF143CDB, national = true),
         League("soccer/uefa.nations", Sport.FOOTBALL, "Nations League", "UNL", "soccer/uefa.nations",
-            guideWords = listOf("Nations League"), regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF0E1B4D, national = true),
+            guideWords = listOf("Nations League", "Ligue des Nations", "Liga de Naciones"),
+            regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF0E1B4D, national = true),
         League("soccer/fifa.worldq.uefa", Sport.FOOTBALL, "World Cup Qualifying (Europe)", "WCQ", "soccer/fifa.worldq.uefa",
-            guideWords = listOf("World Cup Qualifier", "World Cup Qualifying"), regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF56042C, national = true),
+            guideWords = listOf("World Cup Qualifier", "World Cup Qualifying", "Éliminatoires Coupe du Monde", "Qualifications Coupe du Monde"),
+            regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF56042C, national = true),
         League("soccer/uefa.euroq", Sport.FOOTBALL, "Euro Qualifying", "EURO Q", "soccer/uefa.euroq",
-            guideWords = listOf("Euro Qualifier", "European Qualifier"), regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF143CDB, national = true),
+            guideWords = listOf("Euro Qualifier", "European Qualifier", "Éliminatoires Euro", "Qualifications Euro"),
+            regions = setOf("UK", "IE", "OTHER"), minutes = 120, color = 0xFF143CDB, national = true),
         League("soccer/fifa.friendly", Sport.FOOTBALL, "International Friendlies", "FRIENDLY", "soccer/fifa.friendly",
-            guideWords = listOf("International Friendly"), regions = emptySet(), minutes = 120, color = 0xFF33415C, national = true),
+            guideWords = listOf("International Friendly", "Match Amical International", "Amistoso Internacional"),
+            regions = emptySet(), minutes = 120, color = 0xFF33415C, national = true),
         League("soccer/fifa.worldq.concacaf", Sport.FOOTBALL, "World Cup Qualifying (CONCACAF)", "WCQ", "soccer/fifa.worldq.concacaf",
-            guideWords = listOf("World Cup Qualifier", "World Cup Qualifying"), regions = NA, minutes = 120, color = 0xFF56042C, national = true),
+            guideWords = listOf("World Cup Qualifier", "World Cup Qualifying", "Éliminatoires Coupe du Monde", "Eliminatorias"),
+            regions = NA, minutes = 120, color = 0xFF56042C, national = true),
         League("soccer/concacaf.nations.league", Sport.FOOTBALL, "CONCACAF Nations League", "CNL", "soccer/concacaf.nations.league",
-            guideWords = listOf("Nations League"), regions = NA, minutes = 120, color = 0xFF002F6C, national = true),
+            guideWords = listOf("Nations League", "Ligue des Nations", "Liga de Naciones"),
+            regions = NA, minutes = 120, color = 0xFF002F6C, national = true),
         League("soccer/concacaf.gold", Sport.FOOTBALL, "Gold Cup", "GOLD CUP", "soccer/concacaf.gold",
-            guideWords = listOf("Gold Cup"), regions = NA, minutes = 120, color = 0xFFB8860B, national = true),
+            guideWords = listOf("Gold Cup", "Copa Oro"), regions = NA, minutes = 120, color = 0xFFB8860B, national = true),
         League("soccer/conmebol.america", Sport.FOOTBALL, "Copa América", "COPA", "soccer/conmebol.america",
-            guideWords = listOf("Copa America"), regions = setOf("US", "OTHER"), minutes = 120, color = 0xFF003DA5, national = true),
+            guideWords = listOf("Copa America", "Coupe d'Amérique du Sud"), regions = setOf("US", "OTHER"), minutes = 120, color = 0xFF003DA5, national = true),
         // ---- Rugby union internationals (ESPN; national teams: following England covers all of these)
         League("rugby/180659", Sport.RUGBY, "Six Nations", "6N", "rugby/180659",
-            guideWords = listOf("Six Nations", "6 Nations"), regions = setOf("UK", "IE", "OTHER"), minutes = 110, color = 0xFF0A2463, national = true),
+            guideWords = listOf("Six Nations", "6 Nations", "Tournoi des Six Nations", "Tournoi des 6 Nations", "Sei Nazioni"),
+            regions = setOf("UK", "IE", "OTHER"), minutes = 110, color = 0xFF0A2463, national = true),
         League("rugby/289234", Sport.RUGBY, "Rugby Test Matches", "TESTS", "rugby/289234",
             guideWords = listOf("Summer Tour", "Rugby Union", "Test Match", "Lions Tour"),
             regions = setOf("UK", "IE", "AU", "OTHER"), minutes = 110, color = 0xFF1B4332, national = true),
         League("rugby/244293", Sport.RUGBY, "The Rugby Championship", "TRC", "rugby/244293",
-            guideWords = listOf("Rugby Championship"), regions = setOf("AU", "OTHER"), minutes = 110, color = 0xFF002B5C, national = true),
+            guideWords = listOf("Rugby Championship", "Four Nations Rugby"), regions = setOf("AU", "OTHER"), minutes = 110, color = 0xFF002B5C, national = true),
         League("rugby/164205", Sport.RUGBY, "Rugby World Cup", "RWC", "rugby/164205",
-            guideWords = listOf("Rugby World Cup"), regions = setOf("UK", "IE", "AU", "US", "OTHER"), minutes = 110, color = 0xFF0B4F2E, national = true),
+            guideWords = listOf("Rugby World Cup", "Coupe du Monde de Rugby", "Copa del Mundo de Rugby", "Mondiale Rugby"),
+            regions = setOf("UK", "IE", "AU", "US", "OTHER"), minutes = 110, color = 0xFF0B4F2E, national = true),
         League("rugby/17567", Sport.RUGBY, "Nations Championship", "NATIONS", "rugby/17567",
             guideWords = listOf("Nations Championship", "Autumn Nations", "Autumn Internationals"), regions = setOf("UK", "IE", "AU", "OTHER"), minutes = 110, color = 0xFF14213D, national = true),
-        rug("289237", "Women's Rugby World Cup", "WRWC", listOf("Women's Rugby World Cup"), color = 0xFF6A1B4D, women = true, national = true),
+        rug("289237", "Women's Rugby World Cup", "WRWC", listOf("Women's Rugby World Cup", "Coupe du Monde Féminine de Rugby"), color = 0xFF6A1B4D, women = true, national = true),
         // ---- Rugby union clubs
         rug("267979", "Premiership Rugby", "PREM", listOf("Premiership Rugby", "Gallagher Prem", "Gallagher Premiership"), setOf("UK", "IE"), 0xFF00205B),
         rug("270557", "United Rugby Championship", "URC", listOf("United Rugby Championship", "URC"), setOf("UK", "IE"), 0xFF0E2A47),
-        rug("271937", "Champions Cup", "EPCR", listOf("Champions Cup", "Investec Champions Cup"), setOf("UK", "IE", "OTHER"), 0xFF0A1F44),
-        rug("272073", "Challenge Cup", "CHALL", listOf("Challenge Cup", "EPCR Challenge Cup"), color = 0xFF2E4057),
-        rug("270559", "Top 14", "TOP 14", listOf("Top 14"), setOf("OTHER"), 0xFF003F87),
+        rug("271937", "Champions Cup", "EPCR", listOf("Champions Cup", "Investec Champions Cup", "Coupe d'Europe Rugby"), setOf("UK", "IE", "OTHER"), 0xFF0A1F44),
+        rug("272073", "Challenge Cup", "CHALL", listOf("Challenge Cup", "EPCR Challenge Cup", "Challenge Européen Rugby"), color = 0xFF2E4057),
+        rug("270559", "Top 14", "TOP 14", listOf("Top 14", "Rugby Top 14"), setOf("OTHER"), 0xFF003F87),
         rug("242041", "Super Rugby Pacific", "SUPER", listOf("Super Rugby"), setOf("AU"), 0xFF00395D),
         rug("270563", "NPC (New Zealand)", "NPC", listOf("NPC", "Bunnings NPC", "Mitre 10 Cup"), setOf("AU"), 0xFF111111),
         rug("270555", "Currie Cup", "CURRIE", listOf("Currie Cup"), color = 0xFF006400),
@@ -145,42 +165,43 @@ object SportsCatalog {
         soc("sco.2", "Scottish Championship", "SCO 2", listOf("Scottish Championship"), color = 0xFF2B2D7A),
         soc("sco.tennents", "Scottish Cup", "SCO CUP", listOf("Scottish Cup"), UK, 0xFF1F3A93),
         soc("sco.cis", "Scottish League Cup", "SCO LC", listOf("Scottish League Cup", "Premier Sports Cup"), UK, 0xFF2B2D7A),
-        soc("uefa.wchampions", "Women's Champions League", "UWCL", listOf("Women's Champions League", "UWCL"), setOf("UK", "IE", "US"), 0xFF0B1E5B),
-        soc("esp.2", "LaLiga 2", "LALIGA2", listOf("LaLiga 2", "LaLiga Hypermotion", "Segunda"), color = 0xFFEE3524),
+        soc("uefa.wchampions", "Women's Champions League", "UWCL",
+            listOf("Women's Champions League", "UWCL", "Ligue des Champions Féminine"), setOf("UK", "IE", "US"), 0xFF0B1E5B),
+        soc("esp.2", "LaLiga 2", "LALIGA2", listOf("LaLiga 2", "LaLiga2", "LaLiga Hypermotion", "Segunda", "Segunda División"), color = 0xFFEE3524),
         soc("ita.2", "Serie B", "SERIE B", listOf("Serie B"), color = 0xFF024494),
-        soc("ger.2", "2. Bundesliga", "BUNDES2", listOf("2. Bundesliga", "Bundesliga 2"), color = 0xFFD20515),
-        soc("fra.2", "Ligue 2", "LIGUE 2", listOf("Ligue 2"), color = 0xFF091C3E),
-        soc("ned.1", "Eredivisie", "ERE", listOf("Eredivisie"), setOf("OTHER"), 0xFFE4002B),
-        soc("por.1", "Primeira Liga", "POR", listOf("Primeira Liga", "Liga Portugal"), setOf("OTHER"), 0xFF003D7C),
-        soc("bel.1", "Belgian Pro League", "BEL", listOf("Pro League", "Jupiler Pro League"), color = 0xFF1A1A1A),
-        soc("tur.1", "Süper Lig", "TUR", listOf("Super Lig", "Süper Lig"), color = 0xFFE30A17),
-        soc("gre.1", "Greek Super League", "GRE", listOf("Greek Super League"), color = 0xFF0D5EAF),
+        soc("ger.2", "2. Bundesliga", "BUNDES2", listOf("2. Bundesliga", "Bundesliga 2", "Zweite Bundesliga"), color = 0xFFD20515),
+        soc("fra.2", "Ligue 2", "LIGUE 2", listOf("Ligue 2", "Ligue 2 BKT", "Championnat de France L2"), color = 0xFF091C3E),
+        soc("ned.1", "Eredivisie", "ERE", listOf("Eredivisie", "Championnat des Pays-Bas"), setOf("OTHER"), 0xFFE4002B),
+        soc("por.1", "Primeira Liga", "POR", listOf("Primeira Liga", "Liga Portugal", "Liga Betclic", "Championnat du Portugal"), setOf("OTHER"), 0xFF003D7C),
+        soc("bel.1", "Belgian Pro League", "BEL", listOf("Pro League", "Jupiler Pro League", "Championnat de Belgique", "Division 1A"), color = 0xFF1A1A1A),
+        soc("tur.1", "Süper Lig", "TUR", listOf("Super Lig", "Süper Lig", "Trendyol Süper Lig", "Championnat de Turquie"), color = 0xFFE30A17),
+        soc("gre.1", "Greek Super League", "GRE", listOf("Greek Super League", "Super League Greece", "Championnat de Grèce"), color = 0xFF0D5EAF),
         soc("aut.1", "Austrian Bundesliga", "AUT", listOf("Austrian Bundesliga"), color = 0xFFED2939),
         soc("den.1", "Danish Superliga", "DEN", listOf("Superliga"), color = 0xFFC8102E),
         soc("swe.1", "Allsvenskan", "SWE", listOf("Allsvenskan"), color = 0xFF005293),
         soc("nor.1", "Eliteserien", "NOR", listOf("Eliteserien"), color = 0xFFBA0C2F),
         soc("rus.1", "Russian Premier League", "RUS", listOf("Russian Premier League"), color = 0xFF2B2D7A),
-        soc("ksa.1", "Saudi Pro League", "SPL", listOf("Saudi Pro League", "Roshn Saudi League"), color = 0xFF006C35),
-        soc("esp.copa_del_rey", "Copa del Rey", "CDR", listOf("Copa del Rey"), color = 0xFFAA151B),
-        soc("ger.dfb_pokal", "DFB-Pokal", "POKAL", listOf("DFB-Pokal", "DFB Pokal", "German Cup"), color = 0xFF1A1A1A),
-        soc("ita.coppa_italia", "Coppa Italia", "COPPA", listOf("Coppa Italia"), color = 0xFF009246),
-        soc("fra.coupe_de_france", "Coupe de France", "CDF", listOf("Coupe de France"), color = 0xFF002395),
-        soc("ned.cup", "KNVB Cup", "KNVB", listOf("KNVB Cup", "KNVB Beker"), color = 0xFFE4002B),
-        soc("por.taca.portugal", "Taça de Portugal", "TACA", listOf("Taca de Portugal", "Taça de Portugal"), color = 0xFF003D7C),
-        soc("uefa.super_cup", "UEFA Super Cup", "SUPER C", listOf("UEFA Super Cup", "Super Cup"), color = 0xFF0B1E5B),
+        soc("ksa.1", "Saudi Pro League", "SPL", listOf("Saudi Pro League", "Roshn Saudi League", "Saudi League", "Dawri Roshan", "Championnat d'Arabie Saoudite"), color = 0xFF006C35),
+        soc("esp.copa_del_rey", "Copa del Rey", "CDR", listOf("Copa del Rey", "Coupe du Roi"), color = 0xFFAA151B),
+        soc("ger.dfb_pokal", "DFB-Pokal", "POKAL", listOf("DFB-Pokal", "DFB Pokal", "German Cup", "Coupe d'Allemagne"), color = 0xFF1A1A1A),
+        soc("ita.coppa_italia", "Coppa Italia", "COPPA", listOf("Coppa Italia", "Coupe d'Italie"), color = 0xFF009246),
+        soc("fra.coupe_de_france", "Coupe de France", "CDF", listOf("Coupe de France", "CdF Football"), color = 0xFF002395),
+        soc("ned.cup", "KNVB Cup", "KNVB", listOf("KNVB Cup", "KNVB Beker", "Coupe des Pays-Bas"), color = 0xFFE4002B),
+        soc("por.taca.portugal", "Taça de Portugal", "TACA", listOf("Taca de Portugal", "Taça de Portugal", "Coupe du Portugal"), color = 0xFF003D7C),
+        soc("uefa.super_cup", "UEFA Super Cup", "SUPER C", listOf("UEFA Super Cup", "Super Cup", "Supercoupe UEFA", "Supercoupe d'Europe", "Supercopa de Europa", "Supercoppa Europea"), color = 0xFF0B1E5B),
         soc("eng.charity", "Community Shield", "SHIELD", listOf("Community Shield"), color = 0xFF7A0019),
-        soc("fifa.cwc", "Club World Cup", "CWC", listOf("Club World Cup"), color = 0xFF56042C),
-        soc("bra.1", "Brasileirão", "BRA", listOf("Brasileirao", "Brasileirão", "Serie A Brazil"), setOf("OTHER"), 0xFF009C3B),
-        soc("arg.1", "Liga Profesional (Argentina)", "ARG", listOf("Liga Profesional", "Argentine"), setOf("OTHER"), 0xFF75AADB),
-        soc("col.1", "Colombian Primera A", "COL", listOf("Primera A", "Liga BetPlay"), color = 0xFFFCD116),
+        soc("fifa.cwc", "Club World Cup", "CWC", listOf("Club World Cup", "Coupe du Monde des Clubs", "Mundial de Clubes"), color = 0xFF56042C),
+        soc("bra.1", "Brasileirão", "BRA", listOf("Brasileirao", "Brasileirão", "Brasileirão Série A", "Campeonato Brasileiro", "Serie A Brazil", "Championnat du Brésil"), setOf("OTHER"), 0xFF009C3B),
+        soc("arg.1", "Liga Profesional (Argentina)", "ARG", listOf("Liga Profesional", "Liga Profesional Argentina", "Primera División Argentina", "Argentine", "Championnat d'Argentine"), setOf("OTHER"), 0xFF75AADB),
+        soc("col.1", "Colombian Primera A", "COL", listOf("Primera A", "Liga BetPlay", "Liga BetPlay Dimayor", "Primera A Colombia"), color = 0xFFFCD116),
         soc("chi.1", "Chilean Primera", "CHI", listOf("Chilean Primera"), color = 0xFFD52B1E),
-        soc("conmebol.libertadores", "Copa Libertadores", "LIBERT", listOf("Copa Libertadores", "Libertadores"), setOf("US", "OTHER"), 0xFF1D1D1B),
-        soc("conmebol.sudamericana", "Copa Sudamericana", "SUDAM", listOf("Copa Sudamericana", "Sudamericana"), color = 0xFF1D3C8F),
+        soc("conmebol.libertadores", "Copa Libertadores", "LIBERT", listOf("Copa Libertadores", "CONMEBOL Libertadores", "Libertadores", "Coupe Libertadores"), setOf("US", "OTHER"), 0xFF1D1D1B),
+        soc("conmebol.sudamericana", "Copa Sudamericana", "SUDAM", listOf("Copa Sudamericana", "CONMEBOL Sudamericana", "Sudamericana", "Coupe Sudamericana"), color = 0xFF1D3C8F),
         soc("usa.usl.1", "USL Championship", "USL", listOf("USL Championship", "USL"), setOf("US"), 0xFF002F6C),
         soc("usa.usl.l1", "USL League One", "USL1", listOf("USL League One"), color = 0xFF002F6C),
         soc("usa.w.usl.1", "USL Super League", "USLS", listOf("USL Super League"), color = 0xFF5B2C6F),
         soc("usa.open", "U.S. Open Cup", "USOC", listOf("U.S. Open Cup", "US Open Cup"), setOf("US"), 0xFFB22234),
-        soc("concacaf.champions", "CONCACAF Champions Cup", "CCC", listOf("Champions Cup", "Concacaf Champions"), setOf("US"), 0xFF002F6C),
+        soc("concacaf.champions", "CONCACAF Champions Cup", "CCC", listOf("Champions Cup", "Concacaf Champions", "Concachampions"), setOf("US"), 0xFF002F6C),
         soc("concacaf.leagues.cup", "Leagues Cup", "LGS CUP", listOf("Leagues Cup"), setOf("US"), 0xFF001F5B),
         soc("mex.w.1", "Liga MX Femenil", "MX FEM", listOf("Liga MX Femenil"), color = 0xFF1A7F3C),
         soc("jpn.1", "J1 League", "J1", listOf("J1 League", "J.League"), color = 0xFFC8102E),
@@ -188,15 +209,27 @@ object SportsCatalog {
         soc("ind.1", "Indian Super League", "ISL", listOf("Indian Super League", "ISL"), color = 0xFFFF9933),
         soc("aus.1", "A-League Men", "ALM", listOf("A-League"), setOf("AU"), 0xFF0E2D5A),
         soc("aus.w.1", "A-League Women", "ALW", listOf("A-League Women"), setOf("AU"), 0xFF0E2D5A),
-        soc("afc.champions", "AFC Champions League Elite", "ACL", listOf("AFC Champions League"), color = 0xFF003876),
-        soc("caf.champions", "CAF Champions League", "CAF CL", listOf("CAF Champions League"), setOf("OTHER"), 0xFF006233),
-        soc("alg.1", "Algerian Ligue 1", "DZ L1", listOf("Ligue 1 Mobilis", "Algerian Ligue 1", "Algerian League", "Championnat d'Algérie", "Ligue Professionnelle 1"), setOf("OTHER"), 0xFF006233, tsdbId = "4753"),
-        soc("rsa.1", "South African Premiership", "PSL", listOf("Betway Premiership", "South African Premiership"), color = 0xFF007A4D),
+        soc("afc.champions", "AFC Champions League Elite", "ACL",
+            listOf("AFC Champions League", "ACL Elite", "Ligue des Champions Asie", "Ligue des Champions AFC"), color = 0xFF003876),
+        soc("caf.champions", "CAF Champions League", "CAF CL",
+            listOf(
+                "CAF Champions League", "CAF CL",
+                "Ligue des Champions CAF", "Ligue des Champions de la CAF",
+                "Ligue des Champions Africaine", "LdC CAF",
+                "Dawri Abtal Ifriqiya", "Dawri Al Abtal", "Abtal Ifriqiya"
+            ), setOf("OTHER"), 0xFF006233),
+        soc("alg.1", "Algerian Ligue 1", "DZ L1",
+            listOf(
+                "Ligue 1 Mobilis", "L1 Mobilis", "D1 Mobilis", "Mobilis Ligue 1",
+                "Algerian Ligue 1", "Algerian League", "Ligue 1 Algérie", "Ligue 1 DZ",
+                "Championnat d'Algérie", "Championnat Algérie", "Ligue Professionnelle 1"
+            ), setOf("OTHER"), 0xFF006233, tsdbId = "4753"),
+        soc("rsa.1", "South African Premiership", "PSL", listOf("Betway Premiership", "DStv Premiership", "South African Premiership", "PSL South Africa"), color = 0xFF007A4D),
         // Women's internationals: their own countries list (the Lionesses, the USWNT…)
-        soc("fifa.wwc", "Women's World Cup", "WWC", listOf("Women's World Cup"), color = 0xFF56042C, women = true, national = true),
-        soc("uefa.weuro", "Women's Euro", "WEURO", listOf("Women's Euro", "Women's European Championship"), color = 0xFF143CDB, women = true, national = true),
-        soc("uefa.w.nations", "Women's Nations League", "WUNL", listOf("Women's Nations League"), color = 0xFF0E1B4D, women = true, national = true),
-        soc("fifa.friendly.w", "Women's International Friendlies", "W FRIEND", listOf("Women's International", "Women's Friendly"), color = 0xFF33415C, women = true, national = true),
+        soc("fifa.wwc", "Women's World Cup", "WWC", listOf("Women's World Cup", "Coupe du Monde Féminine", "Copa del Mundo Femenina"), color = 0xFF56042C, women = true, national = true),
+        soc("uefa.weuro", "Women's Euro", "WEURO", listOf("Women's Euro", "Women's European Championship", "Euro Féminin"), color = 0xFF143CDB, women = true, national = true),
+        soc("uefa.w.nations", "Women's Nations League", "WUNL", listOf("Women's Nations League", "Ligue des Nations Féminine"), color = 0xFF0E1B4D, women = true, national = true),
+        soc("fifa.friendly.w", "Women's International Friendlies", "W FRIEND", listOf("Women's International", "Women's Friendly", "Match Amical Féminin"), color = 0xFF33415C, women = true, national = true),
         soc("concacaf.womens.championship", "CONCACAF W Championship", "W CHAMP", listOf("Concacaf W Championship", "CONCACAF Women's Championship"), color = 0xFF7A1F5C, women = true, national = true),
         // More from ESPN: Brazil's state leagues, the other World Cup qualifiers and continental
         // cups, US college soccer. (Ireland, Northern Ireland, Wales, Scottish League One and Two
@@ -205,29 +238,40 @@ object SportsCatalog {
         soc("bra.camp.carioca", "Campeonato Carioca", "CARIOCA", listOf("Carioca", "Cariocão"), color = 0xFF0B4F2E),
         soc("bra.camp.mineiro", "Campeonato Mineiro", "MINEIRO", listOf("Mineiro"), color = 0xFF1A1A1A),
         soc("bra.camp.gaucho", "Campeonato Gaúcho", "GAUCHO", listOf("Gaúcho", "Gauchão"), color = 0xFF0B5394),
-        soc("fifa.worldq.conmebol", "World Cup Qualifying (South America)", "WCQ SA", listOf("World Cup Qualifier", "World Cup Qualifying"), color = 0xFF003876, national = true),
-        soc("fifa.worldq.afc", "World Cup Qualifying (Asia)", "WCQ AS", listOf("World Cup Qualifier", "World Cup Qualifying"), color = 0xFF1A3C6E, national = true),
-        soc("fifa.worldq.caf", "World Cup Qualifying (Africa)", "WCQ AF", listOf("World Cup Qualifier", "World Cup Qualifying"), color = 0xFF006233, national = true),
-        soc("fifa.worldq.ofc", "World Cup Qualifying (Oceania)", "WCQ OC", listOf("World Cup Qualifier", "World Cup Qualifying"), color = 0xFF1B4F72, national = true),
-        soc("caf.nations", "Africa Cup of Nations", "AFCON", listOf("Africa Cup of Nations", "AFCON", "Coupe d'Afrique des Nations", "CAN 2025"), setOf("OTHER"), 0xFF006233, national = true),
-        soc("caf.nations_qual", "AFCON Qualifying", "AFCON Q", listOf("AFCON Qualifier", "AFCON Qualifying", "Africa Cup of Nations Qualifier", "Africa Cup of Nations Qualifying"), color = 0xFF006233, national = true),
-        soc("afc.asian.cup", "AFC Asian Cup", "ASIAN", listOf("Asian Cup"), color = 0xFF1A3C6E, national = true),
-        soc("fifa.olympics", "Olympic Football", "OLY", listOf("Olympic Football", "Olympics Football"), color = 0xFF0081C8),
-        soc("club.friendly", "Club Friendlies", "FRIENDLY", listOf("Club Friendly", "Pre-Season Friendly", "Friendly"), color = 0xFF33415C),
+        soc("fifa.worldq.conmebol", "World Cup Qualifying (South America)", "WCQ SA",
+            listOf("World Cup Qualifier", "World Cup Qualifying", "Éliminatoires Coupe du Monde", "Eliminatorias"), color = 0xFF003876, national = true),
+        soc("fifa.worldq.afc", "World Cup Qualifying (Asia)", "WCQ AS",
+            listOf("World Cup Qualifier", "World Cup Qualifying", "Éliminatoires Coupe du Monde", "Qualifications Coupe du Monde"), color = 0xFF1A3C6E, national = true),
+        soc("fifa.worldq.caf", "World Cup Qualifying (Africa)", "WCQ AF",
+            listOf("World Cup Qualifier", "World Cup Qualifying", "Éliminatoires Coupe du Monde", "Qualifications Coupe du Monde"), color = 0xFF006233, national = true),
+        soc("fifa.worldq.ofc", "World Cup Qualifying (Oceania)", "WCQ OC",
+            listOf("World Cup Qualifier", "World Cup Qualifying", "Éliminatoires Coupe du Monde"), color = 0xFF1B4F72, national = true),
+        soc("caf.nations", "Africa Cup of Nations", "AFCON",
+            listOf("Africa Cup of Nations", "AFCON", "TotalEnergies AFCON", "Coupe d'Afrique des Nations", "Coupe d'Afrique", "CAN 2025", "CAN 2027"),
+            setOf("OTHER"), 0xFF006233, national = true),
+        soc("caf.nations_qual", "AFCON Qualifying", "AFCON Q",
+            listOf(
+                "AFCON Qualifier", "AFCON Qualifying",
+                "Africa Cup of Nations Qualifier", "Africa Cup of Nations Qualifying",
+                "Qualifications CAN", "Éliminatoires CAN", "Qualif CAN", "Éliminatoires Coupe d'Afrique"
+            ), color = 0xFF006233, national = true),
+        soc("afc.asian.cup", "AFC Asian Cup", "ASIAN", listOf("Asian Cup", "Coupe d'Asie", "Coupe d'Asie AFC"), color = 0xFF1A3C6E, national = true),
+        soc("fifa.olympics", "Olympic Football", "OLY", listOf("Olympic Football", "Olympics Football", "Tournoi Olympique Football", "JO Football"), color = 0xFF0081C8),
+        soc("club.friendly", "Club Friendlies", "FRIENDLY", listOf("Club Friendly", "Pre-Season Friendly", "Friendly", "Match Amical", "Amistoso"), color = 0xFF33415C),
         soc("eng.fa_qual", "FA Cup Qualifying", "FA Q", listOf("FA Cup Qualifying"), color = 0xFF7A0019),
         soc("sco.challenge", "Scottish Challenge Cup", "SCO CC", listOf("Scottish Challenge Cup", "SPFL Trust Trophy"), color = 0xFF2B2D7A),
         soc("ned.2", "Eerste Divisie", "NED 2", listOf("Eerste Divisie", "Keuken Kampioen Divisie"), color = 0xFFE87722),
         soc("esp.w.1", "Liga F", "LIGA F", listOf("Liga F"), color = 0xFF7A1F5C, women = true),
-        soc("fra.w.1", "Première Ligue (Women)", "FRA W", listOf("Première Ligue", "Arkema Première Ligue"), color = 0xFF1F3A93, women = true),
+        soc("fra.w.1", "Première Ligue (Women)", "FRA W", listOf("Première Ligue", "Arkema Première Ligue", "D1 Arkema", "D1 Féminine"), color = 0xFF1F3A93, women = true),
         soc("ned.w.1", "Vrouwen Eredivisie", "NED W", listOf("Vrouwen Eredivisie"), color = 0xFFE87722, women = true),
-        soc("esp.copa_de_la_reina", "Copa de la Reina", "REINA", listOf("Copa de la Reina"), color = 0xFF7A1F5C, women = true),
+        soc("esp.copa_de_la_reina", "Copa de la Reina", "REINA", listOf("Copa de la Reina", "Coupe de la Reine"), color = 0xFF7A1F5C, women = true),
         soc("uefa.w.europa", "Women's Europa Cup", "UWEC", listOf("Women's Europa Cup"), color = 0xFF0E1B4D, women = true),
         soc("can.w.nsl", "Northern Super League", "NSL", listOf("Northern Super League"), setOf("CA"), 0xFF8B0000, women = true),
         soc("bra.2", "Brasileirão Série B", "BRA 2", listOf("Serie B Brazil", "Brasileirão Série B"), color = 0xFF009C3B),
-        soc("bra.copa_do_brazil", "Copa do Brasil", "CDB", listOf("Copa do Brasil"), color = 0xFF009C3B),
+        soc("bra.copa_do_brazil", "Copa do Brasil", "CDB", listOf("Copa do Brasil", "Coupe du Brésil"), color = 0xFF009C3B),
         soc("arg.2", "Primera Nacional (Argentina)", "ARG 2", listOf("Primera Nacional", "Nacional B"), color = 0xFF6CACE4),
         soc("arg.3", "Primera B (Argentina)", "ARG 3", listOf("Primera B Metropolitana"), color = 0xFF6CACE4),
-        soc("arg.copa", "Copa Argentina", "COPA ARG", listOf("Copa Argentina"), color = 0xFF6CACE4),
+        soc("arg.copa", "Copa Argentina", "COPA ARG", listOf("Copa Argentina", "Coupe d'Argentine"), color = 0xFF6CACE4),
         soc("col.copa", "Copa Colombia", "COPA COL", listOf("Copa Colombia"), color = 0xFFFCD116),
         soc("chi.copa_chi", "Copa Chile", "COPA CHI", listOf("Copa Chile"), color = 0xFFD52B1E),
         soc("per.1", "Liga 1 (Peru)", "PER", listOf("Liga 1 Peru", "Liga1"), color = 0xFFD91023),
@@ -244,10 +288,16 @@ object SportsCatalog {
         soc("slv.1", "Primera División (El Salvador)", "SLV", listOf("Primera División El Salvador"), color = 0xFF0047AB),
         // On by default in the US and "Somewhere else" (Central America); named as Concacaf does, so searching "Concacaf" finds it.
         soc("concacaf.central.american.cup", "Concacaf Central American Cup", "CAC", listOf("Central American Cup", "Copa Centroamericana"), setOf("US", "OTHER"), color = 0xFF0B2545),
-        soc("ksa.kings.cup", "King's Cup (Saudi)", "KINGS", listOf("King's Cup"), color = 0xFF006C35),
+        soc("ksa.kings.cup", "King's Cup (Saudi)", "KINGS", listOf("King's Cup", "Coupe du Roi d'Arabie Saoudite"), color = 0xFF006C35),
         soc("ind.2", "I-League", "I-LEAGUE", listOf("I-League"), color = 0xFFFF9933),
-        soc("afc.cup", "AFC Champions League Two", "ACL2", listOf("AFC Champions League Two", "ACL Two"), color = 0xFF1A3C6E),
-        soc("caf.confed", "CAF Confederation Cup", "CAF CC", listOf("Confederation Cup"), color = 0xFF006233),
+        soc("afc.cup", "AFC Champions League Two", "ACL2", listOf("AFC Champions League Two", "ACL Two", "ACL2", "AFC Cup"), color = 0xFF1A3C6E),
+        soc("caf.confed", "CAF Confederation Cup", "CAF CC",
+            listOf(
+                "CAF Confederation Cup", "Confederation Cup", "CAF CC",
+                "Coupe de la Confédération", "Coupe de la Confédération CAF",
+                "Coupe de la Confédération Africaine", "Coupe CAF", "Coupe de la CAF",
+                "CC CAF", "Kas Al Konfidiralia", "Kas El Konfidiralia", "Konfidiralia"
+            ), setOf("OTHER"), 0xFF006233),
         soc("fifa.world.u17", "U-17 World Cup", "U17 WC", listOf("U-17 World Cup", "Under-17 World Cup"), color = 0xFF326295),
         soc("fifa.wworld.u17", "Women's U-17 World Cup", "WU17", listOf("Women's U-17 World Cup"), color = 0xFF56042C, women = true),
         soc("uefa.euro_u21_qual", "U-21 Euro Qualifying", "U21 Q", listOf("Under-21", "U21 Euro"), color = 0xFF143CDB),
@@ -346,10 +396,10 @@ object SportsCatalog {
         League("golf/champions-tour", Sport.GOLF, "PGA Tour Champions", "CHAMPS", "golf/champions-tour", LeagueKind.EVENT,
             guideWords = listOf("PGA Tour Champions"), regions = emptySet(), minutes = 300, color = 0xFF003865),
         // ---- Fighting
-        League("mma/ufc", Sport.FIGHTING, "UFC", "UFC", "mma/ufc", LeagueKind.EVENT, guideWords = listOf("UFC"),
+        League("mma/ufc", Sport.FIGHTING, "UFC", "UFC", "mma/ufc", LeagueKind.EVENT, guideWords = listOf("UFC", "MMA UFC"),
             regions = EVERYWHERE, minutes = 300, color = 0xFFD20A0A),
         // A fight card's listed time is when the card starts; the main event is often 5 or 6 hours later.
-        League("guide/boxing", Sport.FIGHTING, "Boxing", "BOXING", guideWords = listOf("Boxing"), regions = EVERYWHERE,
+        League("guide/boxing", Sport.FIGHTING, "Boxing", "BOXING", guideWords = listOf("Boxing", "Boxe", "Boxeo", "Boxen"), regions = EVERYWHERE,
             guideOnly = true, fixtureSlug = "boxing", kind = LeagueKind.EVENT, minutes = 420, color = 0xFF7A1F1F),
         // ---- Wrestling (from the guide: weekly shows and big events)
         League("guide/wwe", Sport.WRESTLING, "WWE", "WWE",
@@ -358,46 +408,47 @@ object SportsCatalog {
         League("guide/aew", Sport.WRESTLING, "AEW", "AEW",
             guideWords = listOf("AEW", "AEW Dynamite", "AEW Collision", "AEW Rampage", "All Elite Wrestling"),
             regions = EVERYWHERE, guideOnly = true, kind = LeagueKind.EVENT, minutes = 120, color = 0xFF8C6D1F, liveByDefault = true),
-        League("guide/wrestling", Sport.WRESTLING, "Wrestling", "WRESTLING", guideWords = listOf("TNA Wrestling", "TNA iMPACT", "NJPW", "Wrestling"),
+        League("guide/wrestling", Sport.WRESTLING, "Wrestling", "WRESTLING", guideWords = listOf("TNA Wrestling", "TNA iMPACT", "NJPW", "Wrestling", "Catch", "Lucha Libre"),
             regions = setOf("US", "CA", "UK", "OTHER"), guideOnly = true, kind = LeagueKind.EVENT, color = 0xFF3A3A3A),
         // ---- Racing
         League("racing/f1", Sport.RACING, "Formula 1", "F1", "racing/f1", LeagueKind.EVENT,
-            guideWords = listOf("Formula 1", "F1", "Grand Prix"), regions = EVERYWHERE, minutes = 120, color = 0xFFE10600),
+            guideWords = listOf("Formula 1", "Formule 1", "Fórmula 1", "F1", "GP F1", "Grand Prix"), regions = EVERYWHERE, minutes = 120, color = 0xFFE10600),
         League("racing/nascar-premier", Sport.RACING, "NASCAR Cup", "NASCAR", "racing/nascar-premier", LeagueKind.EVENT,
             guideWords = listOf("NASCAR"), regions = US, minutes = 210, color = 0xFF007AC2),
         League("racing/irl", Sport.RACING, "IndyCar", "INDY", "racing/irl", LeagueKind.EVENT, guideWords = listOf("IndyCar"),
             regions = US, minutes = 180, color = 0xFF1E1E1E),
-        League("guide/motogp", Sport.RACING, "MotoGP", "MOTOGP", guideWords = listOf("MotoGP"), regions = setOf("UK", "IE", "AU", "OTHER"),
+        League("guide/motogp", Sport.RACING, "MotoGP", "MOTOGP", guideWords = listOf("MotoGP", "Moto GP", "Championnat MotoGP"), regions = setOf("UK", "IE", "AU", "OTHER"),
             guideOnly = true, fixtureSlug = "motogp", kind = LeagueKind.EVENT, color = 0xFF231F20),
         // ---- Golf and tennis
-        League("golf/pga", Sport.GOLF, "PGA Tour", "PGA", "golf/pga", LeagueKind.EVENT, guideWords = listOf("PGA Tour", "Golf"),
+        League("golf/pga", Sport.GOLF, "PGA Tour", "PGA", "golf/pga", LeagueKind.EVENT, guideWords = listOf("PGA Tour", "Golf PGA", "Golf"),
             regions = EVERYWHERE, minutes = 360, color = 0xFF003865),
         League("golf/eur", Sport.GOLF, "DP World Tour", "DPWT", "golf/eur", LeagueKind.EVENT, guideWords = listOf("DP World Tour", "Golf"),
             regions = setOf("UK", "IE", "OTHER"), minutes = 360, color = 0xFF0A1F44),
         League("golf/lpga", Sport.GOLF, "LPGA Tour", "LPGA", "golf/lpga", LeagueKind.EVENT, guideWords = listOf("LPGA", "Golf"),
             regions = US, minutes = 300, color = 0xFF00205B),
-        League("tennis/atp", Sport.TENNIS, "ATP Tour", "ATP", "tennis/atp", LeagueKind.EVENT, guideWords = listOf("ATP", "Tennis"),
+        League("tennis/atp", Sport.TENNIS, "ATP Tour", "ATP", "tennis/atp", LeagueKind.EVENT, guideWords = listOf("ATP", "Tournoi ATP", "Circuit ATP", "Tennis ATP", "Tennis"),
             regions = EVERYWHERE, minutes = 600, color = 0xFF003A70),
-        League("tennis/wta", Sport.TENNIS, "WTA Tour", "WTA", "tennis/wta", LeagueKind.EVENT, guideWords = listOf("WTA", "Tennis"),
+        League("tennis/wta", Sport.TENNIS, "WTA Tour", "WTA", "tennis/wta", LeagueKind.EVENT, guideWords = listOf("WTA", "Tournoi WTA", "Circuit WTA", "Tennis WTA", "Tennis"),
             regions = EVERYWHERE, minutes = 600, color = 0xFF6A1B9A),
         // ---- Found in your guide (ESPN doesn't cover these)
         League("guide/rugby-union", Sport.RUGBY, "Rugby Union", "RUGBY",
-            guideWords = listOf("Rugby Union"),
+            guideWords = listOf("Rugby Union", "Rugby à XV", "Rugby a 15"),
             regions = setOf("UK", "IE", "AU", "OTHER"), guideOnly = true, fixtureSlug = "rugby-union", kind = LeagueKind.EVENT, color = 0xFF0B4F2E),
         League("guide/rugby-league", Sport.RUGBY, "Rugby League", "RL",
-            guideWords = listOf("Rugby League", "Super League", "NRL", "Challenge Cup", "State of Origin"),
+            guideWords = listOf("Rugby League", "Rugby à XIII", "Rugby a 13", "Super League", "NRL", "Challenge Cup", "State of Origin"),
             regions = setOf("UK", "AU", "OTHER"), guideOnly = true, fixtureSlug = "rugby-league", kind = LeagueKind.EVENT, color = 0xFF1D3C8F),
         League("guide/cricket", Sport.CRICKET, "Cricket", "CRICKET",
             guideWords = listOf("Cricket", "Test Match", "The Ashes", "IPL", "T20", "The Hundred", "ODI"),
             regions = setOf("UK", "IE", "AU", "OTHER"), guideOnly = true, fixtureSlug = "cricket", kind = LeagueKind.EVENT, color = 0xFF0E5A3A),
-        League("guide/darts", Sport.DARTS, "Darts", "DARTS", guideWords = listOf("Darts"),
+        League("guide/darts", Sport.DARTS, "Darts", "DARTS", guideWords = listOf("Darts", "Fléchettes"),
             regions = setOf("UK", "IE", "AU", "OTHER"), guideOnly = true, fixtureSlug = "darts", kind = LeagueKind.EVENT, color = 0xFF0F3D2E),
-        League("guide/snooker", Sport.SNOOKER, "Snooker", "SNOOKER", guideWords = listOf("Snooker"),
+        League("guide/snooker", Sport.SNOOKER, "Snooker", "SNOOKER", guideWords = listOf("Snooker", "Billard Snooker"),
             regions = setOf("UK", "IE", "OTHER"), guideOnly = true, fixtureSlug = "snooker", kind = LeagueKind.EVENT, color = 0xFF145A32),
         League("guide/horse-racing", Sport.OTHER, "Horse Racing", "RACING",
-            guideWords = listOf("Horse Racing", "ITV Racing", "Racing TV", "Live Racing"),
+            guideWords = listOf("Horse Racing", "Courses Hippiques", "ITV Racing", "Racing TV", "Live Racing"),
             regions = setOf("UK", "IE", "AU", "OTHER"), guideOnly = true, fixtureSlug = "horse-racing", kind = LeagueKind.EVENT, color = 0xFF5D4037),
-        League("guide/cycling", Sport.OTHER, "Cycling", "CYCLING", guideWords = listOf("Cycling", "Tour de France", "Giro", "Vuelta"),
+        League("guide/cycling", Sport.OTHER, "Cycling", "CYCLING",
+            guideWords = listOf("Cycling", "Cyclisme", "Ciclismo", "Radsport", "Tour de France", "Giro", "Giro d'Italia", "Vuelta", "Vuelta a España"),
             regions = setOf("UK", "IE", "OTHER"), guideOnly = true, fixtureSlug = "cycling", kind = LeagueKind.EVENT, color = 0xFFF2C200)
     )
 
@@ -571,10 +622,6 @@ object SportsCatalog {
     // ------------------------------------------------------------------ names, for the guide
 
     /**
-     * Lowercase with accents, punctuation and "&" sorted out, padded with spaces so whole words
-     * can be looked for with [hasWord].
-     */
-    /**
      * Small raised letters some guides put in titles ("ᴸᴵⱽᴱ", "ᴺᴱᵂ", "ʟɪᴠᴇ"): superscript and
      * small-capital letters, and the ordinary letter each one stands for.
      */
@@ -706,7 +753,11 @@ object SportsCatalog {
         "magazine", "preview show", "goals", "match of the day", "motd", "uncut", "repeat",
         "this week in", "bottom line", "untold", "vault", "biography",
         // UK guides shorten highlights ("PL: Brighton v Leeds Hlts"); re-runs of a game shown "as live".
-        "hlts", "highlight", "rerun", "re run", "as live"
+        "hlts", "highlight", "rerun", "re run", "as live",
+        // French, Spanish and German replays, highlights and documentaries
+        "rediffusion", "rediff", "en differe", "differe", "resume", "meilleurs moments",
+        "temps forts", "documentaire", "resumen", "repeticion", "diferido",
+        "wiederholung", "zusammenfassung"
     )
 
     /** Other names guides use for teams (and the start of names that need them). */
@@ -732,7 +783,7 @@ object SportsCatalog {
         "crystal palace" to listOf("palace"),
         "paris saint germain" to listOf("psg", "paris sg", "paris st germain"),
         "internazionale" to listOf("inter milan", "internazionale milano"),
-                "bayern munich" to listOf("bayern", "fc bayern", "bayern munchen"),
+        "bayern munich" to listOf("bayern", "fc bayern", "bayern munchen"),
         "borussia dortmund" to listOf("dortmund", "bvb"),
         "bayer leverkusen" to listOf("leverkusen"),
         "atletico madrid" to listOf("atletico", "atleti"),
@@ -743,7 +794,71 @@ object SportsCatalog {
         "la galaxy" to listOf("galaxy"),
         "los angeles fc" to listOf("lafc"),
         "new york red bulls" to listOf("red bulls", "ny red bulls"),
-        "new york city fc" to listOf("nycfc", "nyc fc")
+        "new york city fc" to listOf("nycfc", "nyc fc"),
+        // ---- Algerian clubs (never bare "alger", "oran", "constantine", "usb" or "rca")
+        "usm alger" to listOf("usma", "union sportive medina alger", "usm d alger"),
+        "union sportive de la medina d alger" to listOf("usm alger", "usma"),
+        "mc alger" to listOf("mca", "mouloudia alger", "mouloudia club alger", "mouloudia d alger"),
+        "mouloudia club d alger" to listOf("mc alger", "mca", "mouloudia alger"),
+        "cr belouizdad" to listOf("crb", "belouizdad", "chabab belouizdad", "chabab riadhi belouizdad"),
+        "chabab riadhi de belouizdad" to listOf("cr belouizdad", "crb", "belouizdad", "chabab belouizdad"),
+        "js kabylie" to listOf("jsk", "kabylie", "jeunesse sportive kabylie", "jeunesse sportive de kabylie"),
+        "jeunesse sportive de kabylie" to listOf("js kabylie", "jsk", "kabylie"),
+        "es setif" to listOf("ess", "entente setif", "setif"),
+        "entente sportive de setif" to listOf("es setif", "ess", "entente setif", "setif"),
+        "mc oran" to listOf("mco", "mouloudia oran"),
+        "mouloudia club d oran" to listOf("mc oran", "mco", "mouloudia oran"),
+        "cs constantine" to listOf("csc", "club sportif constantine"),
+        "club sportif constantinois" to listOf("cs constantine", "csc"),
+        "paradou ac" to listOf("pac", "paradou"),
+        "usm khenchela" to listOf("usmk", "khenchela"),
+        "olympique akbou" to listOf("akbou", "olympique d akbou"),
+        "js saoura" to listOf("jss", "saoura"),
+        "aso chlef" to listOf("asoc", "chlef"),
+        "mc el bayadh" to listOf("mceb", "el bayadh"),
+        "nc magra" to listOf("ncm", "magra"),
+        "us biskra" to listOf("biskra"),
+        "es mostaganem" to listOf("esm", "mostaganem"),
+        "es ben aknoun" to listOf("esba", "ben aknoun"),
+        "mb rouissat" to listOf("mbr", "rouissat"),
+        "usm el harrach" to listOf("usmh", "el harrach"),
+        "na hussein dey" to listOf("nahd", "hussein dey"),
+        "rc arbaa" to listOf("arbaa", "rc arba"),
+        "rc arba" to listOf("arbaa", "rc arbaa"),
+        "om medea" to listOf("omm", "medea"),
+        // ---- Frequent CAF Champions League / Confederation Cup opponents
+        "al ahly" to listOf("ahly", "al ahly sc"),
+        "zamalek" to listOf("zamalek sc"),
+        "pyramids" to listOf("pyramids fc"),
+        "esperance de tunis" to listOf("esperance", "esperance tunis", "es tunis"),
+        "esperance sportive de tunis" to listOf("esperance", "esperance tunis", "es tunis"),
+        "es tunis" to listOf("esperance", "esperance tunis"),
+        "etoile du sahel" to listOf("etoile sahel", "ess sahel"),
+        "etoile sportive du sahel" to listOf("etoile du sahel", "etoile sahel", "ess sahel"),
+        "club africain" to listOf("club africain"),
+        "wydad casablanca" to listOf("wydad", "wac"),
+        "wydad ac" to listOf("wydad", "wac", "wydad casablanca"),
+        "wydad athletic club" to listOf("wydad", "wac", "wydad casablanca"),
+        "raja casablanca" to listOf("raja"),
+        "raja club athletic" to listOf("raja", "raja casablanca"),
+        "rs berkane" to listOf("rsb", "berkane"),
+        "renaissance sportive de berkane" to listOf("rs berkane", "rsb", "berkane"),
+        "as far" to listOf("far rabat", "as far rabat"),
+        "far rabat" to listOf("as far rabat"),
+        "mamelodi sundowns" to listOf("sundowns", "mamelodi"),
+        "orlando pirates" to listOf("pirates"),
+        "tp mazembe" to listOf("mazembe"),
+        "asec mimosas" to listOf("asec"),
+        "simba sc" to listOf("simba"),
+        "young africans" to listOf("yanga"),
+        "al hilal omdurman" to listOf("al hilal"),
+        "petro de luanda" to listOf("petro luanda", "petro atletico"),
+        "petro atletico" to listOf("petro luanda", "petro de luanda"),
+        "us monastir" to listOf("monastir"),
+        "cs sfaxien" to listOf("sfaxien"),
+        "stade malien" to listOf("stade malien"),
+        "djoliba ac" to listOf("djoliba"),
+        "al masry" to listOf("masry")
     )
 
     /** "FC", "AFC" and similar on the end or start of names: guides often leave them off. */
@@ -751,6 +866,83 @@ object SportsCatalog {
 
     /** Handball club letters and words that guides leave off ("THW", "SG", "HSG", "Handball", "HB"). */
     private val HANDBALL_BITS = Regex("""^(thw|sg|hsg|tbv|tvb|tsv|mt|sc|hc|hb|hbc|rk|ks|kc|vfl|fc|tus|sv|bsv|gwd|ehv|usam|pauc) |\b(handball club|handball|hbc|hb|hc)\b""")
+
+    /** Football club-type prefixes stripped when looking for a distinctive standalone core name. */
+    private val FOOTBALL_PREFIXES = listOf(
+        "union sportive de la medina d ", "union sportive medina ", "union sportive de ", "union sportive ",
+        "chabab riadhi de ", "chabab riadhi ", "mouloudia club d ", "mouloudia club ", "mouloudia d ",
+        "jeunesse sportive de ", "jeunesse sportive ", "entente sportive de ", "entente sportive ",
+        "club sportif ", "olympique d ", "olympique de ", "olympique ", "renaissance sportive de ",
+        "usm ", "cr ", "mc ", "js ", "es ", "cs ", "aso ", "nc ", "om ", "mb ", "rc ", "rs ",
+        "as ", "us ", "fc ", "afc ", "sc ", "ac ", "cf ", "cd ", "ca ", "ss ", "ssc ", "sv ", "vfb ", "vfl ", "tsg "
+    )
+
+    private val FOOTBALL_SUFFIXES = listOf(" fc", " afc", " cf", " sc", " ac", " sport", " club", " sporting")
+
+    /** Short club-type prefixes eligible for safe weak-only 4+ letter auto-initialisms. */
+    private val INITIALISM_PREFIXES = setOf("usm", "cr", "mc", "js", "es", "cs", "aso", "nc", "om", "mb", "rs")
+
+    /** Shared cities / generic club words: never promoted to strong aliases on their own. */
+    private val AMBIGUOUS_CORE_WORDS = setOf(
+        "alger", "algiers", "oran", "tunis", "casablanca", "rabat", "cairo", "le caire", "constantine",
+        "milan", "milano", "london", "manchester", "madrid", "paris", "rome", "roma", "lyon", "marseille",
+        "bordeaux", "bristol", "sheffield", "birmingham", "glasgow", "dublin", "belfast", "sydney", "melbourne",
+        "united", "city", "sport", "sports", "sporting", "athletic", "atletico", "real", "inter", "nacional",
+        "racing", "dynamo", "olympic", "olympique", "stars", "wanderers", "rovers", "rangers", "county",
+        "town", "albion", "villa", "palace", "union", "america", "africa", "african", "europe", "champions",
+        "junior", "juniors", "youth", "women", "reserve", "reserves", "francais", "algerie", "tunisie",
+        "maroc", "egypt", "tripoli", "alexandria", "santos", "palmas", "salem", "angeles", "diego", "antonio",
+        "francisco", "carlos", "pedro", "benfica"
+    )
+
+    /** Curated / colliding initialisms that auto-generation must never emit. */
+    private val RESERVED_INITIALISMS = setOf(
+        // Curated club acronyms (owned by specific entries in ALIASES; prevents USM Annaba -> usma, CR Beni Thour -> crb)
+        "usma", "usmk", "mceb", "esba", "asoc", "usmh", "nahd", "crb", "mca", "jsk", "ess", "mco", "csc", "pac", "jss", "esm", "ncm", "mbr", "omm", "wac", "rsb",
+        // Collisions with other clubs, words, timezones, countries or competitions
+        "est", "usb", "rca", "fcb", "asm", "css", "usa", "eng", "fra", "esp", "ita", "ger", "por", "ned",
+        "bel", "alg", "mar", "tun", "egy", "ksa", "bra", "arg", "mex", "caf", "ucl", "uel", "epl", "mls",
+        "nba", "nfl", "nhl", "mlb", "can", "cup", "pro", "top", "max", "vip", "raw", "now", "air", "end",
+        "one", "all", "new", "sat", "sun", "mon", "tue", "wed", "thu", "fri", "red", "sky", "tnt", "fox",
+        "cbs", "nbc", "abc", "bbc", "itv", "tsn", "com", "org", "net", "app", "api", "pdf", "men", "win",
+        "won", "old", "big", "fan", "fit", "fun", "hot", "box", "day", "run", "set", "get", "hit", "out",
+        "own", "pay", "see", "try", "use", "way", "who", "why", "yes", "yet", "far"
+    )
+
+    /**
+     * Derives safe extra football aliases without risking collisions:
+     *  - Distinctive core place/name token after a club prefix (single token len >= 6 or multi-word len >= 8,
+     *    never in [AMBIGUOUS_CORE_WORDS]) -> strong.
+     *  - 4+ letter initialism from a known club prefix (never in [RESERVED_INITIALISMS]) -> weak only
+     *    (requires the opponent's strong name to match).
+     */
+    private fun addSafeFootballAliases(rawNorm: String, strong: MutableSet<String>, weak: MutableSet<String>) {
+        var core = rawNorm
+        for (p in FOOTBALL_PREFIXES) {
+            if (core.startsWith(p)) {
+                core = core.removePrefix(p).trim()
+                break
+            }
+        }
+        for (s in FOOTBALL_SUFFIXES) {
+            if (core.endsWith(s)) {
+                core = core.removeSuffix(s).trim()
+                break
+            }
+        }
+        if (core != rawNorm && core.isNotEmpty() && core !in AMBIGUOUS_CORE_WORDS) {
+            val words = core.split(' ').filter { it.isNotEmpty() }
+            val singleDistinctive = words.size == 1 && core.length >= 6
+            val multiDistinctive = words.size >= 2 && core.length >= 8 && words.none { it in AMBIGUOUS_CORE_WORDS }
+            if (singleDistinctive || multiDistinctive) strong += core
+        }
+        val tokens = rawNorm.split(' ').filter { it.isNotEmpty() }
+        if (tokens.size in 2..4 && tokens[0] in INITIALISM_PREFIXES) {
+            val rest = tokens.drop(1)
+            val acr = tokens[0] + rest.joinToString("") { it.take(1) }
+            if (acr.length >= 4 && acr !in RESERVED_INITIALISMS) weak += acr
+        }
+    }
 
     /**
      * How a guide might name [team]: strong names (enough on their own, with the other team) and
@@ -761,15 +953,19 @@ object SportsCatalog {
         val weak = LinkedHashSet<String>()
         fun n(s: String?) = s?.let { norm(it).trim() }?.takeIf { it.length >= 3 }
         val full = n(team.fullName)
-        full?.let { strong += it; strong += it.replace(CLUB_BITS, "").trim() }
+        val fullNoClub = full?.replace(CLUB_BITS, "")?.trim()?.takeIf { it.length >= 3 }
+        full?.let { strong += it }
+        fullNoClub?.let { strong += it }
         val nick = n(team.name)
+        val nickNoClub = nick?.replace(CLUB_BITS, "")?.trim()?.takeIf { it.length >= 3 }
         val loc = n(team.location)
         if (league.schoolNames) {
             loc?.let { strong += it }
             nick?.let { if (loc == null || nick != loc) weak += it }
         } else if (league.sport == Sport.FOOTBALL) {
-            nick?.let { strong += it; strong += it.replace(CLUB_BITS, "").trim() }
-            loc?.let { if (loc != nick) weak += it }
+            nick?.let { strong += it }
+            nickNoClub?.let { strong += it }
+            loc?.let { if (loc != nick && loc !in AMBIGUOUS_CORE_WORDS) weak += it }
         } else if (league.sport == Sport.HANDBALL) {
             // "Fenix Toulouse Handball", "SG Flensburg-Handewitt", "THW Kiel": guides usually
             // drop the club letters and "Handball" ("Toulouse v Montpellier", "Flensburg-Handewitt").
@@ -784,7 +980,14 @@ object SportsCatalog {
             nick?.let { if (it != loc) strong += it }
             loc?.let { weak += it }
         }
-        listOfNotNull(full, nick).forEach { k -> ALIASES[k]?.let { strong += it } }
+        listOfNotNull(full, fullNoClub, nick, nickNoClub).distinct().forEach { k ->
+            ALIASES[k]?.let { strong += it }
+        }
+        if (league.sport == Sport.FOOTBALL) {
+            listOfNotNull(full, nick).distinct().forEach { k ->
+                addSafeFootballAliases(k, strong, weak)
+            }
+        }
         strong.removeAll { it.length < 3 }
         weak.removeAll(strong)
         return strong.toList() to weak.toList()
