@@ -1,10 +1,8 @@
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +41,11 @@ import com.nuvio.tv.R
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.modern.ModernPrefs
 import com.nuvio.tv.livetv.sports.CHIP_MINE
+import com.nuvio.tv.livetv.sports.EventSource
 import com.nuvio.tv.livetv.sports.GameState
 import com.nuvio.tv.livetv.sports.MyTeamsPage
+import com.nuvio.tv.livetv.sports.Side
+import com.nuvio.tv.livetv.sports.SportsCatalog
 import com.nuvio.tv.livetv.sports.SportsEvent
 import com.nuvio.tv.livetv.sports.SportsFollows
 import com.nuvio.tv.livetv.sports.SportsLaunch
@@ -57,15 +58,89 @@ import com.nuvio.tv.livetv.ui.LiveTvViewModel
 
 internal const val PLAYER_FOLLOWING_CAP = 10
 private const val PLAYER_PRE_GRACE_MS = 3 * 3_600_000L
+private const val SAME_MATCH_TIMED_MS = 12 * 3_600_000L
+private const val SAME_MATCH_UNTIMED_MS = 24 * 3_600_000L
+private const val FOCUS_EXPAND_RATIO = 1.10f
 private val PLAYER_FOLLOWING_QUERY = SportsPageQuery(0, CHIP_MINE, null, null)
 private val FOLLOWING_CARD_GAP = 16.dp
 private val FOLLOWING_CARD_H = 128.dp
-private val FOLLOWING_GLOW_ROOM = 18.dp
+private val FOLLOWING_GLOW_ROOM = 22.dp
 
 /** Lightweight bridge so MuiPlayer's key handler sees the expanded row without instantiating SportsViewModel while closed. */
 internal class PlayerSportsBridge {
     var events: List<SportsEvent> = emptyList()
     var onPick: ((SportsEvent) -> Unit)? = null
+}
+
+private fun matchQualityRank(ev: SportsEvent): Int {
+    val stateRank = when (ev.state) {
+        GameState.LIVE -> 30
+        GameState.POST -> 20
+        GameState.PRE -> 10
+    }
+    var score = stateRank
+    if (ev.hasScore) score += 4
+    if (ev.hasTime) score += 2
+    if (ev.source != EventSource.GUIDE) score += 2
+    if (!ev.status.isNullOrBlank()) score += 1
+    score += ev.sides.count { !it.team.logo.isNullOrBlank() }
+    return score
+}
+
+private fun sameSide(s1: Side, s2: Side): Boolean {
+    if (s1.team.id.isNotBlank() && s1.team.id == s2.team.id &&
+        SportsCatalog.teamFamily(s1.team.leagueId) == SportsCatalog.teamFamily(s2.team.leagueId)
+    ) return true
+    val n1 = SportsCatalog.norm(s1.team.name).trim()
+    val n2 = SportsCatalog.norm(s2.team.name).trim()
+    if (n1.length >= 3 && n1 == n2) return true
+    val f1 = SportsCatalog.norm(s1.team.fullName).trim()
+    val f2 = SportsCatalog.norm(s2.team.fullName).trim()
+    if (f1.length >= 3 && f1 == f2) return true
+    val l1 = SportsCatalog.league(s1.team.leagueId) ?: return false
+    val l2 = SportsCatalog.league(s2.team.leagueId) ?: return false
+    val strong1 = SportsCatalog.teamNames(s1.team, l1).first.toHashSet()
+    if (strong1.isEmpty()) return false
+    val strong2 = SportsCatalog.teamNames(s2.team, l2).first
+    return strong2.any { it in strong1 }
+}
+
+private fun sameMatch(a: SportsEvent, b: SportsEvent): Boolean {
+    if (a.id == b.id) return true
+    val windowMs = if (a.hasTime && b.hasTime) SAME_MATCH_TIMED_MS else SAME_MATCH_UNTIMED_MS
+    if (kotlin.math.abs(a.startMs - b.startMs) > windowMs) return false
+    val sportA = SportsCatalog.league(a.leagueId)?.sport
+    val sportB = SportsCatalog.league(b.leagueId)?.sport
+    if (sportA != null && sportB != null && sportA != sportB) return false
+    if (a.sides.size == 2 && b.sides.size == 2) {
+        val a0 = a.sides[0]
+        val a1 = a.sides[1]
+        val b0 = b.sides[0]
+        val b1 = b.sides[1]
+        return (sameSide(a0, b0) && sameSide(a1, b1)) || (sameSide(a0, b1) && sameSide(a1, b0))
+    }
+    val tA = SportsCatalog.norm(a.title).trim()
+    val tB = SportsCatalog.norm(b.title).trim()
+    return tA.length >= 4 && tA == tB
+}
+
+/**
+ * Collapses duplicate records of the same fixture (e.g. when two followed teams play each other
+ * and appear across multiple team/league rows or providers with different ids), keeping the
+ * richest/most-advanced record in first-seen order.
+ */
+internal fun dedupeFollowMatches(events: List<SportsEvent>): List<SportsEvent> {
+    if (events.size <= 1) return events
+    val unique = ArrayList<SportsEvent>(events.size)
+    for (ev in events) {
+        val idx = unique.indexOfFirst { sameMatch(it, ev) }
+        if (idx < 0) {
+            unique.add(ev)
+        } else if (matchQualityRank(ev) > matchQualityRank(unique[idx])) {
+            unique[idx] = ev
+        }
+    }
+    return unique
 }
 
 /**
@@ -91,7 +166,7 @@ internal fun selectFollowingMatches(
                 addAll(row.events)
             }
         }
-    }.distinctBy { it.id }
+    }.let(::dedupeFollowMatches)
         .filter { ev ->
             ev.state == GameState.LIVE ||
                 (ev.state == GameState.PRE && ev.startMs >= now - PLAYER_PRE_GRACE_MS)
@@ -166,25 +241,14 @@ internal fun MuiPlayerSportsExpansion(
         }
         // Live events override cached snapshots so scores and minutes update in place.
         for (ev in events) byId[ev.id] = ev
-        ids.mapNotNull { byId[it] }
+        dedupeFollowMatches(ids.mapNotNull { byId[it] })
     }
 
     val reminders = remember(follows) { follows.reminders.mapTo(HashSet()) { it.eventId } }
     val watchingId = remember(channel?.key, displayEvents, matches, now / 60_000L) {
         playingEventId(channel?.key, displayEvents, matches, now)
     }
-    val needsPulse = ModernPrefs.animationsOn && displayEvents.any { it.id == watchingId || it.state == GameState.LIVE }
-    val pulseAlpha: State<Float>? = if (needsPulse) {
-        rememberInfiniteTransition(label = "followingPulse").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.2f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "followingPulseAlpha",
-        )
-    } else null
+    val pulseAlpha = rememberLivePulseAlpha(displayEvents.any { it.id == watchingId || it.state == GameState.LIVE })
     val liveTvLabel = stringResource(R.string.mui_live_tv)
     val pickEvent: (SportsEvent) -> Unit = { ev ->
         val latest = sportsVm.eventById(ev.id) ?: ev
@@ -238,20 +302,32 @@ internal fun MuiPlayerSportsExpansion(
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardW = ((maxWidth - FOLLOWING_CARD_GAP * 3) / 4).coerceAtLeast(120.dp)
+            val expandedH = FOLLOWING_CARD_H * FOCUS_EXPAND_RATIO
+            val focusedW = cardW * FOCUS_EXPAND_RATIO
+            val unfocusedW = if (focusedCardIndex in displayEvents.indices && displayEvents.size >= 4) {
+                (cardW - (focusedW - cardW) / 3f).coerceAtLeast(108.dp)
+            } else {
+                cardW
+            }
+            val sizeSpec = remember(ModernPrefs.animationsOn) {
+                if (ModernPrefs.animationsOn) tween<Dp>(180, easing = FastOutSlowInEasing) else snap()
+            }
             when {
                 showSkeleton -> {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(FOLLOWING_CARD_GAP),
                     ) {
                         repeat(4) {
                             Column(Modifier.width(cardW)) {
+                                Box(Modifier.fillMaxWidth().height(expandedH), contentAlignment = Alignment.Center) {
                                 Box(
                                     Modifier.fillMaxWidth()
                                         .height(FOLLOWING_CARD_H)
                                         .clip(RoundedCornerShape(CARD_R))
                                         .background(Mui.Card)
                                 )
+                                }
                                 Box(
                                     Modifier.padding(top = 10.dp)
                                         .fillMaxWidth(0.72f)
@@ -285,27 +361,33 @@ internal fun MuiPlayerSportsExpansion(
                 else -> {
                     LazyRow(
                         state = rowState,
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp).playerRowGlowRoom(FOLLOWING_GLOW_ROOM),
-                        contentPadding = PaddingValues(horizontal = FOLLOWING_GLOW_ROOM, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().playerRowGlowRoom(FOLLOWING_GLOW_ROOM),
+                        contentPadding = PaddingValues(horizontal = FOLLOWING_GLOW_ROOM, vertical = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(FOLLOWING_CARD_GAP),
                     ) {
                         itemsIndexed(displayEvents, key = { _, ev -> ev.id }) { i, ev ->
+                            val isFocused = (i == focusedCardIndex)
+                            val targetW = if (isFocused) focusedW else unfocusedW
+                            val targetH = if (isFocused) expandedH else FOLLOWING_CARD_H
+                            val animW by animateDpAsState(targetW, sizeSpec, label = "followCardW")
+                            val animH by animateDpAsState(targetH, sizeSpec, label = "followCardH")
                             MuiMatchCard(
                                 ev = ev,
                                 now = now,
                                 use24h = use24h,
                                 hideScores = settings.hideScores,
                                 channelName = matches[ev.id]?.firstOrNull()?.channel?.name,
-                                modifier = Modifier.width(cardW),
+                                modifier = Modifier.width(animW),
                                 reminded = ev.id in reminders,
                                 showScore = true,
                                 ignorePause = true,
                                 allowArt = false,
-                                manualFocused = (i == focusedCardIndex),
+                                manualFocused = isFocused,
                                 watching = (ev.id == watchingId),
                                 pulseAlpha = pulseAlpha,
-                                cardWidth = cardW,
-                                cardHeight = FOLLOWING_CARD_H,
+                                cardWidth = animW,
+                                cardHeight = animH,
+                                slotHeight = expandedH,
                                 onClick = { latestPick(ev) },
                             )
                         }

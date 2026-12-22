@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -795,7 +796,7 @@ private fun ConfiguredLeagueLogo(url: String, boxSize: Dp, makeWhite: Boolean, f
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val inner = boxSize * fill
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { inner.roundToPx() }
-    val decodePx = maxOf(px, 256)
+    val decodePx = (px * 2).coerceIn(64, 256)
     val request = remember(url, decodePx) { logoRequest(ctx, SportsImages.secure(url), decodePx) }
     Box(Modifier.size(boxSize), contentAlignment = Alignment.Center) {
         coil3.compose.AsyncImage(
@@ -1152,6 +1153,7 @@ private fun Sections(
     }
     val circles = d.allSport == Sport.FOOTBALL.name
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val livePulse = rememberLivePulseAlpha(groups.any { (_, list) -> list.any { it.state == GameState.LIVE } })
     val dateFmt = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()) }
     val cardDate = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
     Box(Modifier.fillMaxSize()) {
@@ -1188,7 +1190,7 @@ private fun Sections(
                     Spacer(Modifier.height(10.dp))
                     LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                         items(list, key = { it.id }, contentType = { "match_card" }) { ev ->
-                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders) { onOpen(ev) }
+                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, pulseAlpha = livePulse) { onOpen(ev) }
                         }
                     }
                 }
@@ -1256,6 +1258,12 @@ private fun MyRows(
     }
     val reminders = remember(follows) { follows.reminders.mapTo(HashSet()) { it.eventId } }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val livePulse = rememberLivePulseAlpha(
+        page != null && (
+            page.heroes.any { it.state == GameState.LIVE } ||
+                visibleRows.any { row -> row.events.any { it.state == GameState.LIVE } }
+            )
+    )
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().glowRoom(), state = listState, verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(start = GLOW_ROOM, bottom = 60.dp)) {
         item(key = "followed") {
@@ -1275,12 +1283,13 @@ private fun MyRows(
         }
         if (page.heroes.isNotEmpty()) {
             item(key = "hero") {
+                val heroes = remember(page.heroes) { dedupeFollowMatches(page.heroes) }
                 Column {
-                    SectionTitle(stringResource(R.string.mui_live_matches), sports = sportsOf(page.heroes))
+                    SectionTitle(stringResource(R.string.mui_live_matches), sports = sportsOf(heroes))
                     Spacer(Modifier.height(10.dp))
                     LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
-                        items(page.heroes, key = { it.id }) { ev ->
-                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders) { onOpen(ev) }
+                        items(heroes, key = { it.id }) { ev ->
+                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, pulseAlpha = livePulse) { onOpen(ev) }
                         }
                     }
                 }
@@ -1292,10 +1301,12 @@ private fun MyRows(
                 Spacer(Modifier.height(10.dp))
                 // The row starts at the game that is on or next: the games before it (the timeline's past) are not
                 // in the row, so there is no scrolling back into old matches.
-                val ahead = remember(row.events, row.startIndex) { row.events.drop(row.startIndex.coerceIn(0, row.events.size)).ifEmpty { row.events.takeLast(1) } }
+                val ahead = remember(row.events, row.startIndex) {
+                    dedupeFollowMatches(row.events.drop(row.startIndex.coerceIn(0, row.events.size)).ifEmpty { row.events.takeLast(1) })
+                }
                 LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                     items(ahead, key = { it.id }) { ev ->
-                        MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders) { onOpen(ev) }
+                        MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, pulseAlpha = livePulse) { onOpen(ev) }
                     }
                 }
             }
@@ -1328,6 +1339,7 @@ internal fun MuiMatchCard(
     pulseAlpha: State<Float>? = null,
     cardWidth: Dp = CARD_W,
     cardHeight: Dp = CARD_H,
+    slotHeight: Dp? = null,
     onClick: () -> Unit,
 ) {
     val league = SportsCatalog.league(ev.leagueId)
@@ -1409,19 +1421,19 @@ internal fun MuiMatchCard(
                     pulseAlpha = pulseAlpha,
                     modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.065f),
                 )
-            } else if (ev.state == GameState.LIVE && showScore) {
+            } else if (ev.state == GameState.LIVE) {
                 PlayerCardStatusPill(
                     isWatching = false,
                     pulseAlpha = pulseAlpha,
                     modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.065f),
                 )
-            } else if (ev.state == GameState.LIVE && !showScore) {
-                MuiLiveTag(Modifier.align(Alignment.TopStart).padding(ch * 0.07f), pill = true)
             }
             if (reminded) Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(ch * 0.07f).size(ch * 0.14f))
             // The league mark: symbol-only match-card PNG, centred 17% down, 19% of the card's height.
-            val markSize = ch * 0.19f
-            val markMod = Modifier.align(Alignment.TopCenter).offset(y = ch * 0.17f - markSize / 2f)
+            val markDensity = LocalDensity.current
+            val markSize = with(markDensity) { (ch * 0.19f).roundToPx().coerceAtLeast(1).toDp() }
+            val markOffsetY = with(markDensity) { (ch * 0.17f - markSize / 2f).roundToPx().toDp() }
+            val markMod = Modifier.align(Alignment.TopCenter).offset(y = markOffsetY)
             if (league != null && SportsMatchMarks.hasSpec(league.id)) {
                 MatchCardLeagueMark(league, logo, markSize, markMod)
             } else if (logo != null) {
@@ -1484,16 +1496,16 @@ internal fun MuiMatchCard(
             }
         }
     }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val cardBox: @Composable (Modifier) -> Unit = { boxMod ->
         if (manualFocused == null) {
-            MuiFocusBox(Modifier.fillMaxWidth().height(cardHeight), shape = RoundedCornerShape(CARD_R), scale = 1f, glow = true, onClick = onClick) { focused ->
+            MuiFocusBox(boxMod, shape = RoundedCornerShape(CARD_R), scale = 1f, glow = true, onClick = onClick) { focused ->
                 cardContent(focused)
             }
         } else {
             val ringColor = Mui.accent
             val interaction = remember { MutableInteractionSource() }
             Box(
-                Modifier.fillMaxWidth().height(cardHeight)
+                boxMod
                     .zIndex(if (manualFocused) 1f else 0f)
                     .drawBehind {
                         if (manualFocused) {
@@ -1540,6 +1552,15 @@ internal fun MuiMatchCard(
             ) {
                 cardContent(manualFocused)
             }
+        }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (slotHeight != null) {
+            Box(Modifier.fillMaxWidth().height(slotHeight), contentAlignment = Alignment.Center) {
+                cardBox(Modifier.fillMaxWidth().height(cardHeight))
+            }
+        } else {
+            cardBox(Modifier.fillMaxWidth().height(cardHeight))
         }
         MuiText(caption, size = 19, strong = true, modifier = Modifier.padding(top = 10.dp), maxLines = 1)
         MuiText(sub, size = 15, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
@@ -2937,62 +2958,78 @@ private object LeagueMarkCache {
     private val inFlight = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Pair<android.graphics.Bitmap, android.graphics.Bitmap?>?>>()
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
 
-    fun peek(path: String): Pair<android.graphics.Bitmap, android.graphics.Bitmap?>? = cache.get(path)
+    fun bucketPx(displayPx: Int): Int = when {
+        displayPx <= 32 -> 64
+        displayPx <= 48 -> 96
+        displayPx <= 64 -> 128
+        displayPx <= 96 -> 192
+        else -> 256
+    }
+
+    private fun keyOf(path: String, bucket: Int): String = "$path@$bucket"
+
+    fun peek(path: String, bucket: Int): Pair<android.graphics.Bitmap, android.graphics.Bitmap?>? =
+        cache.get(keyOf(path, bucket))
 
     suspend fun load(
         ctx: android.content.Context,
         f: java.io.File,
-        minPx: Int = 256,
+        bucketPx: Int = 128,
     ): Pair<android.graphics.Bitmap, android.graphics.Bitmap?>? {
-        cache.get(f.absolutePath)?.let { return it }
-        // One decode per league however many cards ask at once.
-        val deferred = inFlight.computeIfAbsent(f.absolutePath) {
+        val key = keyOf(f.absolutePath, bucketPx)
+        cache.get(key)?.let { return it }
+        // One decode per (league, size bucket) however many cards ask at once.
+        val deferred = inFlight.computeIfAbsent(key) {
             scope.async {
-                val bmp = decodeDownsampled(f, minPx) ?: return@async null
-                bmp.setHasMipMap(true)
+                val bmp = decodeDownsampled(f, bucketPx) ?: return@async null
                 val shadow = runCatching { CrestMasks.shadowForBitmap(ctx, "markfile:${f.absolutePath}", bmp) }
                     .getOrNull()
                     ?.apply { setHasMipMap(true) }
-                (bmp to shadow).also { cache.put(f.absolutePath, it) }
+                (bmp to shadow).also { cache.put(key, it) }
             }
         }
-        return try { deferred.await() } finally { inFlight.remove(f.absolutePath, deferred) }
+        return try { deferred.await() } finally { inFlight.remove(key, deferred) }
     }
 
-    private fun decodeDownsampled(f: java.io.File, minPx: Int = 256): android.graphics.Bitmap? {
-        val targetMin = maxOf(minPx, 256)
+    private fun decodeDownsampled(f: java.io.File, targetPx: Int): android.graphics.Bitmap? {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
         val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (maxSide / (sample * 2) >= targetMin) sample *= 2
+        // Keep at least 2x headroom so our progressive filter handles the final downscale smoothly.
+        while (maxSide / (sample * 2) >= targetPx * 2) sample *= 2
         val opts = android.graphics.BitmapFactory.Options().apply {
             inSampleSize = sample
             inScaled = false
             inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
         }
-        return android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)?.apply { setHasMipMap(true) }
+        val raw = android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts) ?: return null
+        val smooth = CrestMasks.downscaleSmooth(raw, targetPx)
+        if (smooth !== raw) raw.recycle()
+        return smooth
     }
 }
 
 @Composable
 private fun MatchCardLeagueMark(league: League, fallbackLogoUrl: String?, size: Dp, modifier: Modifier = Modifier) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
-    val minDecodePx = maxOf(px, 256)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scaledRaw = size * com.nuvio.tv.livetv.sports.SportsMatchMarks.scale(league.id)
+    val scaledPx = with(density) { scaledRaw.roundToPx().coerceAtLeast(1) }
+    val scaled = with(density) { scaledPx.toDp() }
+    val bucketPx = LeagueMarkCache.bucketPx(scaledPx)
     val file by androidx.compose.runtime.produceState<java.io.File?>(SportsMatchMarks.peekFile(ctx, league.id), league.id) {
         if (value == null) value = SportsMatchMarks.getOrBuild(ctx, league.id)
     }
     val f = file
     if (f != null) {
         val pair by androidx.compose.runtime.produceState<Pair<android.graphics.Bitmap, android.graphics.Bitmap?>?>(
-            LeagueMarkCache.peek(f.absolutePath), f.absolutePath, minDecodePx
+            LeagueMarkCache.peek(f.absolutePath, bucketPx), f.absolutePath, bucketPx
         ) {
-            if (value == null) value = LeagueMarkCache.load(ctx, f, minDecodePx)
+            if (value == null) value = LeagueMarkCache.load(ctx, f, bucketPx)
         }
         val bmp = pair?.first
         if (bmp != null) {
-            val scaled = size * com.nuvio.tv.livetv.sports.SportsMatchMarks.scale(league.id)
             Box(modifier.size(scaled), contentAlignment = Alignment.Center) {
                 pair?.second?.let { shadow ->
                     androidx.compose.foundation.Image(
@@ -3036,6 +3073,21 @@ private fun MatchCardLeagueMark(league: League, fallbackLogoUrl: String?, size: 
         }
     }
 }
+
+/** Single shared ~1 s ease pulse for LIVE dots and ON icons; null when idle or animations are off. */
+@Composable
+internal fun rememberLivePulseAlpha(active: Boolean): State<Float>? =
+    if (ModernPrefs.animationsOn && active) {
+        rememberInfiniteTransition(label = "livePillPulse").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "livePillPulseAlpha",
+        )
+    } else null
 
 @Composable
 private fun PlayerCardStatusPill(

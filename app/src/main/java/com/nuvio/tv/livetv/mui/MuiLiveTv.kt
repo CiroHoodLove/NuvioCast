@@ -105,6 +105,8 @@ import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import com.nuvio.tv.livetv.ui.PauseLiveTvInBackground
 import com.nuvio.tv.livetv.ui.aspectModeOf
 import com.nuvio.tv.livetv.ui.formatClock
+import com.nuvio.tv.ui.components.placeholderCardShimmer
+import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -696,6 +698,29 @@ private fun MuiBrowse(
     }
 
     PrefetchLogos(channelState, remember(ui.channels) { ui.channels.map { it.logo } }, logoHeight = 42.dp)
+    val realGroupCount = remember(rows) { rows.count { it != null } }
+    val selectedGroup = remember(groups, ui.selectedGroupId) { groups.firstOrNull { it.id == ui.selectedGroupId } }
+    val expectChannels = ui.hasSources && (selectedGroup == null || selectedGroup.count > 0)
+    var groupsSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.hasSources, realGroupCount) {
+        if (!ui.hasSources || realGroupCount > 0) { groupsSettled = false; return@LaunchedEffect }
+        delay(10_000L)
+        groupsSettled = true
+    }
+    var channelsSettled by remember(ui.selectedGroupId) { mutableStateOf(false) }
+    LaunchedEffect(ui.hasSources, ui.selectedGroupId, ui.channels.isEmpty(), expectChannels) {
+        if (!expectChannels || ui.channels.isNotEmpty()) { channelsSettled = false; return@LaunchedEffect }
+        delay(6_000L)
+        channelsSettled = true
+    }
+    val showGroupsShimmer = !groupCentered || (ui.hasSources && realGroupCount == 0 && !groupsSettled)
+    val showChannelsShimmer = expectChannels && ui.channels.isEmpty() && !channelsSettled
+    val shimmerState = rememberPlaceholderShimmerOffsetState(
+        label = "liveTvShimmer",
+        active = ModernPrefs.animationsOn && (showGroupsShimmer || showChannelsShimmer),
+    )
+    val favoriteSet = remember(favorites) { favorites.toHashSet() }
+    val firstChannelKey = ui.channels.firstOrNull()?.key
     val clock = remember(now / 60_000L, use24h) {
         SimpleDateFormat(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a", Locale.getDefault()).format(Date(now))
     }
@@ -754,11 +779,11 @@ private fun MuiBrowse(
             Box(Modifier.weight(260f).fillMaxHeight().muiCard().onFocusChanged { groupsHasFocus = it.hasFocus }) {
                 MuiCenterScroll {
                 LazyColumn(
-                    Modifier.fillMaxSize().alpha(if (groupCentered) 1f else 0f), state = groupState,
+                    Modifier.fillMaxSize().alpha(if (showGroupsShimmer) 0f else 1f), state = groupState,
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    itemsIndexed(rows, key = { _, g -> g?.id ?: "*search" }) { i, g ->
+                    itemsIndexed(rows, key = { _, g -> g?.id ?: "*search" }, contentType = { _, _ -> "cat_row" }) { i, g ->
                         val selected = g != null && g.id == ui.selectedGroupId
                         CategoryRow(
                             g, selected, if (selected) groupReq else null,
@@ -769,6 +794,7 @@ private fun MuiBrowse(
                     }
                 }
                 }
+                if (showGroupsShimmer) MuiCategoryShimmer(shimmerState)
                 ListFade(Modifier.align(Alignment.BottomCenter))
             }
 
@@ -792,7 +818,9 @@ private fun MuiBrowse(
                         } else false
                     },
             ) {
-                if (ui.channels.isEmpty()) {
+                if (showChannelsShimmer) {
+                    MuiChannelShimmer(shimmerState)
+                } else if (ui.channels.isEmpty()) {
                     MuiText(
                         stringResource(R.string.mui_no_channels_here),
                         size = 17, color = Mui.Dim, modifier = Modifier.padding(24.dp),
@@ -804,13 +832,13 @@ private fun MuiBrowse(
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    itemsIndexed(ui.channels, key = { _, c -> c.key }) { i, ch ->
-                        val isFirstOrTarget = if (focusKey != null) ch.key == focusKey else ch.key == ui.channels.first().key
+                    itemsIndexed(ui.channels, key = { _, c -> c.key }, contentType = { _, _ -> "ch_row" }) { i, ch ->
+                        val isFirstOrTarget = if (focusKey != null) ch.key == focusKey else ch.key == firstChannelKey
                         // Before it has ever played, the quality its own name or category announces (no network).
                         val guessedQuality = if (guessQuality) remember(ch.key, ch.name, ch.group) { com.nuvio.tv.livetv.model.QualityGuess.of(ch.name, ch.group) } else null
                         ChannelRow(
                             ch = ch, list = programs[ch.key], now = now,
-                            playing = ch.key == playing?.key, favorite = ch.key in favorites, quality = qualities[ch.key] ?: guessedQuality,
+                            playing = ch.key == playing?.key, favorite = ch.key in favoriteSet, quality = qualities[ch.key] ?: guessedQuality,
                             requester = if (isFirstOrTarget) channelReq else null,
                             // The ends of the list are ends: Up on the first and Down on the last channel do nothing
                             // instead of jumping to the tabs or to some category.
@@ -954,7 +982,7 @@ private fun ChannelRow(
     onLong: () -> Unit,
     onFocus: () -> Unit,
 ) {
-    val cur = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
+    val cur = remember(list, now / 60_000L) { list?.firstOrNull { now >= it.startMs && now < it.stopMs } }
     MuiFocusBox(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
         requester = requester, onClick = onOk, onLong = onLong, fill = Mui.Focus,
@@ -1072,6 +1100,77 @@ private fun PreviewInfo(
             MuiText(stringResource(R.string.mui_hold_ok_for_channel_options), size = 14, color = Mui.Dim, maxLines = 2, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             MuiPill(stringResource(R.string.mui_options), selected = false, vector = Icons.Filled.MoreHoriz, height = 42.dp, off = Mui.Raised, onClick = onOptions)
+        }
+    }
+}
+
+/** Exact-geometry skeleton for the categories column; shares the single screen shimmer clock and takes no focus. */
+@Composable
+private fun MuiCategoryShimmer(shimmerState: androidx.compose.runtime.State<Float>, rows: Int = 14) {
+    Column(
+        Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        repeat(rows) { i ->
+            val nameFraction = when (i % 4) {
+                0 -> 0.56f
+                1 -> 0.74f
+                2 -> 0.48f
+                else -> 0.66f
+            }
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+                Spacer(Modifier.width(15.dp))
+                Box(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth(nameFraction).height(13.dp).clip(RoundedCornerShape(4.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.width(26.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+            }
+        }
+    }
+}
+
+/** Exact-geometry skeleton for the channels list; shares the single screen shimmer clock and takes no focus. */
+@Composable
+private fun MuiChannelShimmer(shimmerState: androidx.compose.runtime.State<Float>, rows: Int = 14) {
+    Column(
+        Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        repeat(rows) { i ->
+            val nameFraction = when (i % 4) {
+                0 -> 0.52f
+                1 -> 0.68f
+                2 -> 0.44f
+                else -> 0.60f
+            }
+            val subFraction = when (i % 3) {
+                0 -> 0.40f
+                1 -> 0.54f
+                else -> 0.34f
+            }
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(57.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.width(34.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+                }
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+                Spacer(Modifier.width(15.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth(nameFraction).height(13.dp).clip(RoundedCornerShape(4.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+                    Box(Modifier.fillMaxWidth(subFraction).height(10.dp).clip(RoundedCornerShape(4.dp)).placeholderCardShimmer(shimmerState, Mui.Raised))
+                }
+                Box(
+                    Modifier.padding(start = 10.dp).width(30.dp).height(18.dp)
+                        .clip(RoundedCornerShape(5.dp)).placeholderCardShimmer(shimmerState, Mui.Raised)
+                )
+            }
         }
     }
 }

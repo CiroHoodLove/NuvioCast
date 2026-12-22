@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import kotlin.math.roundToInt
 
 /*
  * Two masks made from a crest's own pixels (v8.5), each worked out once on a small 128 x 128 copy, off the main thread, two
@@ -319,15 +320,57 @@ internal object CrestMasks {
         return out
     }
 
+    /**
+     * Smooth progressive downscale (<=2x halving steps with bilinear filtering + anti-aliasing).
+     * Prevents aliasing/shimmer from single-pass jumps down to small 24-48 px card logos on TV GPUs.
+     */
+    fun downscaleSmooth(src: Bitmap, targetMaxPx: Int): Bitmap {
+        val maxSide = maxOf(src.width, src.height)
+        if (maxSide <= targetMaxPx || targetMaxPx <= 0) return src
+        var cur = src
+        val paint = android.graphics.Paint(
+            android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
+        )
+        while (maxOf(cur.width, cur.height) / 2 >= targetMaxPx) {
+            val nw = (cur.width / 2).coerceAtLeast(1)
+            val nh = (cur.height / 2).coerceAtLeast(1)
+            val next = Bitmap.createBitmap(nw, nh, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(next).drawBitmap(
+                cur,
+                android.graphics.Rect(0, 0, cur.width, cur.height),
+                android.graphics.Rect(0, 0, nw, nh),
+                paint,
+            )
+            if (cur !== src) cur.recycle()
+            cur = next
+        }
+        val curMax = maxOf(cur.width, cur.height)
+        if (curMax == targetMaxPx) return cur
+        val scale = targetMaxPx.toFloat() / curMax
+        val fw = (cur.width * scale).roundToInt().coerceAtLeast(1)
+        val fh = (cur.height * scale).roundToInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(out).drawBitmap(
+            cur,
+            android.graphics.Rect(0, 0, cur.width, cur.height),
+            android.graphics.Rect(0, 0, fw, fh),
+            paint,
+        )
+        if (cur !== src) cur.recycle()
+        return out
+    }
+
     /** Fits [src] into an N x N square centred, preserving aspect, so shadows never stretch. */
     private fun fitIntoSquare(src: Bitmap): Bitmap {
         if (src.width == N && src.height == N) return src
-        val scale = minOf(N.toFloat() / src.width, N.toFloat() / src.height)
-        val dw = (src.width * scale).toInt().coerceAtLeast(1)
-        val dh = (src.height * scale).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(src, dw, dh, true)
+        val scaled = downscaleSmooth(src, N)
         val out = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888)
-        android.graphics.Canvas(out).drawBitmap(scaled, (N - dw) / 2f, (N - dh) / 2f, null)
+        val paint = android.graphics.Paint(
+            android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
+        )
+        val dx = ((N - scaled.width) / 2).toFloat()
+        val dy = ((N - scaled.height) / 2).toFloat()
+        android.graphics.Canvas(out).drawBitmap(scaled, dx, dy, paint)
         if (scaled !== src) scaled.recycle()
         return out
     }

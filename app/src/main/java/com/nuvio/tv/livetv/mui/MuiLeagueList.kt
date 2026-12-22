@@ -51,7 +51,11 @@ private val COUNTRIES: Map<String, Pair<String, String>> = mapOf(
     "gua" to ("Guatemala" to "gt"), "hon" to ("Honduras" to "hn"), "crc" to ("Costa Rica" to "cr"), "slv" to ("El Salvador" to "sv"),
     "usa" to ("United States" to "us"), "jpn" to ("Japan" to "jp"), "chn" to ("China" to "cn"), "ind" to ("India" to "in"),
     "aus" to ("Australia" to "au"), "can" to ("Canada" to "ca"), "rsa" to ("South Africa" to "za"), "alg" to ("Algeria" to "dz"),
-    "mar" to ("Morocco" to "ma"),
+    "mar" to ("Morocco" to "ma"), "egy" to ("Egypt" to "eg"), "tun" to ("Tunisia" to "tn"), "sen" to ("Senegal" to "sn"),
+    "nga" to ("Nigeria" to "ng"), "cmr" to ("Cameroon" to "cm"), "uae" to ("United Arab Emirates" to "ae"), "qat" to ("Qatar" to "qa"),
+    "irn" to ("Iran" to "ir"), "kor" to ("South Korea" to "kr"), "sui" to ("Switzerland" to "ch"), "cro" to ("Croatia" to "hr"),
+    "pol" to ("Poland" to "pl"), "cze" to ("Czechia" to "cz"), "rou" to ("Romania" to "ro"), "ukr" to ("Ukraine" to "ua"),
+    "wal" to ("Wales" to "gb-wls"),
 )
 
 /** Country groups in this order first; every other country follows alphabetically. */

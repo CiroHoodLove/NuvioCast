@@ -1570,6 +1570,12 @@ class SportsThreeSixFiveSource(
             "soccer/swe.w.1" to 6219,
             "soccer/qat.qsl_cup" to 7653,
             "soccer/usa.nwsl_challenge" to 7557,
+            "soccer/sui.1" to 95,
+            "soccer/rou.1" to 136,
+            "soccer/ukr.1" to 129,
+            "soccer/tun.1" to 554,
+            "soccer/sen.1" to 7700,
+            "soccer/tun.cup" to 5558,
         )
 
         private val COUNTRY_BY_CODE = mapOf(
@@ -1616,6 +1622,7 @@ class SportsThreeSixFiveSource(
             "rus" to setOf("russia"),
             "jpn" to setOf("japan"),
             "aus" to setOf("australia"),
+            "sen" to setOf("senegal"),
         )
 
         fun defaultTransport(): ThreeSixFiveTransport {

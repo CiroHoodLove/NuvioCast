@@ -221,6 +221,12 @@ object SportsCatalog {
         sup("irn.super_cup", "Iranian Super Cup", "IRN SC", listOf("Iranian Super Cup", "Supercoupe d'Iran", "سوپر جام فوتبال ایران"), color = 0xFF239F40),
         // ---- Verify-first top flight (365 ID 552 already mapped in SportsThreeSixFiveSource)
         soc("egy.1", "Egyptian Premier League", "EGY", listOf("Egyptian Premier League", "Premier League Egypt", "Championnat d'Égypte", "الدوري المصري"), color = 0xFFC8102E),
+        soc("sui.1", "Swiss Super League", "SUI", listOf("Swiss Super League", "Super League Switzerland", "Super League Suisse", "Brack Super League"), color = 0xFFDA291C),
+        soc("rou.1", "Liga 1 (Romania)", "ROU", listOf("Liga 1", "SuperLiga Romania", "Championnat de Roumanie"), color = 0xFF002B7F),
+        soc("ukr.1", "Ukrainian Premier League", "UKR", listOf("Ukrainian Premier League", "UPL", "Championnat d'Ukraine", "УПЛ"), color = 0xFF005BBB),
+        soc("tun.1", "Tunisian Ligue 1", "TUN", listOf("Tunisian Ligue 1", "Ligue 1 Tunisia", "Ligue 1 Tunisie", "الرابطة المحترفة الأولى"), color = 0xFFE70013),
+        soc("sen.1", "Senegal Ligue 1", "SEN", listOf("Senegal Ligue 1", "Ligue 1 Sénégal", "Ligue 1 Senegal"), color = 0xFF00853F),
+        sup("tun.cup", "Coupe de Tunisie", "TUN CUP", listOf("Tunisian Cup", "Coupe de Tunisie", "كأس تونس"), color = 0xFFE70013),
         // ---- Missing competitions audit shortlist (67: 59 men's + 8 women's)
         sup("egy.cup", "Egypt Cup", "EGY CUP", listOf("Egypt Cup", "Coupe d'Égypte", "كأس مصر"), color = 0xFFC8102E),
         sup("bra.copa_nordeste", "Copa do Nordeste", "NORDESTE", listOf("Copa do Nordeste"), color = 0xFF009C3B),
@@ -572,7 +578,7 @@ object SportsCatalog {
     val all: List<League> get() = leagues + extra
 
     private val UEFA_CLUB = listOf("soccer/uefa.champions", "soccer/uefa.europa", "soccer/uefa.europa.conf")
-    private val EURO_MORE = setOf("soccer/ned.1", "soccer/por.1", "soccer/bel.1", "soccer/tur.1", "soccer/gre.1", "soccer/aut.1", "soccer/den.1", "soccer/swe.1", "soccer/nor.1", "soccer/cro.1", "soccer/pol.1", "soccer/cze.1")
+    private val EURO_MORE = setOf("soccer/ned.1", "soccer/por.1", "soccer/bel.1", "soccer/tur.1", "soccer/gre.1", "soccer/aut.1", "soccer/den.1", "soccer/swe.1", "soccer/nor.1", "soccer/cro.1", "soccer/pol.1", "soccer/cze.1", "soccer/sui.1", "soccer/rou.1", "soccer/ukr.1")
     /** A club's own country's cups. */
     private val DOMESTIC_CUPS = mapOf(
         "soccer/esp.1" to listOf("soccer/esp.copa_del_rey", "soccer/esp.supercopa", "soccer/esp.copa_catalunya", "soccer/esp.copa_federacion"),
@@ -608,7 +614,9 @@ object SportsCatalog {
         "soccer/cze.1" to listOf("soccer/cze.cup", "soccer/cze.super_cup"), "soccer/cze.cup" to listOf("soccer/cze.super_cup"),
         "soccer/pol.1" to listOf("soccer/pol.super_cup"),
         "soccer/wal.1" to listOf("soccer/wal.cup"),
+        "soccer/rou.1" to listOf("soccer/rou.cup", "soccer/rou.super_cup"),
         "soccer/rou.cup" to listOf("soccer/rou.super_cup"),
+        "soccer/ukr.1" to listOf("soccer/ukr.cup", "soccer/ukr.super_cup"),
         "soccer/ukr.cup" to listOf("soccer/ukr.super_cup"),
         "soccer/usa.1" to listOf("soccer/usa.open", "soccer/concacaf.champions", "soccer/concacaf.leagues.cup"),
         "soccer/usa.nwsl" to listOf("soccer/usa.nwsl_challenge"),
@@ -653,7 +661,10 @@ object SportsCatalog {
         "soccer/egy.2" to listOf("soccer/egy.cup"),
         "soccer/egy.cup" to listOf("soccer/egy.super_cup"),
         "soccer/mar.1" to listOf("soccer/caf.champions", "soccer/caf.confed", "soccer/caf.super_cup"),
-        "soccer/tun.1" to listOf("soccer/caf.champions", "soccer/caf.confed", "soccer/tun.super_cup", "soccer/caf.super_cup"),
+        "soccer/tun.1" to listOf("soccer/caf.champions", "soccer/caf.confed", "soccer/tun.cup", "soccer/tun.super_cup", "soccer/caf.super_cup"),
+        "soccer/tun.2" to listOf("soccer/tun.cup"),
+        "soccer/tun.cup" to listOf("soccer/tun.super_cup"),
+        "soccer/sen.1" to listOf("soccer/caf.champions", "soccer/caf.confed"),
         "soccer/nga.1" to listOf("soccer/caf.champions", "soccer/caf.confed"),
         "soccer/cmr.1" to listOf("soccer/caf.champions", "soccer/caf.confed"),
         "soccer/caf.champions" to listOf("soccer/caf.super_cup"),
