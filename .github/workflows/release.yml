@@ -144,10 +144,10 @@ jobs:
           free -h
 
       # versionCode = 1085 x 100 + build number. Release builds use
-      # 100 + run number so every release, test or stable, is newer than
+      # 200 + run number (public repo run numbers restarted; 200 keeps codes above private-era 108654) so every release, test or stable, is newer than
       # every build before it (Android only installs upwards).
       - name: Set build number
-        run: echo "BUILD_NUMBER=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=$((200 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
 
       # Run 7 failure: a restored native cache left FetchContent git state
       # whose update step cannot read its pinned tree. Clear the downloaded
