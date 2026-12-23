@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.res.stringResource
@@ -578,7 +579,14 @@ internal fun MuiSportsScreen(
             suspended = pickFor != null || fixFor != null,
             onFix = { fixFor = ev },
             onFollowTeam = { t, from -> followTeam(t, from) },
-            onClose = { drawer = null },
+            onClose = {
+                drawer = null
+                // Opened from the player: one Back returns to the channel, not to the Sports page first.
+                origin?.takeIf { it.route == SportsLaunch.LIVE_FULLSCREEN }?.let {
+                    origin = null
+                    onReturnTo(it.route)
+                }
+            },
             onWatch = { m -> watch(ev, m) },
             onWatchHighlight = { m -> SportsLaunch.openedFromSports(ev.id); vm.playReplay(m) { onOpenLive() } })
     }
@@ -1525,8 +1533,8 @@ private fun Modifier.shrinkToWidth(max: Dp): Modifier = layout { measurable, _ -
 
 /**
  * A game as the design's card: both team colours blended across (taken from the crests), the white
- * league mark on top, both crests, a LIVE tag while it is on; the name and the time and channel sit
- * under the card. The card in focus gets an accent outline and a glow.
+ * league mark on top, both crests, a LIVE tag while it is on; the name and the date / time sit
+ * under the card. The card in focus gets an accent outline and a glow. [channelName] is not shown.
  */
 @Composable
 internal fun MuiMatchCard(
@@ -1569,7 +1577,6 @@ internal fun MuiMatchCard(
         !sameDay -> dayFmt.format(Date(ev.startMs)) + (if (ev.hasTime) " · " + startLabel(ev, use24h) else "")
         else -> startLabel(ev, use24h)
     }
-    val sub = listOfNotNull(time, channelName).joinToString(" · ")
     val face = MatchFace(ev, use24h, hideScores, showScore, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight)
     var cardFocused by remember { mutableStateOf(false) }
     val isExpanded = manualFocused ?: cardFocused
@@ -1647,8 +1654,19 @@ internal fun MuiMatchCard(
         } else {
             cardBox(Modifier.fillMaxWidth().height(cardHeight))
         }
-        MuiText(caption, size = 19, strong = true, modifier = Modifier.padding(top = 10.dp), maxLines = 1)
-        MuiText(sub, size = 15, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+        // Grows with the card: the same scale, moved down by as much as the card's bottom edge moved.
+        Column(
+            Modifier.fillMaxWidth().graphicsLayer {
+                scaleX = focusScale
+                scaleY = focusScale
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                translationY = cardHeight.toPx() * (focusScale - 1f) / 2f
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            MuiText(caption, size = 19, strong = true, modifier = Modifier.padding(top = 10.dp), maxLines = 1)
+            MuiText(time, size = 15, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+        }
     }
 }
 
@@ -2062,6 +2080,9 @@ private fun MuiMatchDrawer(
     val followReq = remember { FocusRequester() }
     val panelReq = remember { FocusRequester() }
     var panelFocused by remember { mutableStateOf(false) }
+    // A button or row inside has the focus, not just the panel around them.
+    var insideFocused by remember { mutableStateOf(false) }
+    var backPressed by remember { mutableStateOf(false) }
     var recordOpen by remember { mutableStateOf(false) }
     val focusSuspended = suspended || recordOpen
     val focusManager = LocalFocusManager.current
@@ -2080,14 +2101,15 @@ private fun MuiMatchDrawer(
     // to the first thing on the page behind, the Sports menu. Each time that happens the loop below runs again.
     LaunchedEffect(ev.id, upcomingFirst, hasRows, two, focusSuspended) {
         if (focusSuspended) return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { panelFocused }.collectLatest { inside ->
+        androidx.compose.runtime.snapshotFlow { insideFocused }.collectLatest { inside ->
             if (inside) return@collectLatest
             var tries = 0
-            while (tries < 80) {
+            while (tries < 80 && !insideFocused) {
                 delay(if (tries == 0) 40L else 50L)
                 val target = if (upcomingFirst || hasRows) first else if (two) followReq else panelReq
                 runCatching { target.requestFocus() }
-                if (tries >= 6) runCatching { panelReq.requestFocus() }
+                // The panel only holds the focus while nothing inside can: it never takes it back from a button.
+                if (tries >= 6 && !panelFocused) runCatching { panelReq.requestFocus() }
                 tries++
             }
         }
@@ -2142,7 +2164,21 @@ private fun MuiMatchDrawer(
             Modifier.align(Alignment.CenterEnd).graphicsLayer { translationX = slide.value * size.width }
                 .fillMaxHeight().width(610.dp)
                 .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)).background(Mui.Card)
-                .onFocusChanged { panelFocused = it.hasFocus }
+                .onFocusChanged {
+                    panelFocused = it.hasFocus
+                    insideFocused = it.hasFocus && !it.isFocused
+                }
+                // Back is taken here, before the focus system can read it as "move up to the panel".
+                .onPreviewKeyEvent { e ->
+                    if (e.key != Key.Back || focusSuspended) return@onPreviewKeyEvent false
+                    if (e.type == KeyEventType.KeyDown) {
+                        backPressed = true
+                    } else if (e.type == KeyEventType.KeyUp && backPressed) {
+                        backPressed = false
+                        leaveGame(onClose)
+                    }
+                    true
+                }
                 .focusRequester(panelReq)
                 .focusProperties {
                     canFocus = !focusSuspended

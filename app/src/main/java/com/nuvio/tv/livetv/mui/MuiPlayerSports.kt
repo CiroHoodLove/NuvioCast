@@ -2,10 +2,14 @@ package com.nuvio.tv.livetv.mui
 
 import androidx.compose.ui.graphics.Color
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,14 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -57,18 +65,29 @@ import com.nuvio.tv.livetv.sports.SportsPageQuery
 import com.nuvio.tv.livetv.sports.SportsViewModel
 import com.nuvio.tv.livetv.sports.isMine
 import com.nuvio.tv.livetv.sports.playingEventId
-import com.nuvio.tv.livetv.sports.sportsPageFor
 import com.nuvio.tv.livetv.ui.LiveTvViewModel
+import kotlin.math.sign
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 internal const val PLAYER_FOLLOWING_CAP = 10
 private const val PLAYER_PRE_GRACE_MS = 3 * 3_600_000L
 private const val SAME_MATCH_TIMED_MS = 12 * 3_600_000L
 private const val SAME_MATCH_UNTIMED_MS = 24 * 3_600_000L
 private const val FOCUS_EXPAND_RATIO = 1.08f
-private val PLAYER_FOLLOWING_QUERY = SportsPageQuery(0, CHIP_MINE, null, null)
+internal val PLAYER_FOLLOWING_QUERY = SportsPageQuery(0, CHIP_MINE, null, null)
 private val FOLLOWING_CARD_GAP = 16.dp
 private val FOLLOWING_CARD_H = 128.dp
 private val FOLLOWING_GLOW_ROOM = 26.dp
+private const val CARDS_FADE_MS = 420
+private const val CARD_FADE_STEP_MS = 55
+private const val CARD_FADE_ONE_MS = 250
+private const val EMPTY_CONFIRM_MS = 1_500L
+private const val EMPTY_CONFIRM_LOADING_MS = 8_000L
+
+/** Alpha of card [index] at [progress] of the row's fade: each card starts a little after the one before. */
+private fun cardFade(progress: Float, index: Int): Float =
+    ((progress * CARDS_FADE_MS - index.coerceAtMost(3) * CARD_FADE_STEP_MS) / CARD_FADE_ONE_MS).coerceIn(0f, 1f)
 
 /** Lightweight bridge so MuiPlayer's key handler sees the expanded row without instantiating SportsViewModel while closed. */
 internal class PlayerSportsBridge {
@@ -247,7 +266,8 @@ private fun SkeletonLine(size: Int, strong: Boolean, top: Dp, fraction: Float, c
 internal fun MuiPlayerSportsExpansion(
     channel: LiveChannel?,
     liveVm: LiveTvViewModel,
-    focusedCardIndex: Int,
+    /** Read lazily, so moving between cards recomposes only the two cards that change. */
+    focusedCardIndex: () -> Int,
     bridge: PlayerSportsBridge,
     onTuned: () -> Unit,
     onOpenGame: () -> Unit,
@@ -261,7 +281,7 @@ internal fun MuiPlayerSportsExpansion(
         sportsVm.setPageQuery(PLAYER_FOLLOWING_QUERY)
     }
 
-    val raw by sportsVm.pageData.collectAsStateWithLifecycle()
+    val prepared by sportsVm.repo.playerFollowing.collectAsStateWithLifecycle()
     val events by sportsVm.events.collectAsStateWithLifecycle()
     val known by sportsVm.known.collectAsStateWithLifecycle()
     val matches by sportsVm.matches.collectAsStateWithLifecycle()
@@ -271,9 +291,10 @@ internal fun MuiPlayerSportsExpansion(
     val use24h by sportsVm.use24h.collectAsStateWithLifecycle()
     val loading by sportsVm.loading.collectAsStateWithLifecycle()
 
-    val mineData = sportsPageFor(PLAYER_FOLLOWING_QUERY, raw)
-    val candidates = remember(mineData?.rows, follows, now / 60_000L) {
-        selectFollowingMatches(mineData?.rows, follows, now)
+    val candidates = remember(prepared, now / 60_000L) {
+        prepared.orEmpty().filter {
+            it.state == GameState.LIVE || (it.state == GameState.PRE && it.startMs >= now - PLAYER_PRE_GRACE_MS)
+        }
     }
 
     // Lock card order for the duration of this expansion; refresh scores/status in place.
@@ -283,16 +304,11 @@ internal fun MuiPlayerSportsExpansion(
             frozenIds = candidates.map { it.id }
         }
     }
-    val displayEvents = remember(frozenIds, candidates, mineData?.rows, events, known) {
+    val displayEvents = remember(frozenIds, candidates, events, known) {
         val ids = frozenIds ?: return@remember candidates
         val byId = HashMap<String, SportsEvent>(ids.size * 2)
         for (ev in known) byId[ev.id] = ev
-        mineData?.rows?.let { p ->
-            for (ev in p.heroes) byId[ev.id] = ev
-            for (row in p.rows) {
-                for (ev in row.events) byId[ev.id] = ev
-            }
-        }
+        for (ev in candidates) byId[ev.id] = ev
         // Live events override cached snapshots so scores and minutes update in place.
         for (ev in events) byId[ev.id] = ev
         dedupeFollowMatches(ids.mapNotNull { byId[it] })
@@ -339,21 +355,37 @@ internal fun MuiPlayerSportsExpansion(
         }
     }
 
-    val showSkeleton = mineData == null || (loading && displayEvents.isEmpty() && !follows.isEmpty)
-    val rowState = rememberLazyListState()
-    LaunchedEffect(focusedCardIndex, displayEvents.size) {
-        if (focusedCardIndex !in displayEvents.indices) return@LaunchedEffect
-        val first = rowState.firstVisibleItemIndex
-        val nextFirst = when {
-            focusedCardIndex < first -> focusedCardIndex
-            focusedCardIndex > first + 3 -> focusedCardIndex - 3
-            else -> first
+    // An empty list has to stay empty for a moment before it is believed: saved games and the
+    // first refresh arrive in steps, and "No games" must never flash in front of them.
+    val noGames = prepared != null && displayEvents.isEmpty()
+    var emptyConfirmed by remember { mutableStateOf(false) }
+    LaunchedEffect(noGames, loading, follows.isEmpty) {
+        if (!noGames) {
+            emptyConfirmed = false
+            return@LaunchedEffect
         }
-        if (nextFirst != first) {
-            if (ModernPrefs.animationsOn) rowState.animateScrollToItem(nextFirst)
-            else rowState.scrollToItem(nextFirst)
+        if (emptyConfirmed) return@LaunchedEffect
+        if (!follows.isEmpty) delay(if (loading) EMPTY_CONFIRM_LOADING_MS else EMPTY_CONFIRM_MS)
+        emptyConfirmed = true
+    }
+    val showSkeleton = displayEvents.isEmpty() && !emptyConfirmed
+
+    val appear = remember { Animatable(0f) }
+    val hasCards = displayEvents.isNotEmpty()
+    LaunchedEffect(hasCards) {
+        if (!hasCards) {
+            appear.snapTo(0f)
+        } else if (!ModernPrefs.animationsOn) {
+            appear.snapTo(1f)
+        } else {
+            // The cards are built while still invisible, so building them costs no frame of the fade.
+            withFrameNanos { }
+            withFrameNanos { }
+            appear.animateTo(1f, tween(CARDS_FADE_MS, easing = LinearEasing))
         }
     }
+    val fadeDone by remember { derivedStateOf { appear.value >= 1f } }
+    val rowState = rememberLazyListState()
 
     Column(Modifier.fillMaxWidth()) {
         MuiText(
@@ -365,9 +397,23 @@ internal fun MuiPlayerSportsExpansion(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardW = ((maxWidth - FOLLOWING_CARD_GAP * 3) / 4).coerceAtLeast(120.dp)
             val expandedH = FOLLOWING_CARD_H * FOCUS_EXPAND_RATIO
-            val shiftPx = with(LocalDensity.current) { (cardW * (FOCUS_EXPAND_RATIO - 1f) * 0.55f).toPx() }
+            val density = LocalDensity.current
+            val shiftPx = with(density) { (cardW * (FOCUS_EXPAND_RATIO - 1f) * 0.55f).toPx() }
+            val stridePx = with(density) { (cardW.roundToPx() + FOLLOWING_CARD_GAP.roundToPx()).toFloat() }
             val shiftSpec = remember(ModernPrefs.animationsOn) {
                 if (ModernPrefs.animationsOn) tween<Float>(CARD_EXPAND_MS, easing = CardExpandEasing) else snap()
+            }
+            // The row keeps the focused card among the four on screen, gliding with the card's own curve.
+            LaunchedEffect(displayEvents.size, stridePx) {
+                snapshotFlow { focusedCardIndex() }.collectLatest { index ->
+                    if (index !in displayEvents.indices) return@collectLatest
+                    val at = rowState.firstVisibleItemIndex * stridePx + rowState.firstVisibleItemScrollOffset
+                    val delta = at.coerceIn(((index - 3) * stridePx).coerceAtLeast(0f), index * stridePx) - at
+                    if (delta != 0f) {
+                        if (ModernPrefs.animationsOn) rowState.animateScrollBy(delta, tween(CARD_EXPAND_MS, easing = CardExpandEasing))
+                        else rowState.scrollBy(delta)
+                    }
+                }
             }
             when {
                 showSkeleton -> {
@@ -385,7 +431,16 @@ internal fun MuiPlayerSportsExpansion(
                         )
                     }
                 }
-                else -> {
+                else -> Box(Modifier.fillMaxWidth()) {
+                    // The silhouettes stay underneath and dissolve as the cards come up over them.
+                    if (!fadeDone) {
+                        Box(
+                            Modifier.graphicsLayer {
+                                alpha = 1f - (appear.value * 2f).coerceAtMost(1f)
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                        ) { FollowingRowSkeleton(cardW = cardW, expandedH = expandedH) }
+                    }
                     LazyRow(
                         state = rowState,
                         modifier = Modifier.fillMaxWidth().playerRowGlowRoom(FOLLOWING_GLOW_ROOM),
@@ -393,14 +448,16 @@ internal fun MuiPlayerSportsExpansion(
                         horizontalArrangement = Arrangement.spacedBy(FOLLOWING_CARD_GAP),
                     ) {
                         itemsIndexed(displayEvents, key = { _, ev -> ev.id }) { i, ev ->
-                            val isFocused = (i == focusedCardIndex)
-                            val targetTx = when {
-                                focusedCardIndex !in displayEvents.indices -> 0f
-                                i < focusedCardIndex -> -shiftPx
-                                i > focusedCardIndex -> shiftPx
-                                else -> 0f
+                            val count = displayEvents.size
+                            val isFocused by remember(i) { derivedStateOf { focusedCardIndex() == i } }
+                            // -1 left of the focused card, 1 right of it, 0 on it or with no card focused.
+                            val side by remember(i, count) {
+                                derivedStateOf {
+                                    val focused = focusedCardIndex()
+                                    if (focused in 0 until count) (i - focused).sign else 0
+                                }
                             }
-                            val animTx by animateFloatAsState(targetTx, shiftSpec, label = "followCardTx")
+                            val animTx by animateFloatAsState(side * shiftPx, shiftSpec, label = "followCardTx")
                             MuiMatchCard(
                                 ev = ev,
                                 now = now,
@@ -409,7 +466,11 @@ internal fun MuiPlayerSportsExpansion(
                                 channelName = channelByEvent[ev.id]?.name,
                                 modifier = Modifier.width(cardW)
                                     .zIndex(if (isFocused) 1f else 0f)
-                                    .graphicsLayer { translationX = animTx },
+                                    .graphicsLayer {
+                                        translationX = animTx
+                                        alpha = cardFade(appear.value, i)
+                                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                                    },
                                 reminded = ev.id in reminders,
                                 showScore = true,
                                 ignorePause = true,

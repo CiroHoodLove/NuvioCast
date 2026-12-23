@@ -8,6 +8,12 @@ import com.nuvio.tv.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -192,7 +198,10 @@ internal fun MuiPlayer(
     // Play-bar Following expansion (sports channels only); manual two-zone focus (-1 = bar buttons, >=0 = cards).
     var sportsExpanded by remember { mutableStateOf(false) }
     var sportsExpandedAt by remember { mutableStateOf(0L) }
-    var sportsCardIndex by remember { mutableIntStateOf(-1) }
+    val sportsCardState = remember { mutableIntStateOf(-1) }
+    var sportsCardIndex by sportsCardState
+    // Only "are the cards focused" is read while composing: moving between cards must not recompose the player.
+    val inCards by remember { derivedStateOf { sportsCardState.intValue >= 0 } }
     val sportsBridge = remember { PlayerSportsBridge() }
 
     // Catch-up and recordings: the session, the spot in it, its commercial breaks and the
@@ -587,7 +596,6 @@ internal fun MuiPlayer(
                     Key.DirectionLeft -> {
                         if (sportsExpanded && sportsCardIndex >= 0) {
                             sportsCardIndex = (sportsCardIndex - 1).coerceAtLeast(0)
-                            barTick++
                         }
                         else if (isVideo && scrubFocused && videoTl != null) scrubBy(-10_000L)
                         else if (isCatchup && scrubFocused) scrubCatchup(-10_000L)
@@ -600,7 +608,6 @@ internal fun MuiPlayer(
                         if (sportsExpanded && sportsCardIndex >= 0) {
                             val last = (sportsBridge.events.size - 1).coerceAtLeast(0)
                             sportsCardIndex = (sportsCardIndex + 1).coerceAtMost(last)
-                            barTick++
                         }
                         else if (isVideo && scrubFocused && videoTl != null) scrubBy(10_000L)
                         else if (isCatchup && scrubFocused) scrubCatchup(10_000L)
@@ -663,14 +670,17 @@ internal fun MuiPlayer(
                 barTick++
             }
         }
-        val barOption = if (barVisible && !(sportsExpanded && sportsCardIndex >= 0)) option else -1
+        val barOption = if (barVisible && !(sportsExpanded && inCards)) option else -1
         val sportsVisible = sportsExpanded && sportsChannel && !isVideo
-        val sportsContent: (@Composable () -> Unit)? = if (sportsChannel && !isVideo) {
+        val latestChannel by rememberUpdatedState(channel)
+        val latestOpenSports by rememberUpdatedState(onOpenSports)
+        // One lambda for the life of the player, so the Following row is not recomposed along with the bar.
+        val following: @Composable () -> Unit = remember(vm, sportsBridge) {
             {
                 MuiPlayerSportsExpansion(
-                    channel = channel,
+                    channel = latestChannel,
                     liveVm = vm,
-                    focusedCardIndex = sportsCardIndex,
+                    focusedCardIndex = { sportsCardState.intValue },
                     bridge = sportsBridge,
                     onTuned = {
                         sportsExpanded = false
@@ -680,57 +690,40 @@ internal fun MuiPlayer(
                     onOpenGame = {
                         sportsExpanded = false
                         sportsCardIndex = -1
-                        onOpenSports()
+                        latestOpenSports()
                     },
                 )
             }
-        } else null
+        }
+        val sportsContent = following.takeIf { sportsChannel && !isVideo }
         val body: @Composable () -> Unit = {
             BarBody(channel, programs, now, use24h, pb, actions, barOption, quality, barStyle == "full", isVideo, videoTl, scrubFocused, scrubPreviewMs, onScrubFraction,
                 catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction, sportsVisible, sportsContent)
         }
-        if (barVisible) {
-            MuiText(clock, size = 17, weight = FontWeight.SemiBold, color = Color(0xFFBDBDC7),
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 47.dp, end = 63.dp))
+        BarReveal(barVisible, Modifier.align(Alignment.TopEnd).padding(top = 47.dp, end = 63.dp), rise = 0.dp) {
+            MuiText(clock, size = 17, weight = FontWeight.SemiBold, color = Color(0xFFBDBDC7))
         }
         when (barStyle) {
             // Floating panel: the same 24 gap on the left, right and bottom, wider and a little shorter.
-            "panel" -> if (barVisible) Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
-                    .clip(RoundedCornerShape(26.dp)).background(Mui.Bg.copy(alpha = 0.95f)).padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 24.dp)
-            ) { body() }
-            "full" -> if (barVisible) Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Mui.Bg.copy(alpha = 0.96f))
-            ) { body() }
+            "panel" -> BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Mui.Bg.copy(alpha = 0.95f))
+                        .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 24.dp)
+                ) { body() }
+            }
+            "full" -> BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().background(Mui.Bg.copy(alpha = 0.96f))) { body() }
+            }
             else -> {
-                // Fade zone stays anchored to the 130dp top padding above the header regardless of expanded height.
-                val fadePx = with(LocalDensity.current) { 130.dp.toPx() }
-                val gradient = Modifier.drawBehind {
-                    val h = size.height.coerceAtLeast(1f)
-                    val topEnd = (fadePx / h).coerceIn(0f, 1f)
-                    val mid = (topEnd * 0.56f).coerceIn(0f, topEnd)
-                    val deep = (topEnd + (1f - topEnd) * 0.45f).coerceIn(topEnd, 1f)
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            mid to Color(0xA6000000),
-                            topEnd to Color(0xF2000000),
-                            deep to Color.Black,
-                            1f to Color.Black,
-                        )
-                    )
-                }
-                if (ModernPrefs.animationsOn) {
-                    AnimatedVisibility(
-                        visible = barVisible,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        enter = fadeIn(tween(220)),
-                        exit = fadeOut(tween(320)),
-                    ) {
-                        Box(Modifier.fillMaxWidth().then(gradient).padding(start = 63.dp, end = 63.dp, top = 130.dp, bottom = 40.dp)) { body() }
-                    }
-                } else if (barVisible) {
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(gradient).padding(start = 63.dp, end = 63.dp, top = 130.dp, bottom = 40.dp)) { body() }
+                // The fade is measured in dp from the top edge, not as a share of the height, so it
+                // looks the same however tall the panel grows.
+                val fadeEnd = with(LocalDensity.current) { 260.dp.toPx() }
+                val brush = remember(fadeEnd) { Brush.verticalGradient(*BAR_FADE, startY = 0f, endY = fadeEnd) }
+                BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    Box(
+                        Modifier.fillMaxWidth().drawBehind { drawRect(brush) }
+                            .padding(start = 63.dp, end = 63.dp, top = 130.dp, bottom = 40.dp)
+                    ) { body() }
                 }
             }
         }
@@ -833,6 +826,55 @@ internal fun MuiPlayer(
 }
 
 private const val UP_NEXT_SECONDS = 10
+
+/** The info bar's background: an eased ramp with no corner in it, which would show as an edge over a white picture. */
+private val BAR_FADE = arrayOf(
+    0f to Color.Transparent,
+    0.075f to Color.Black.copy(alpha = 0.05f),
+    0.15f to Color.Black.copy(alpha = 0.18f),
+    0.225f to Color.Black.copy(alpha = 0.40f),
+    0.30f to Color.Black.copy(alpha = 0.62f),
+    0.375f to Color.Black.copy(alpha = 0.79f),
+    0.45f to Color.Black.copy(alpha = 0.885f),
+    0.50f to Color.Black.copy(alpha = 0.925f),
+    0.60f to Color.Black.copy(alpha = 0.965f),
+    0.725f to Color.Black.copy(alpha = 0.987f),
+    0.875f to Color.Black.copy(alpha = 0.997f),
+    1f to Color.Black,
+)
+
+/**
+ * Shows and hides a part of the bar. It is built while still invisible, then only moved and faded
+ * on the GPU, and dropped once it has faded out.
+ */
+@Composable
+private fun BarReveal(visible: Boolean, modifier: Modifier, rise: Dp = 20.dp, content: @Composable () -> Unit) {
+    val shown = remember { Animatable(0f) }
+    var present by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            present = true
+            if (ModernPrefs.animationsOn) {
+                withFrameNanos { }
+                withFrameNanos { }
+                shown.animateTo(1f, tween(240, easing = SportsGlideEasing))
+            } else shown.snapTo(1f)
+        } else {
+            if (ModernPrefs.animationsOn) shown.animateTo(0f, tween(260, easing = SportsGlideEasing))
+            else shown.snapTo(0f)
+            present = false
+        }
+    }
+    if (visible || present) {
+        Box(
+            modifier.graphicsLayer {
+                alpha = shown.value
+                translationY = (1f - shown.value) * rise.toPx()
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+        ) { content() }
+    }
+}
 
 private val HANDLED_KEYS: Set<Key> = setOf(
     Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,

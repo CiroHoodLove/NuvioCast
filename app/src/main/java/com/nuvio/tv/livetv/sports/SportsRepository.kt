@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.livetv.mui.selectFollowingMatches
+import com.nuvio.tv.livetv.mui.PLAYER_FOLLOWING_QUERY
+import kotlinx.coroutines.flow.conflate
 import com.nuvio.tv.livetv.ui.filterOrSame
 import com.nuvio.tv.R
 import android.content.Context
@@ -1042,6 +1045,36 @@ class SportsRepository @Inject constructor(
     private val _updatedAt = MutableStateFlow(0L)
     val updatedAt: StateFlow<Long> = _updatedAt.asStateFlow()
 
+    private val _playerFollowing = MutableStateFlow<List<SportsEvent>?>(null)
+    /** The play bar's Following games, kept ready in the background; null until the saved games are read. */
+    internal val playerFollowing: StateFlow<List<SportsEvent>?> = _playerFollowing.asStateFlow()
+
+    /** Rebuilds [playerFollowing] as games, scores or follows change, so the play bar opens with them. */
+    private suspend fun keepPlayerFollowingReady() {
+        val games = combine(events, known, listingContext, matches) { ev, kn, context, m -> FollowingGames(ev, kn, context, m) }
+        val setup = combine(
+            follows, settings, liveRepo.channels.map { it.isNotEmpty() }.distinctUntilChanged(), minuteTick
+        ) { f, s, hasChannels, _ -> Triple(f, s, hasChannels) }
+        combine(games, setup) { g, s -> g to s }.conflate().collect { (g, current) ->
+            com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying.first { !it }
+            val (f, s, hasChannels) = current
+            sportsCatching {
+                val now = System.currentTimeMillis()
+                val known = SportsEventListings.withContext(g.known, g.context, now)
+                val page = SportsPageLists.build(this@SportsRepository, PLAYER_FOLLOWING_QUERY, g.events, known, g.matches, f, s, hasChannels, now)
+                selectFollowingMatches(sportsPageFor(PLAYER_FOLLOWING_QUERY, page)?.rows, f, now)
+            }.onSuccess { _playerFollowing.value = it }
+                .onFailure { Log.w(TAG, "Play bar games not rebuilt", it) }
+            // Several leagues land one after another during a refresh: rebuild at most every 2 s.
+            delay(2_000)
+        }
+    }
+
+    private class FollowingGames(
+        val events: List<SportsEvent>, val known: List<SportsEvent>,
+        val context: List<SportsEvent>, val matches: Map<String, List<ChannelMatch>>,
+    )
+
     private val viewers = MutableStateFlow(0)
     private val foreground = MutableStateFlow(true)
     private val kick = MutableStateFlow(0)
@@ -1084,6 +1117,7 @@ class SportsRepository @Inject constructor(
                 }
             }
             val tFirst = System.currentTimeMillis()
+            scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) { keepPlayerFollowingReady() }
             scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) { loadSavedTv() }
             // The other leagues' saved scores (well over a hundred files) are read when something
             // needs them (the Sports page, a Home Sports row, a followed game) or a few minutes after
