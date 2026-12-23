@@ -86,6 +86,29 @@ internal object ModernPrefs {
     /** How much the redesigned Live TV and Sports are enlarged (1 = the design's own size). */
     val sizeFactor: Float get() = when (size) { "compact" -> 0.9f; "large" -> 1.14f; "xlarge" -> 1.3f; else -> 1f }
 
+    /** "Matches button on all channels": the play bar's football button everywhere, not only on sports channels. */
+    var matchesOnAllChannels by mutableStateOf(false)
+        private set
+    private var localLoaded = false
+    private const val LOCAL_PREFS = "modern_prefs_local"
+    private const val MATCHES_ALL = "matches_button_all_channels"
+
+    /** Reads the choices kept by this object itself (a tiny file, read once). */
+    fun loadLocal(context: Context) {
+        if (localLoaded) return
+        localLoaded = true
+        matchesOnAllChannels = localPrefs(context).getBoolean(MATCHES_ALL, false)
+    }
+
+    fun saveMatchesOnAllChannels(context: Context, on: Boolean) {
+        localLoaded = true
+        matchesOnAllChannels = on
+        localPrefs(context).edit().putBoolean(MATCHES_ALL, on).apply()
+    }
+
+    private fun localPrefs(context: Context) =
+        context.applicationContext.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+
     val animationsOn: Boolean get() = motion != "off"
     val scaleOn: Boolean get() = motion == "smooth"
 

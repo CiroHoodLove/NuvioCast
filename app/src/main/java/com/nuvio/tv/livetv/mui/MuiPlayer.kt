@@ -8,6 +8,10 @@ import com.nuvio.tv.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.runtime.withFrameNanos
@@ -378,7 +382,9 @@ internal fun MuiPlayer(
     // and the user picks the picture quality instead.
     val isVideo = pb.channelKey?.startsWith("video:") == true
     val allMatchesLabel = stringResource(R.string.mui_player_all_matches)
-    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, sportsChannel, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup, reminded, accentColor) {
+    remember { ModernPrefs.loadLocal(context); true }
+    val showMatches = sportsChannel || (channel != null && ModernPrefs.matchesOnAllChannels)
+    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, showMatches, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup, reminded, accentColor) {
         buildList {
             add(BarAction("Back", Icons.Filled.ChevronLeft, null, false) { onExit(true) })
             if (isVideo) {
@@ -414,7 +420,7 @@ internal fun MuiPlayer(
                 } else LiveTvNotice.show(bellNone)
                 barTick++
             })
-            if (sportsChannel) add(
+            if (showMatches) add(
                 BarAction(
                     label = if (sportsExpanded) allMatchesLabel else "Sports",
                     icon = Icons.Filled.SportsSoccer,
@@ -441,8 +447,8 @@ internal fun MuiPlayer(
         }
     }
     val sportsActionIndex = remember(actions) { actions.indexOfFirst { it.isSports } }
-    LaunchedEffect(channel?.key, sportsChannel) {
-        if (!sportsChannel && sportsExpanded) {
+    LaunchedEffect(channel?.key, showMatches) {
+        if (!showMatches && sportsExpanded) {
             sportsExpanded = false
             sportsCardIndex = -1
             option = option.coerceAtMost((actions.size - 1).coerceAtLeast(-1))
@@ -671,7 +677,17 @@ internal fun MuiPlayer(
             }
         }
         val barOption = if (barVisible && !(sportsExpanded && inCards)) option else -1
-        val sportsVisible = sportsExpanded && sportsChannel && !isVideo
+        val sportsVisible = sportsExpanded && showMatches && !isVideo
+        // The cursor resting on the football button: the row is built then, while nothing is moving.
+        val onFootball = barVisible && !sportsExpanded && sportsActionIndex >= 0 && option == sportsActionIndex
+        var sportsWarm by remember { mutableStateOf(false) }
+        LaunchedEffect(onFootball, channel?.key) {
+            sportsWarm = false
+            if (onFootball) {
+                delay(150)
+                sportsWarm = true
+            }
+        }
         val latestChannel by rememberUpdatedState(channel)
         val latestOpenSports by rememberUpdatedState(onOpenSports)
         // One lambda for the life of the player, so the Following row is not recomposed along with the bar.
@@ -682,6 +698,7 @@ internal fun MuiPlayer(
                     liveVm = vm,
                     focusedCardIndex = { sportsCardState.intValue },
                     bridge = sportsBridge,
+                    panelOpen = { sportsExpanded },
                     onTuned = {
                         sportsExpanded = false
                         sportsCardIndex = -1
@@ -695,10 +712,10 @@ internal fun MuiPlayer(
                 )
             }
         }
-        val sportsContent = following.takeIf { sportsChannel && !isVideo }
+        val sportsContent = following.takeIf { showMatches && !isVideo }
         val body: @Composable () -> Unit = {
             BarBody(channel, programs, now, use24h, pb, actions, barOption, quality, barStyle == "full", isVideo, videoTl, scrubFocused, scrubPreviewMs, onScrubFraction,
-                catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction, sportsVisible, sportsContent)
+                catchupLengthMs, positionMs, readyUntilMs, commercialBreaks, scrubTargetMs.value, onCatchupScrubFraction, sportsVisible, sportsContent, sportsWarm)
         }
         BarReveal(barVisible, Modifier.align(Alignment.TopEnd).padding(top = 47.dp, end = 63.dp), rise = 0.dp) {
             MuiText(clock, size = 17, weight = FontWeight.SemiBold, color = Color(0xFFBDBDC7))
@@ -707,24 +724,18 @@ internal fun MuiPlayer(
             // Floating panel: the same 24 gap on the left, right and bottom, wider and a little shorter.
             "panel" -> BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Mui.Bg.copy(alpha = 0.95f))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(solidBarFill())
                         .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 24.dp)
                 ) { body() }
             }
             "full" -> BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().background(Mui.Bg.copy(alpha = 0.96f))) { body() }
+                Box(Modifier.fillMaxWidth().background(solidBarFill())) { body() }
             }
-            else -> {
-                // The fade is measured in dp from the top edge, not as a share of the height, so it
-                // looks the same however tall the panel grows.
-                val fadeEnd = with(LocalDensity.current) { 260.dp.toPx() }
-                val brush = remember(fadeEnd) { Brush.verticalGradient(*BAR_FADE, startY = 0f, endY = fadeEnd) }
-                BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                    Box(
-                        Modifier.fillMaxWidth().drawBehind { drawRect(brush) }
-                            .padding(start = 63.dp, end = 63.dp, top = 130.dp, bottom = 40.dp)
-                    ) { body() }
-                }
+            else -> BarReveal(barVisible, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Box(
+                    Modifier.fillMaxWidth().barFade()
+                        .padding(start = 63.dp, end = 63.dp, top = 130.dp, bottom = 40.dp)
+                ) { body() }
             }
         }
 
@@ -827,21 +838,32 @@ internal fun MuiPlayer(
 
 private const val UP_NEXT_SECONDS = 10
 
-/** The info bar's background: an eased ramp with no corner in it, which would show as an edge over a white picture. */
-private val BAR_FADE = arrayOf(
-    0f to Color.Transparent,
-    0.075f to Color.Black.copy(alpha = 0.05f),
-    0.15f to Color.Black.copy(alpha = 0.18f),
-    0.225f to Color.Black.copy(alpha = 0.40f),
-    0.30f to Color.Black.copy(alpha = 0.62f),
-    0.375f to Color.Black.copy(alpha = 0.79f),
-    0.45f to Color.Black.copy(alpha = 0.885f),
-    0.50f to Color.Black.copy(alpha = 0.925f),
-    0.60f to Color.Black.copy(alpha = 0.965f),
-    0.725f to Color.Black.copy(alpha = 0.987f),
-    0.875f to Color.Black.copy(alpha = 0.997f),
-    1f to Color.Black,
+/** The top of the fade, in dp from the top edge, to alpha: fixed, so the header always sits on the same shade. */
+private val BAR_FADE_HEAD = arrayOf(
+    20f to 0.05f, 40f to 0.16f, 60f to 0.33f, 80f to 0.52f, 100f to 0.70f,
+    130f to 0.85f, 165f to 0.905f, 210f to 0.93f,
 )
+
+/**
+ * The info bar's fade. Below the head it keeps deepening, ever more gently, down to the bottom edge
+ * however tall the panel is: there is no point where it turns flat and reads as a block.
+ */
+private fun Modifier.barFade(): Modifier = drawWithCache {
+    val height = size.height.coerceAtLeast(1f)
+    val dpPx = 1.dp.toPx()
+    val scale = (0.75f * height / (210f * dpPx)).coerceAtMost(1f)
+    val stops = ArrayList<Pair<Float, Color>>(BAR_FADE_HEAD.size + 3)
+    stops += 0f to Color.Transparent
+    for ((dp, alpha) in BAR_FADE_HEAD) stops += (dp * dpPx * scale / height) to Color.Black.copy(alpha = alpha)
+    val headEnd = stops.last().first
+    stops += (headEnd + (1f - headEnd) * 0.45f) to Color.Black.copy(alpha = 0.96f)
+    stops += 1f to Color.Black.copy(alpha = 0.975f)
+    val brush = Brush.verticalGradient(*stops.toTypedArray())
+    onDrawBehind { drawRect(brush) }
+}
+
+/** The panel and full-width bars' fill: opaque enough lower down that the picture can't show around the cards. */
+private fun solidBarFill(): Brush = Brush.verticalGradient(listOf(Mui.Bg.copy(alpha = 0.95f), Mui.Bg.copy(alpha = 0.995f)))
 
 /**
  * Shows and hides a part of the bar. It is built while still invisible, then only moved and faded
@@ -907,6 +929,7 @@ private fun BarBody(
     onCatchupScrubFraction: (Float) -> Unit = {},
     sportsVisible: Boolean = false,
     sportsContent: (@Composable () -> Unit)? = null,
+    sportsWarm: Boolean = false,
 ) {
     val list = channel?.let { programs[it.key] }
     val cur = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
@@ -942,6 +965,7 @@ private fun BarBody(
             sportsContent?.let { content ->
                 SportsExpansionSlot(
                     visible = sportsVisible,
+                    warm = sportsWarm,
                     topSpace = 6.dp,
                     horizontalPad = 48.dp,
                     bottomSpace = 18.dp,
@@ -999,7 +1023,7 @@ private fun BarBody(
             }
         }
         sportsContent?.let { content ->
-            SportsExpansionSlot(sportsVisible, topSpace = 14.dp, placeholder = { MuiPlayerSportsPlaceholder() }, content = content)
+            SportsExpansionSlot(sportsVisible, sportsWarm, topSpace = 14.dp, placeholder = { MuiPlayerSportsPlaceholder() }, content = content)
         }
     }
 }
@@ -1010,13 +1034,15 @@ internal val SportsSnapEasing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1.0f)
 private val SportsGlideEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
 
 /**
- * Vertical expand/collapse for Following. While the panel grows it draws only the cheap [placeholder]; the real
- * content (view model, lists, crests) is composed once the motion has finished, so no frame of it is lost.
+ * Vertical expand/collapse for Following. Nothing is built while the panel moves. When [warm] (the football
+ * button is highlighted) the row is built beforehand at zero height and carried into the panel as it opens,
+ * so it opens with its games; otherwise the panel grows over the cheap [placeholder] and fills once still.
  */
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun SportsExpansionSlot(
     visible: Boolean,
+    warm: Boolean,
     topSpace: Dp,
     horizontalPad: Dp = 0.dp,
     bottomSpace: Dp = 0.dp,
@@ -1024,21 +1050,37 @@ private fun SportsExpansionSlot(
     content: @Composable () -> Unit,
 ) {
     val pad = Modifier.fillMaxWidth().padding(start = horizontalPad, end = horizontalPad, top = topSpace, bottom = bottomSpace)
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = visible
+    val away = !visible && !shown.currentState && shown.isIdle
+    val row = remember(content) { movableContentOf(content) }
+    var built by remember { mutableStateOf(false) }
+    LaunchedEffect(warm, away) { if (away) built = warm }
+    if (warm && away) {
+        Box(
+            Modifier.fillMaxWidth().padding(start = horizontalPad, end = horizontalPad)
+                .layout { measurable, constraints ->
+                    // Measured so it is ready, never placed: takes no room and draws nothing.
+                    measurable.measure(constraints.copy(minHeight = 0))
+                    layout(constraints.maxWidth, 0) {}
+                }
+        ) { row() }
+    }
     if (ModernPrefs.animationsOn) {
         AnimatedVisibility(
-            visible = visible,
+            visibleState = shown,
             enter = expandVertically(tween(durationMillis = 260, easing = SportsGlideEasing), expandFrom = Alignment.Top) +
                 fadeIn(tween(durationMillis = 160, delayMillis = 40, easing = SportsGlideEasing)),
             exit = fadeOut(tween(durationMillis = 100, easing = SportsGlideEasing)) +
                 shrinkVertically(tween(durationMillis = 260, easing = SportsGlideEasing), shrinkTowards = Alignment.Top),
         ) {
-            var ready by remember { mutableStateOf(false) }
+            var ready by remember { mutableStateOf(built) }
             val settled = transition.currentState == EnterExitState.Visible
             LaunchedEffect(settled) { if (settled) ready = true }
-            Box(pad) { if (ready) content() else placeholder() }
+            Box(pad) { if (ready) row() else placeholder() }
         }
     } else if (visible) {
-        Box(pad) { content() }
+        Box(pad) { row() }
     }
 }
 

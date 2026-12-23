@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -1049,19 +1050,39 @@ class SportsRepository @Inject constructor(
     /** The play bar's Following games, kept ready in the background; null until the saved games are read. */
     internal val playerFollowing: StateFlow<List<SportsEvent>?> = _playerFollowing.asStateFlow()
 
-    /** Rebuilds [playerFollowing] as games, scores or follows change, so the play bar opens with them. */
+    /** Set while the play bar is building its row, so the list is brought up to date for it. */
+    internal val playerFollowingWanted = MutableStateFlow(false)
+    private val followingStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun startPlayerFollowing() {
+        if (followingStarted.compareAndSet(false, true)) {
+            scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) { keepPlayerFollowingReady() }
+        }
+    }
+
+    /**
+     * Rebuilds [playerFollowing] as games, scores or follows change. Never under a playing video,
+     * unless the play bar or the Sports page is asking for it.
+     */
     private suspend fun keepPlayerFollowingReady() {
-        val games = combine(events, known, listingContext, matches) { ev, kn, context, m -> FollowingGames(ev, kn, context, m) }
-        val setup = combine(
-            follows, settings, liveRepo.channels.map { it.isNotEmpty() }.distinctUntilChanged(), minuteTick
-        ) { f, s, hasChannels, _ -> Triple(f, s, hasChannels) }
-        combine(games, setup) { g, s -> g to s }.conflate().collect { (g, current) ->
-            com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying.first { !it }
-            val (f, s, hasChannels) = current
+        val mayBuild = combine(
+            combine(viewers, playerFollowingWanted) { v, wanted -> v > 0 || wanted },
+            com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying,
+            com.nuvio.tv.livetv.data.BackgroundWork.nuvioPlaying,
+            com.nuvio.tv.livetv.ui.LiveTvFullscreen.active,
+        ) { asked, onDemand, nuvio, fullscreen -> asked || !(onDemand || nuvio || fullscreen) }
+        // The games read from disk take a moment to reach [known].
+        delay(500)
+        merge<Any>(events, known, matches, follows, settings, listingContext, minuteTick).conflate().collect {
+            mayBuild.first { it }
             sportsCatching {
                 val now = System.currentTimeMillis()
-                val known = SportsEventListings.withContext(g.known, g.context, now)
-                val page = SportsPageLists.build(this@SportsRepository, PLAYER_FOLLOWING_QUERY, g.events, known, g.matches, f, s, hasChannels, now)
+                val f = follows.value
+                val all = SportsEventListings.withContext(known.value, listingContext.first(), now)
+                // The play bar only exists over a playing channel, so there are channels.
+                val page = SportsPageLists.build(
+                    this@SportsRepository, PLAYER_FOLLOWING_QUERY, events.value, all, matches.value, f, settings.value, true, now
+                )
                 selectFollowingMatches(sportsPageFor(PLAYER_FOLLOWING_QUERY, page)?.rows, f, now)
             }.onSuccess { _playerFollowing.value = it }
                 .onFailure { Log.w(TAG, "Play bar games not rebuilt", it) }
@@ -1070,10 +1091,34 @@ class SportsRepository @Inject constructor(
         }
     }
 
-    private class FollowingGames(
-        val events: List<SportsEvent>, val known: List<SportsEvent>,
-        val context: List<SportsEvent>, val matches: Map<String, List<ChannelMatch>>,
-    )
+    private val savedOwnLock = Mutex()
+    private var savedOwn: Set<String>? = null
+
+    /** Reads last session's games for your own and the page's leagues, once. Returns those leagues' ids. */
+    private suspend fun readSavedOwn(): Set<String> = savedOwnLock.withLock {
+        savedOwn?.let { return@withLock it }
+        // The Sports page's own leagues (yours and your region's) first, at normal speed: the
+        // background threads are busy with the guide at start-up, and reading everything there
+        // took over 20 seconds before the page had anything to show.
+        val first = runCatching {
+            val f = SportsFollows.fromJson(prefs.sportsMineJson.first())
+            val st = SportsSettings.fromJson(prefs.sportsSettingsJson.first())
+                .copy(showInSidebar = prefs.sportsShowInSidebarNow())
+            SportsCatalog.leagues.filter { it.espnPath != null && (isMine(it, f) || SportsCatalog.shown(it, st)) }.map { it.id }.toSet()
+        }.getOrDefault(emptySet())
+        withContext(Dispatchers.IO) { runCatching { leagueData.update { it + readSavedScores(first) } } }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val mine = SportsFollows.fromJson(prefs.sportsMineJson.first())
+                val saved = readSavedAhead(mine)
+                // Anything fetched meanwhile is newer than the saved copy.
+                if (saved.isNotEmpty()) aheadData.update { saved + it }
+                readSavedMine(mine)
+            }
+        }
+        savedOwn = first
+        first
+    }
 
     private val viewers = MutableStateFlow(0)
     private val foreground = MutableStateFlow(true)
@@ -1083,6 +1128,7 @@ class SportsRepository @Inject constructor(
     private val cacheLoaded = MutableStateFlow(false)
 
     /** Starts the background updates (once). Called by the app as it starts. */
+    @Synchronized
     fun start() {
         if (started) return
         started = true
@@ -1096,28 +1142,10 @@ class SportsRepository @Inject constructor(
             // Reading the saved scores is a lot of work at start-up: low priority, so the screen
             // and the video come first.
             val t0 = System.currentTimeMillis()
-            // The Sports page's own leagues (yours and your region's) first, at normal speed: the
-            // background threads are busy with the guide at start-up, and reading everything there
-            // took over 20 seconds before the page had anything to show.
-            val first = runCatching {
-                val f = SportsFollows.fromJson(prefs.sportsMineJson.first())
-                val st = SportsSettings.fromJson(prefs.sportsSettingsJson.first())
-                    .copy(showInSidebar = prefs.sportsShowInSidebarNow())
-                SportsCatalog.leagues.filter { it.espnPath != null && (isMine(it, f) || SportsCatalog.shown(it, st)) }.map { it.id }.toSet()
-            }.getOrDefault(emptySet())
-            withContext(Dispatchers.IO) { runCatching { leagueData.update { it + readSavedScores(first) } } }
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val mine = SportsFollows.fromJson(prefs.sportsMineJson.first())
-                    val saved = readSavedAhead(mine)
-                    // Anything fetched meanwhile is newer than the saved copy.
-                    if (saved.isNotEmpty()) aheadData.update { saved + it }
-                    readSavedMine(mine)
-                    scope.launch(Dispatchers.IO) { runCatching { preloadSavedTables(mine) } }
-                }
-            }
+            val first = readSavedOwn()
+            scope.launch(Dispatchers.IO) { runCatching { preloadSavedTables(SportsFollows.fromJson(prefs.sportsMineJson.first())) } }
             val tFirst = System.currentTimeMillis()
-            scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) { keepPlayerFollowingReady() }
+            startPlayerFollowing()
             scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) { loadSavedTv() }
             // The other leagues' saved scores (well over a hundred files) are read when something
             // needs them (the Sports page, a Home Sports row, a followed game) or a few minutes after
@@ -4883,7 +4911,23 @@ class SportsRepository @Inject constructor(
 
     private fun safe(id: String) = id.replace(Regex("[^a-zA-Z0-9]+"), "_")
 
+    // Last in the class, so everything it touches exists. For anyone who follows something, reads the saved
+    // games once the app has drawn and nothing is playing, so the play bar has them before it is first
+    // opened. No network and no channel search here: opening the bar or Sports starts those.
+    init {
+        scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) {
+            while (!com.nuvio.tv.livetv.startup.AppSettled.settledFor(PREPARE_AFTER_HOME_MS, PREPARE_FALLBACK_MS) ||
+                watching() || com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying.value
+            ) delay(1_000)
+            if (savedFollows.first().isEmpty) return@launch
+            runCatching { readSavedOwn() }.onSuccess { startPlayerFollowing() }
+                .onFailure { Log.w(TAG, "Saved games not read ahead", it) }
+        }
+    }
+
     companion object {
+        private const val PREPARE_AFTER_HOME_MS = 3_000L
+        private const val PREPARE_FALLBACK_MS = 10_000L
         private const val TAG = "Sports"
         /** A game card must keep the highlight this long before its replays are looked for. */
         private const val WARM_DELAY_MS = 600L

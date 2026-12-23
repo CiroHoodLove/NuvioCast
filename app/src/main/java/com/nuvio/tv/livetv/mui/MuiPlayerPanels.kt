@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -61,6 +62,7 @@ internal fun MuiPlayerSheet(
     val close: () -> Unit = { open(null) }
     when (sheet) {
         PlayerSheet.GEAR -> {
+            val prefsContext = androidx.compose.ui.platform.LocalContext.current
             val recording = remember(channel.key, pb.isPlaying) { vm.recorder.activeFor(channel.key) != null }
             val subsOn = remember(channel.key, pb.isPlaying) { runCatching { vm.playback.captionsOn() }.getOrDefault(false) }
             val audioTracks = remember(channel.key, pb.isPlaying) { runCatching { vm.playback.audioTracks() }.getOrDefault(emptyList()) }
@@ -106,6 +108,12 @@ internal fun MuiPlayerSheet(
                     add { m -> MuiGearButton(Icons.Filled.Refresh, "Reload stream", m) { vm.playback.retry(); close() } }
                     add { m -> MuiGearButton(Icons.Filled.VisibilityOff, "Hide channel", m) { vm.hideChannel(channel); LiveTvNotice.show("Hidden. Bring it back from Manage visibility."); close() } }
                     add { m -> MuiGearButton(Icons.Filled.MoreHoriz, stringResource(R.string.mui_channel_options), m) { onOptions() } }
+                    add { m ->
+                        val on = com.nuvio.tv.livetv.modern.ModernPrefs.matchesOnAllChannels
+                        MuiGearButton(Icons.Filled.SportsSoccer, "Matches on all channels", m, hint = if (on) "On" else "Off") {
+                            com.nuvio.tv.livetv.modern.ModernPrefs.saveMatchesOnAllChannels(prefsContext, !on)
+                        }
+                    }
                 })
             }
         }

@@ -433,7 +433,9 @@ internal fun GearPanel(
                 val parts = BarPart.ALL
                 var firstSet = false
                 fun f(): Modifier = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
-                (parts.map { it as Any } + "reset").chunked(2).forEach { pair ->
+                val prefsContext = androidx.compose.ui.platform.LocalContext.current
+                remember { com.nuvio.tv.livetv.modern.ModernPrefs.loadLocal(prefsContext); true }
+                (parts.map { it as Any } + "matches" + "reset").chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         pair.forEach { entry ->
                             if (entry is Triple<*, *, *>) {
@@ -443,6 +445,18 @@ internal fun GearPanel(
                                     Column(Modifier.weight(1f)) {
                                         LiveText(entry.second as String, size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused))
                                         (entry.third as String?)?.let { LiveText(it, size = 10.sp, color = gearText(focused, dim = true)) }
+                                    }
+                                    Switch(on, focused)
+                                }
+                            } else if (entry == "matches") {
+                                val on = com.nuvio.tv.livetv.modern.ModernPrefs.matchesOnAllChannels
+                                GearRow(
+                                    Modifier.weight(1f),
+                                    onClick = { com.nuvio.tv.livetv.modern.ModernPrefs.saveMatchesOnAllChannels(prefsContext, !on) },
+                                ) { focused ->
+                                    Column(Modifier.weight(1f)) {
+                                        LiveText("Matches button on all channels", size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused))
+                                        LiveText("Off: sports channels only", size = 10.sp, color = gearText(focused, dim = true))
                                     }
                                     Switch(on, focused)
                                 }

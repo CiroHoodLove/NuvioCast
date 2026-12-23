@@ -30,15 +30,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -67,6 +73,7 @@ import com.nuvio.tv.livetv.sports.isMine
 import com.nuvio.tv.livetv.sports.playingEventId
 import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import kotlin.math.sign
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -209,6 +216,41 @@ private fun Modifier.playerRowGlowRoom(room: Dp): Modifier = layout { measurable
     layout(constraints.maxWidth.coerceAtMost(w), p.height) { p.place(-r, 0) }
 }
 
+private val SHIMMER_STOPS = arrayOf(
+    0f to Color.Transparent,
+    0.4f to Color.White.copy(alpha = 0.07f),
+    0.5f to Color.White.copy(alpha = 0.13f),
+    0.6f to Color.White.copy(alpha = 0.07f),
+    1f to Color.Transparent,
+)
+
+/**
+ * The position of the placeholder sweep, the same look as the app's other placeholders. It has its own
+ * clock because the shared one rests while video plays, and here video always does. It follows the frame
+ * time, so the sweep doesn't restart when one set of silhouettes takes over from another.
+ */
+@Composable
+private fun rememberBarShimmer(): State<Float>? {
+    if (!ModernPrefs.animationsOn) return null
+    val offset = remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(Unit) {
+        while (true) withFrameMillis { offset.floatValue = (it % 1_600L) / 1_600f * 3f - 1f }
+    }
+    return offset
+}
+
+/** [base] with the sweep over it; read while drawing only, so nothing recomposes. */
+private fun Modifier.barShimmer(offset: State<Float>?, base: Color): Modifier = drawWithCache {
+    val brush = Brush.linearGradient(*SHIMMER_STOPS, start = Offset.Zero, end = Offset(600f, 0f))
+    onDrawBehind {
+        drawRect(base)
+        if (offset != null) {
+            val x = offset.value * 1_000f
+            translate(left = x) { drawRect(brush, topLeft = Offset(-x, 0f), size = size) }
+        }
+    }
+}
+
 /** Lightweight header + skeleton row with the exact final height of [MuiPlayerSportsExpansion]. */
 @Composable
 internal fun MuiPlayerSportsPlaceholder() {
@@ -228,8 +270,10 @@ internal fun MuiPlayerSportsPlaceholder() {
 
 @Composable
 private fun FollowingRowSkeleton(cardW: Dp, expandedH: Dp) {
+    val shimmer = rememberBarShimmer()
     Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 18.dp),
+        // Its own layer, so the sweep redraws these silhouettes and not the whole bar.
+        Modifier.fillMaxWidth().graphicsLayer().padding(top = 18.dp, bottom = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(FOLLOWING_CARD_GAP),
     ) {
         repeat(4) {
@@ -239,11 +283,11 @@ private fun FollowingRowSkeleton(cardW: Dp, expandedH: Dp) {
                         Modifier.fillMaxWidth()
                             .height(FOLLOWING_CARD_H)
                             .clip(RoundedCornerShape(CARD_R))
-                            .background(Mui.Card)
+                            .barShimmer(shimmer, Mui.Card)
                     )
                 }
-                SkeletonLine(size = 19, strong = true, top = 10.dp, fraction = 0.72f, color = Mui.Raised)
-                SkeletonLine(size = 15, strong = false, top = 2.dp, fraction = 0.45f, color = Mui.Card)
+                SkeletonLine(size = 19, strong = true, top = 10.dp, fraction = 0.72f, color = Mui.Raised, shimmer = shimmer)
+                SkeletonLine(size = 15, strong = false, top = 2.dp, fraction = 0.45f, color = Mui.Card, shimmer = shimmer)
             }
         }
     }
@@ -251,16 +295,16 @@ private fun FollowingRowSkeleton(cardW: Dp, expandedH: Dp) {
 
 /** A bar exactly as tall as the text line it stands for, so swapping in the real card never jumps. */
 @Composable
-private fun SkeletonLine(size: Int, strong: Boolean, top: Dp, fraction: Float, color: Color) {
+private fun SkeletonLine(size: Int, strong: Boolean, top: Dp, fraction: Float, color: Color, shimmer: State<Float>?) {
     Box(Modifier.padding(top = top).fillMaxWidth(fraction)) {
         MuiText(" ", size = size, strong = strong, maxLines = 1)
-        Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).background(color))
+        Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).barShimmer(shimmer, color))
     }
 }
 
 /**
- * Play-bar Following expansion. Mounted only while expanded so [SportsViewModel] is never created
- * and [SportsRepository.setViewing] stays at 0 when closed.
+ * Play-bar Following expansion. Also built, unseen, while the football button is highlighted, so it opens
+ * with its games in it. [panelOpen] is false then, and [SportsRepository.setViewing] stays off.
  */
 @Composable
 internal fun MuiPlayerSportsExpansion(
@@ -269,16 +313,15 @@ internal fun MuiPlayerSportsExpansion(
     /** Read lazily, so moving between cards recomposes only the two cards that change. */
     focusedCardIndex: () -> Int,
     bridge: PlayerSportsBridge,
+    /** Whether the panel is open; read in effects only, so opening recomposes nothing in the row. */
+    panelOpen: () -> Boolean,
     onTuned: () -> Unit,
     onOpenGame: () -> Unit,
     sportsVm: SportsViewModel = hiltViewModel(),
 ) {
     DisposableEffect(sportsVm) {
-        sportsVm.repo.setViewing(true)
-        onDispose { sportsVm.repo.setViewing(false) }
-    }
-    LaunchedEffect(sportsVm) {
-        sportsVm.setPageQuery(PLAYER_FOLLOWING_QUERY)
+        sportsVm.repo.playerFollowingWanted.value = true
+        onDispose { sportsVm.repo.playerFollowingWanted.value = false }
     }
 
     val prepared by sportsVm.repo.playerFollowing.collectAsStateWithLifecycle()
@@ -297,21 +340,26 @@ internal fun MuiPlayerSportsExpansion(
         }
     }
 
-    // Lock card order for the duration of this expansion; refresh scores/status in place.
+    // The order is locked once the cursor is in the cards; until then the newest list shows.
     var frozenIds by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(candidates) {
-        if (frozenIds == null && candidates.isNotEmpty()) {
-            frozenIds = candidates.map { it.id }
-        }
-    }
     val displayEvents = remember(frozenIds, candidates, events, known) {
-        val ids = frozenIds ?: return@remember candidates
-        val byId = HashMap<String, SportsEvent>(ids.size * 2)
+        val byId = HashMap<String, SportsEvent>()
         for (ev in known) byId[ev.id] = ev
         for (ev in candidates) byId[ev.id] = ev
         // Live events override cached snapshots so scores and minutes update in place.
         for (ev in events) byId[ev.id] = ev
-        dedupeFollowMatches(ids.mapNotNull { byId[it] })
+        val ids = frozenIds
+        if (ids == null) {
+            candidates.map { byId[it.id] ?: it }.filter { it.state == GameState.LIVE || it.state == GameState.PRE }
+        } else {
+            dedupeFollowMatches(ids.mapNotNull { byId[it] })
+        }
+    }
+    val latestShown by rememberUpdatedState(displayEvents)
+    LaunchedEffect(Unit) {
+        snapshotFlow { focusedCardIndex() >= 0 }.collectLatest { inCards ->
+            if (inCards && frozenIds == null) frozenIds = latestShown.map { it.id }
+        }
     }
 
     val reminders = remember(follows) { follows.reminders.mapTo(HashSet()) { it.eventId } }
@@ -360,24 +408,26 @@ internal fun MuiPlayerSportsExpansion(
     val noGames = prepared != null && displayEvents.isEmpty()
     var emptyConfirmed by remember { mutableStateOf(false) }
     LaunchedEffect(noGames, loading, follows.isEmpty) {
-        if (!noGames) {
-            emptyConfirmed = false
-            return@LaunchedEffect
+        snapshotFlow { panelOpen() }.collectLatest { isOpen ->
+            if (!noGames || !isOpen) {
+                emptyConfirmed = false
+            } else if (!emptyConfirmed) {
+                if (!follows.isEmpty) delay(if (loading) EMPTY_CONFIRM_LOADING_MS else EMPTY_CONFIRM_MS)
+                emptyConfirmed = true
+            }
         }
-        if (emptyConfirmed) return@LaunchedEffect
-        if (!follows.isEmpty) delay(if (loading) EMPTY_CONFIRM_LOADING_MS else EMPTY_CONFIRM_MS)
-        emptyConfirmed = true
     }
     val showSkeleton = displayEvents.isEmpty() && !emptyConfirmed
 
-    val appear = remember { Animatable(0f) }
+    // Games already there are simply there; only games that arrive later fade in.
+    val appear = remember { Animatable(if (displayEvents.isNotEmpty()) 1f else 0f) }
     val hasCards = displayEvents.isNotEmpty()
     LaunchedEffect(hasCards) {
         if (!hasCards) {
             appear.snapTo(0f)
         } else if (!ModernPrefs.animationsOn) {
             appear.snapTo(1f)
-        } else {
+        } else if (appear.value < 1f) {
             // The cards are built while still invisible, so building them costs no frame of the fade.
             withFrameNanos { }
             withFrameNanos { }
@@ -386,6 +436,24 @@ internal fun MuiPlayerSportsExpansion(
     }
     val fadeDone by remember { derivedStateOf { appear.value >= 1f } }
     val rowState = rememberLazyListState()
+    LaunchedEffect(sportsVm) {
+        snapshotFlow { panelOpen() }.collectLatest { isOpen ->
+            if (isOpen) {
+                sportsVm.repo.setViewing(true)
+                sportsVm.setPageQuery(PLAYER_FOLLOWING_QUERY)
+                try {
+                    awaitCancellation()
+                } finally {
+                    sportsVm.repo.setViewing(false)
+                }
+            } else {
+                // A row kept between openings starts over, once the closing motion is long finished.
+                delay(400)
+                frozenIds = null
+                rowState.scrollToItem(0)
+            }
+        }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         MuiText(
