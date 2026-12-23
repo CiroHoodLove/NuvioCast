@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.animation.AnimatedVisibility
@@ -355,12 +358,18 @@ internal fun MuiPlayer(
         }.getOrDefault(false)
     }
     val bellNone = stringResource(R.string.mui7_bell_none)
+    val bellOn = stringResource(R.string.mui7_reminder_on)
+    val bellOff = stringResource(R.string.mui_player_reminder_off)
+    val userState by vm.userState.collectAsStateWithLifecycle()
+    val reminded = channel != null && upcomingShow != null &&
+        userState.reminders.any { it.channelKey == channel.key && it.startMs == upcomingShow.startMs }
+    val accentColor = Mui.accent
     val noLangs = stringResource(R.string.mui7_no_other_langs)
     // A video (a highlight or trailer), not a live channel: no EPG, no channel logo, no channel buttons,
     // and the user picks the picture quality instead.
     val isVideo = pb.channelKey?.startsWith("video:") == true
     val allMatchesLabel = stringResource(R.string.mui_player_all_matches)
-    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, sportsChannel, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup) {
+    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, sportsChannel, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup, reminded, accentColor) {
         buildList {
             add(BarAction("Back", Icons.Filled.ChevronLeft, null, false) { onExit(true) })
             if (isVideo) {
@@ -388,9 +397,13 @@ internal fun MuiPlayer(
             add(BarAction(if (pb.isPlaying) "Pause" else "Play", if (pb.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, false) { vm.playback.togglePause() })
             add(BarAction("Forward 30 seconds", Icons.Filled.Forward30, null, false) { if (isCatchup) scrubCatchup(30_000L) else vm.playback.seekBy(30_000L) })
             if (hasBackups) add(BarAction("Backup feeds", Icons.Filled.SwapHoriz, null, false) { sheet = PlayerSheet.BACKUPS })
-            add(BarAction("Remind me", Icons.Filled.Notifications, null, false) {
+            add(BarAction("Remind me", if (reminded) Icons.Filled.NotificationsActive else Icons.Filled.Notifications, if (reminded) accentColor else null, false) {
                 val c = channel
-                if (c != null && upcomingShow != null) vm.toggleReminder(c, upcomingShow) else LiveTvNotice.show(bellNone)
+                if (c != null && upcomingShow != null) {
+                    vm.toggleReminder(c, upcomingShow)
+                    LiveTvNotice.show((if (reminded) bellOff else bellOn) + " · " + upcomingShow.title)
+                } else LiveTvNotice.show(bellNone)
+                barTick++
             })
             if (sportsChannel) add(
                 BarAction(
@@ -954,36 +967,36 @@ internal val SportsSnapEasing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1.0f)
 /** Smooth deceleration glide (soft landing, no overshoot) for Following panel expand/collapse. */
 private val SportsGlideEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
 
-/** Lightweight vertical expand/collapse wrapper that unmounts Following content once collapsed. */
+/**
+ * Vertical expand/collapse for Following. While the panel grows it draws only the cheap [placeholder]; the real
+ * content (view model, lists, crests) is composed once the motion has finished, so no frame of it is lost.
+ */
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun SportsExpansionSlot(
     visible: Boolean,
     topSpace: Dp,
     horizontalPad: Dp = 0.dp,
     bottomSpace: Dp = 0.dp,
+    placeholder: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val body: @Composable () -> Unit = {
-        Box(
-            Modifier.fillMaxWidth().padding(
-                start = horizontalPad,
-                end = horizontalPad,
-                top = topSpace,
-                bottom = bottomSpace,
-            )
-        ) { content() }
-    }
+    val pad = Modifier.fillMaxWidth().padding(start = horizontalPad, end = horizontalPad, top = topSpace, bottom = bottomSpace)
     if (ModernPrefs.animationsOn) {
         AnimatedVisibility(
             visible = visible,
-            enter = expandVertically(tween(durationMillis = 340, easing = SportsGlideEasing), expandFrom = Alignment.Top) +
-                fadeIn(tween(durationMillis = 140, delayMillis = 190, easing = SportsGlideEasing), initialAlpha = 0f) +
-                slideInVertically(tween(durationMillis = 140, delayMillis = 190, easing = SportsGlideEasing)) { (it * 0.08f).toInt() },
+            enter = expandVertically(tween(durationMillis = 260, easing = SportsGlideEasing), expandFrom = Alignment.Top) +
+                fadeIn(tween(durationMillis = 160, delayMillis = 40, easing = SportsGlideEasing)),
             exit = fadeOut(tween(durationMillis = 100, easing = SportsGlideEasing)) +
                 shrinkVertically(tween(durationMillis = 260, easing = SportsGlideEasing), shrinkTowards = Alignment.Top),
-        ) { body() }
+        ) {
+            var ready by remember { mutableStateOf(false) }
+            val settled = transition.currentState == EnterExitState.Visible
+            LaunchedEffect(settled) { if (settled) ready = true }
+            Box(pad) { if (ready) content() else placeholder() }
+        }
     } else if (visible) {
-        body()
+        Box(pad) { content() }
     }
 }
 
@@ -1321,36 +1334,14 @@ private fun BarButton(
     val tint = if (on) Mui.onAccent else (a.tint ?: Mui.Text)
     val h = if (flat) 44.dp else 50.dp
     if (a.expandedPill) {
-        val pillFg = Mui.onAccent
-        val ringColor = Mui.accent
+        val pillFg = fg
+        val pillBg = if (on) Mui.accent else if (flat) Color.Transparent else Mui.Raised
         val maxMod = if (maxPillWidth != null) Modifier.widthIn(max = maxPillWidth) else Modifier
         Row(
             Modifier.height(h)
                 .then(maxMod)
-                .then(
-                    if (on) Modifier.zIndex(1f).drawWithContent {
-                        drawContent()
-                        val g = 2.dp.toPx()
-                        val sw = 2.5.dp.toPx()
-                        val r = size.height / 2f
-                        drawRoundRect(
-                            color = Color(0xFF0D0D0D),
-                            topLeft = Offset(-g / 2f, -g / 2f),
-                            size = Size(size.width + g, size.height + g),
-                            cornerRadius = CornerRadius(r + g / 2f),
-                            style = Stroke(g),
-                        )
-                        val off = g + sw / 2f
-                        drawRoundRect(
-                            color = ringColor,
-                            topLeft = Offset(-off, -off),
-                            size = Size(size.width + off * 2f, size.height + off * 2f),
-                            cornerRadius = CornerRadius(r + off),
-                            style = Stroke(sw),
-                        )
-                    } else Modifier
-                )
-                .background(ringColor, RoundedCornerShape(50))
+                .clip(RoundedCornerShape(50))
+                .background(pillBg)
                 .padding(start = 14.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.activity.compose.BackHandler
@@ -661,7 +663,9 @@ internal fun MuiSportsScreen(
     }
 
     fixFor?.let { ev ->
-        MuiFixChannel(vm, ev, matches[ev.id].orEmpty(), onClose = { fixFor = null })
+        HoldFocus(ev.id) {
+            MuiFixChannel(vm, ev, matches[ev.id].orEmpty(), onClose = { fixFor = null })
+        }
     }
     if (editLeaguesOpen) {
         MuiEditLeaguesMenu(vm, settings, follows, onClose = { editLeaguesOpen = false })
@@ -670,6 +674,29 @@ internal fun MuiSportsScreen(
 }
 
 // ------------------------------------------------------------------ small pieces
+
+/** Keeps the D-pad inside an overlay: focuses its first control and takes focus back if it is ever lost. */
+@Composable
+private fun HoldFocus(key: Any, content: @Composable () -> Unit) {
+    val requester = remember(key) { FocusRequester() }
+    var inside by remember(key) { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize()
+            .onFocusChanged { inside = it.hasFocus }
+            .focusRequester(requester)
+            .focusProperties { exit = { FocusRequester.Cancel } }
+            .focusGroup()
+    ) { content() }
+    LaunchedEffect(key) {
+        androidx.compose.runtime.snapshotFlow { inside }.collectLatest { has ->
+            var tries = 0
+            while (!has && !inside && tries++ < 60) {
+                delay(60)
+                if (!inside) runCatching { requester.requestFocus() }
+            }
+        }
+    }
+}
 
 /** The order you gave the sports in the top bar (kept on this device). */
 /** Keys in the hidden set for the two fixed pills (sports are kept by their enum name). */
@@ -1320,6 +1347,183 @@ private fun MyRows(
     }
 }
 
+private val CLOCK_WITH_SUFFIX = Regex("(\\d{1,2}:\\d{2})[\\s\u00a0\u202f]*([^\\d\\s\u00a0\u202f]{1,5})")
+
+/** Same ease for the focused card and the neighbours that make room for it. */
+internal const val CARD_EXPAND_MS = 220
+internal val CardExpandEasing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
+
+/** Everything the card picture depends on. Focus is not here, so moving the cursor skips recomposing it. */
+@androidx.compose.runtime.Immutable
+private data class MatchFace(
+    val ev: SportsEvent, val use24h: Boolean, val hideScores: Boolean, val showScore: Boolean,
+    val ignorePause: Boolean, val allowArt: Boolean, val reminded: Boolean, val watching: Boolean,
+    val width: Dp, val height: Dp,
+)
+
+@Composable
+private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: Boolean) {
+    val (ev, use24h, hideScores, showScore, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight) = face
+    val league = SportsCatalog.league(ev.leagueId)
+    val sport = league?.sport ?: Sport.OTHER
+    val sides = ev.ordered(sport)
+    val two = sides.size == 2
+    val official = officialLeagueColor(league)
+    // Tennis players have no crests (the feed gives a flag at best): the card is drawn as the tournament's, with both names.
+    val crests = two && sport != Sport.TENNIS
+    val c1 = if (crests) rememberTeamPaint(sides[0].team) else official
+    val c2 = if (crests) rememberTeamPaint(sides[1].team) else companion(official)
+    val logo = rememberLeagueLogo(league)
+    val logo = rememberLeagueLogo(league)
+    val vsWord = stringResource(R.string.mui_sports_vs)
+    // A real poster or fanart from TheSportsDB for events that have no crests to draw; until it is known (or when there is none) the drawn card stays.
+    val art = if (allowArt) rememberEventArt(ev, league) else null
+    val cardImage = art?.cardImage
+    var imageOk by remember(cardImage) { mutableStateOf(true) }
+    val showImage = cardImage != null && imageOk
+    // The design picked in Sports settings. Gradient (the default) is the v8.3 card, untouched; the others draw their own
+    // background and place the crests by their own values (MuiCardMath.kt). Games without two crests keep the gradient.
+    val style = CardStyles.current
+    val look = CardLook.cfg(style)
+    val cw = cardWidth
+    val ch = cardHeight
+    val liveMinute = if (showScore && ev.state == GameState.LIVE && !hideScores && ev.source != EventSource.GUIDE) {
+        ev.status?.trim()?.takeIf { it.isNotEmpty() && !it.equals("LIVE", ignoreCase = true) }
+    } else null
+    val centreText = if (showScore && two) {
+        when {
+            ev.state == GameState.LIVE && ev.hasScore && !hideScores -> "${sides[0].score} – ${sides[1].score}"
+            ev.state == GameState.PRE && ev.hasTime -> startLabel(ev, use24h)
+            ev.state == GameState.LIVE -> null
+            ev.hasScore && !hideScores -> "${sides[0].score} – ${sides[1].score}"
+            ev.hasTime -> startLabel(ev, use24h)
+            else -> null
+        }
+    } else null
+        Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(CARD_R)).background(Mui.Raised)
+                .let { if (!crests) it.sportsGradient(c1, c2) else it }
+        ) {
+            if (crests && !showImage) MatchCardArt(style, c1, c2, sides[0].team, sides[1].team, Modifier.fillMaxSize())
+            if (showImage && cardImage != null) {
+                val ctx = LocalContext.current
+                coil3.compose.SubcomposeAsyncImage(
+                    model = remember(cardImage) { artRequest(ctx, cardImage, 640, 360) },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    // A tall poster is cropped from the top, where its title usually is.
+                    alignment = if (cardImage == art?.poster) Alignment.TopCenter else Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = { MuiShimmer(rememberShimmerPhase(), Modifier.fillMaxSize(), RoundedCornerShape(CARD_R)) },
+                    onError = { imageOk = false },
+                    error = {},
+                )
+                // A soft shade at the top keeps the LIVE tag and the league mark readable on any picture.
+                Box(Modifier.fillMaxWidth().height(58.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
+            } else if (meshGlow && ModernPrefs.cardGradient && ModernPrefs.scaleOn) MeshGlow(c1, c2)
+            if (watching) {
+                PlayerCardStatusPill(
+                    isWatching = true,
+                    pulseAlpha = pulseAlpha,
+                    modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.065f),
+                )
+            } else if (ev.state == GameState.LIVE) {
+                PlayerCardStatusPill(
+                    isWatching = false,
+                    pulseAlpha = pulseAlpha,
+                    modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.065f),
+                )
+            }
+            if (reminded) Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(ch * 0.07f).size(ch * 0.14f))
+            // The league mark: symbol-only match-card PNG, centred 17% down, 19% of the card's height.
+            val markDensity = LocalDensity.current
+            val markSize = with(markDensity) { (ch * 0.19f).roundToPx().coerceAtLeast(1).toDp() }
+            val markOffsetY = with(markDensity) { (ch * 0.17f - markSize / 2f).roundToPx().toDp() }
+            val markMod = Modifier.align(Alignment.TopCenter).offset(y = markOffsetY)
+            if (league != null && SportsMatchMarks.hasSpec(league.id)) {
+                MatchCardLeagueMark(league, logo, markSize, markMod)
+            } else if (logo != null) {
+                MuiLeagueMark(logo, markSize, markMod, fallbackText = league?.short)
+            } else if (league != null) {
+                MuiText(league.short, size = 13, weight = FontWeight.Black, modifier = Modifier.align(Alignment.TopCenter).offset(y = ch * 0.17f - 9.dp))
+            }
+            if (showImage) Unit
+            else if (crests) {
+                val crest = if (showScore) ch * 0.48f else ch * look.crest.toFloat()
+                val spread = if (showScore) 0.34f else look.cgap.toFloat() * 0.5f
+                val crestY = if (showScore) ch * 0.58f else ch * 0.555f
+                val shade = look.halo.toFloat()
+                if (centreText != null || liveMinute != null) {
+                    // 6 dp clear of each crest, whatever the text.
+                    val lane = (cw * (spread * 2f) - crest - 12.dp).coerceAtLeast(36.dp)
+                    val density = LocalDensity.current
+                    val bigSp = with(density) { (ch * 0.23f).toSp() }.value.toInt()
+                    val smallSp = with(density) { (ch * 0.10f).toSp() }.value.toInt().coerceAtLeast(11)
+                    Box(
+                        Modifier.align(Alignment.TopCenter).offset(y = crestY - ch * 0.21f).width(lane).height(ch * 0.42f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(Modifier.softTextShade(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (centreText != null) {
+                                // "1:30 AM" reads as a big 1:30 with a small AM under it, so it needn't be shrunk.
+                                val clock = CLOCK_WITH_SUFFIX.matchEntire(centreText)
+                                val main = clock?.groupValues?.get(1) ?: centreText.replace(" – ", "\u2009–\u2009")
+                                Box(Modifier.shrinkToWidth(lane)) { MuiText(main, size = bigSp, weight = FontWeight.Black, maxLines = 1) }
+                                if (clock != null) MuiText(clock.groupValues[2], size = smallSp, weight = FontWeight.Bold, maxLines = 1)
+                            }
+                            if (liveMinute != null) Box(Modifier.shrinkToWidth(lane)) {
+                                MuiText(liveMinute, size = smallSp, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC), maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f - spread) - crest / 2f, y = crestY - crest / 2f)) { MuiTeamLogo(sides[0].team, crest, halo = true, haloAlpha = shade, ignorePause = ignorePause) }
+                Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f + spread) - crest / 2f, y = crestY - crest / 2f)) { MuiTeamLogo(sides[1].team, crest, halo = true, haloAlpha = shade, ignorePause = ignorePause) }
+            } else {
+                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = if (watching) 36.dp else 34.dp), verticalArrangement = Arrangement.Center) {
+                    if (two) {
+                        MuiText(sides[0].team.name, size = 20, weight = FontWeight.Bold, maxLines = 1)
+                        if (centreText != null) {
+                            MuiText(centreText, size = 14, weight = FontWeight.Bold)
+                        } else if (!showScore) {
+                            MuiText(vsWord, size = 14, color = Color(0xFFE6E8EC))
+                        }
+                        MuiText(sides[1].team.name, size = 20, weight = FontWeight.Bold, maxLines = 1)
+                    } else {
+                        MuiText(ev.title, size = 22, weight = FontWeight.Bold, maxLines = 2)
+                        if (!ev.subtitle.isNullOrBlank()) MuiText(ev.subtitle, size = 15, color = Color(0xFFE6E8EC))
+                    }
+                    if (liveMinute != null) {
+                        Spacer(Modifier.height(4.dp))
+                        MuiText(liveMinute, size = 12, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC))
+                    }
+                }
+            }
+        }
+}
+
+/** A soft, faded pool of shade centred behind the text (no offset, no hard edge, no per-frame blur). */
+private fun Modifier.softTextShade(): Modifier = drawWithCache {
+    val centre = Offset(size.width / 2f, size.height / 2f)
+    val r = (size.height * 0.8f).coerceAtLeast(1f)
+    val brush = Brush.radialGradient(
+        listOf(Color.Black.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.18f), Color.Transparent),
+        center = centre, radius = r,
+    )
+    onDrawBehind {
+        scale(scaleX = (size.width * 0.8f / r).coerceAtLeast(1f), scaleY = 1f, pivot = centre) { drawCircle(brush, r, centre) }
+    }
+}
+
+/** Shrinks text that would be wider than [max] instead of letting it reach the crests. */
+private fun Modifier.shrinkToWidth(max: Dp): Modifier = layout { measurable, _ ->
+    val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+    val maxPx = max.roundToPx()
+    val w = minOf(p.width, maxPx)
+    val k = if (p.width > maxPx) maxPx.toFloat() / p.width else 1f
+    layout(w, p.height) { p.placeWithLayer((w - p.width) / 2, 0) { scaleX = k; scaleY = k } }
+}
+
 /**
  * A game as the design's card: both team colours blended across (taken from the crests), the white
  * league mark on top, both crests, a LIVE tag while it is on; the name and the time and channel sit
@@ -1350,12 +1554,6 @@ internal fun MuiMatchCard(
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
     val two = sides.size == 2
-    val official = officialLeagueColor(league)
-    // Tennis players have no crests (the feed gives a flag at best): the card is drawn as the tournament's, with both names.
-    val crests = two && sport != Sport.TENNIS
-    val c1 = if (crests) rememberTeamPaint(sides[0].team) else official
-    val c2 = if (crests) rememberTeamPaint(sides[1].team) else companion(official)
-    val logo = rememberLeagueLogo(league)
     val vsWord = stringResource(R.string.mui_sports_vs)
     val atWord = stringResource(R.string.mui_sports_at)
     val caption = if (two) "${sides[0].team.name} ${if (sport.homeFirst) vsWord else atWord} ${sides[1].team.name}" else ev.title
@@ -1373,137 +1571,11 @@ internal fun MuiMatchCard(
         else -> startLabel(ev, use24h)
     }
     val sub = listOfNotNull(time, channelName).joinToString(" · ")
-    // A real poster or fanart from TheSportsDB for events that have no crests to draw; until it is known (or when there is none) the drawn card stays.
-    val art = if (allowArt) rememberEventArt(ev, league) else null
-    val cardImage = art?.cardImage
-    var imageOk by remember(cardImage) { mutableStateOf(true) }
-    val showImage = cardImage != null && imageOk
-    // The design picked in Sports settings. Gradient (the default) is the v8.3 card, untouched; the others draw their own
-    // background and place the crests by their own values (MuiCardMath.kt). Games without two crests keep the gradient.
-    val style = CardStyles.current
-    val look = CardLook.cfg(style)
-    val cw = cardWidth
-    val ch = cardHeight
-    val liveMinute = if (showScore && ev.state == GameState.LIVE && !hideScores && ev.source != EventSource.GUIDE) {
-        ev.status?.trim()?.takeIf { it.isNotEmpty() && !it.equals("LIVE", ignoreCase = true) }
-    } else null
-    val centreText = if (showScore && two) {
-        when {
-            ev.state == GameState.LIVE && ev.hasScore && !hideScores -> "${sides[0].score} – ${sides[1].score}"
-            ev.state == GameState.PRE && ev.hasTime -> startLabel(ev, use24h)
-            ev.state == GameState.LIVE -> null
-            ev.hasScore && !hideScores -> "${sides[0].score} – ${sides[1].score}"
-            ev.hasTime -> startLabel(ev, use24h)
-            else -> null
-        }
-    } else null
-    val cardContent: @Composable (focused: Boolean) -> Unit = { focused ->
-        Box(
-            Modifier.fillMaxSize().clip(RoundedCornerShape(CARD_R)).background(Mui.Raised)
-                .let { if (!crests) it.sportsGradient(c1, c2) else it }
-        ) {
-            if (crests && !showImage) MatchCardArt(style, c1, c2, sides[0].team, sides[1].team, Modifier.fillMaxSize())
-            if (showImage && cardImage != null) {
-                val ctx = LocalContext.current
-                coil3.compose.SubcomposeAsyncImage(
-                    model = remember(cardImage) { artRequest(ctx, cardImage, 640, 360) },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    // A tall poster is cropped from the top, where its title usually is.
-                    alignment = if (cardImage == art?.poster) Alignment.TopCenter else Alignment.Center,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { MuiShimmer(rememberShimmerPhase(), Modifier.fillMaxSize(), RoundedCornerShape(CARD_R)) },
-                    onError = { imageOk = false },
-                    error = {},
-                )
-                // A soft shade at the top keeps the LIVE tag and the league mark readable on any picture.
-                Box(Modifier.fillMaxWidth().height(58.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
-            } else if (manualFocused == null && focused && ModernPrefs.cardGradient && ModernPrefs.scaleOn) MeshGlow(c1, c2)
-            if (watching) {
-                PlayerCardStatusPill(
-                    isWatching = true,
-                    pulseAlpha = pulseAlpha,
-                    modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.065f),
-                )
-            } else if (ev.state == GameState.LIVE) {
-                PlayerCardStatusPill(
-                    isWatching = false,
-                    pulseAlpha = pulseAlpha,
-                    modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.065f),
-                )
-            }
-            if (reminded) Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(ch * 0.07f).size(ch * 0.14f))
-            // The league mark: symbol-only match-card PNG, centred 17% down, 19% of the card's height.
-            val markDensity = LocalDensity.current
-            val markSize = with(markDensity) { (ch * 0.19f).roundToPx().coerceAtLeast(1).toDp() }
-            val markOffsetY = with(markDensity) { (ch * 0.17f - markSize / 2f).roundToPx().toDp() }
-            val markMod = Modifier.align(Alignment.TopCenter).offset(y = markOffsetY)
-            if (league != null && SportsMatchMarks.hasSpec(league.id)) {
-                MatchCardLeagueMark(league, logo, markSize, markMod)
-            } else if (logo != null) {
-                MuiLeagueMark(logo, markSize, markMod, fallbackText = league?.short)
-            } else if (league != null) {
-                MuiText(league.short, size = 13, weight = FontWeight.Black, modifier = Modifier.align(Alignment.TopCenter).offset(y = ch * 0.17f - 9.dp))
-            }
-            if (showImage) Unit
-            else if (crests) {
-                val crest = if (showScore) ch * 0.53f else ch * look.crest.toFloat()
-                val spread = if (showScore) 0.33f else look.cgap.toFloat() * 0.5f
-                val crestY = if (showScore) ch * 0.58f else ch * 0.555f
-                val shade = look.halo.toFloat()
-                Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f - spread) - crest / 2f, y = crestY - crest / 2f)) { MuiTeamLogo(sides[0].team, crest, halo = true, haloAlpha = shade, ignorePause = ignorePause) }
-                Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f + spread) - crest / 2f, y = crestY - crest / 2f)) { MuiTeamLogo(sides[1].team, crest, halo = true, haloAlpha = shade, ignorePause = ignorePause) }
-                if (centreText != null || liveMinute != null) {
-                    val laneW = (cw * (spread * 2f) - crest - 4.dp).coerceAtLeast(60.dp)
-                    val centreSize = (ch.value * when {
-                        centreText == null -> 0.13f
-                        centreText.length >= 7 -> 0.132f
-                        centreText.length >= 6 -> 0.148f
-                        else -> 0.175f
-                    }).toInt().coerceAtLeast(13)
-                    Column(
-                        Modifier.align(Alignment.TopCenter)
-                            .offset(y = crestY - ch * 0.21f)
-                            .width(laneW)
-                            .height(ch * 0.42f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        if (centreText != null) {
-                            ShadowedCentreText(centreText, sizeSp = centreSize, weight = FontWeight.Black)
-                        }
-                        if (liveMinute != null) {
-                            if (centreText != null) Spacer(Modifier.height(2.dp))
-                            ShadowedCentreText(liveMinute, sizeSp = (ch.value * 0.095f).toInt().coerceAtLeast(11), weight = FontWeight.Bold, color = Color(0xFFE6E8EC))
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = if (watching) 36.dp else 34.dp), verticalArrangement = Arrangement.Center) {
-                    if (two) {
-                        MuiText(sides[0].team.name, size = 20, weight = FontWeight.Bold, maxLines = 1)
-                        if (centreText != null) {
-                            ShadowedCentreText(centreText, sizeSp = 14, weight = FontWeight.Bold)
-                        } else if (!showScore) {
-                            MuiText(vsWord, size = 14, color = Color(0xFFE6E8EC))
-                        }
-                        MuiText(sides[1].team.name, size = 20, weight = FontWeight.Bold, maxLines = 1)
-                    } else {
-                        MuiText(ev.title, size = 22, weight = FontWeight.Bold, maxLines = 2)
-                        if (!ev.subtitle.isNullOrBlank()) MuiText(ev.subtitle, size = 15, color = Color(0xFFE6E8EC))
-                    }
-                    if (liveMinute != null) {
-                        Spacer(Modifier.height(4.dp))
-                        ShadowedCentreText(liveMinute, sizeSp = 12, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC))
-                    }
-                }
-            }
-        }
-    }
+    val face = MatchFace(ev, use24h, hideScores, showScore, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight)
     var cardFocused by remember { mutableStateOf(false) }
     val isExpanded = manualFocused ?: cardFocused
     val focusScaleSpec = remember(ModernPrefs.animationsOn) {
-        if (ModernPrefs.animationsOn) tween<Float>(140, easing = SportsSnapEasing) else snap()
+        if (ModernPrefs.animationsOn) tween<Float>(CARD_EXPAND_MS, easing = CardExpandEasing) else snap()
     }
     val focusScale by animateFloatAsState(if (isExpanded) 1.08f else 1f, focusScaleSpec, label = "matchCardScale")
     val cardBox: @Composable (Modifier) -> Unit = { boxMod ->
@@ -1511,8 +1583,10 @@ internal fun MuiMatchCard(
             .zIndex(if (isExpanded) 1f else 0f)
             .graphicsLayer { scaleX = focusScale; scaleY = focusScale }
         if (manualFocused == null) {
-            MuiFocusBox(scaledMod.onFocusChanged { cardFocused = it.hasFocus }, shape = RoundedCornerShape(CARD_R), scale = 1f, glow = true, onClick = onClick) { focused ->
-                cardContent(focused)
+            Box(scaledMod.onFocusChanged { cardFocused = it.hasFocus }) {
+            MuiFocusBox(Modifier.fillMaxSize(), shape = RoundedCornerShape(CARD_R), scale = 1f, glow = true, onClick = onClick) { focused ->
+                MatchCardFace(face, pulseAlpha, meshGlow = focused)
+            }
             }
         } else {
             val ringColor = Mui.accent
@@ -1562,7 +1636,7 @@ internal fun MuiMatchCard(
                     .focusProperties { canFocus = false }
                     .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             ) {
-                cardContent(manualFocused)
+                MatchCardFace(face, pulseAlpha, meshGlow = false)
             }
         }
     }
@@ -3118,27 +3192,29 @@ private fun PlayerCardStatusPill(
     modifier: Modifier = Modifier,
 ) {
     // Soft half-faded dark red fill so the card's split gradient bleeds through subtly.
-    val pillBg = Color(0x90300308)
-    val dotColor = Color(0xFFFF4545)
-    val glowColor = Color(0xFFFF2A2A)
+    val pillBg = Color(0x8C8B0000)
+    val dotColor = Color(0xFFE5484D)
+    val glowColor = Color(0xFFD6262B)
     Row(
         modifier
+            .graphicsLayer()
             .height(26.dp)
             .background(pillBg, RoundedCornerShape(50))
-            .padding(start = if (isWatching) 7.dp else 9.dp, end = 10.dp),
+            .padding(start = if (isWatching) 5.dp else 6.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isWatching) 4.dp else 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isWatching) 2.dp else 3.dp),
     ) {
         // Apply pulse alpha directly inside Canvas draw calls (no graphicsLayer alpha = no offscreen square clip).
-        Box(Modifier.size(if (isWatching) 16.dp else 10.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (isWatching) 20.dp else 16.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val a = pulseAlpha?.value ?: 1f
                 val pulsedDot = dotColor.copy(alpha = a)
                 val c = Offset(size.width / 2f, size.height / 2f)
-                val glowR = (if (isWatching) 12.dp else 10.dp).toPx()
+                // The glow ends inside its own box, so nothing can cut it square.
+                val glowR = size.minDimension / 2f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glowColor.copy(alpha = 0.70f * a), glowColor.copy(alpha = 0.16f * a), Color.Transparent),
+                        colors = listOf(glowColor.copy(alpha = 0.55f * a), glowColor.copy(alpha = 0.18f * a), Color.Transparent),
                         center = c,
                         radius = glowR,
                     ),
@@ -3164,41 +3240,8 @@ private fun PlayerCardStatusPill(
             if (isWatching) "ON" else "LIVE",
             size = 11,
             strong = true,
-            color = if (isWatching) Color.White else dotColor,
+            color = if (isWatching) Color.White else Color(0xFFFFD6D6),
             maxLines = 1,
         )
     }
-}
-
-@Composable
-private fun ShadowedCentreText(
-    text: String,
-    sizeSp: Int,
-    weight: FontWeight = FontWeight.Black,
-    color: Color = Color.White,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalDensity.current
-    val shadow = remember(density) {
-        with(density) {
-            Shadow(
-                color = Color.Black.copy(alpha = 0.50f),
-                offset = Offset(0f, 1.5.dp.toPx()),
-                blurRadius = 4.dp.toPx(),
-            )
-        }
-    }
-    Text(
-        text = text,
-        modifier = modifier,
-        maxLines = 1,
-        textAlign = TextAlign.Center,
-        // Inherit LocalTextStyle so the app's match-card font family matches the game page drawer.
-        style = LocalTextStyle.current.copy(
-            color = color,
-            fontSize = sizeSp.sp,
-            fontWeight = weight,
-            shadow = shadow,
-        ),
-    )
 }

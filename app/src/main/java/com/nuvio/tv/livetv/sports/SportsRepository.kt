@@ -4166,7 +4166,33 @@ class SportsRepository @Inject constructor(
         known.value.filter(::mine).distinctBy { dedupeKey(it) }.sortedBy { it.startMs }
     }
 
-    suspend fun teams(league: League): List<TeamInfo> = withContext(Dispatchers.IO) {
+    /**
+     * The teams to follow inside a competition. A super cup only ever holds two to four clubs, often none before
+     * they qualify, so it offers its country's top flight (UEFA and CAF: the Champions League). Other cups do
+     * that only when no feed lists their own teams.
+     */
+    suspend fun teams(league: League): List<TeamInfo> {
+        if (SUPER_CUP_ID.containsMatchIn(league.id)) {
+            val clubs = topFlightTeams(league)
+            if (clubs.isNotEmpty()) return clubs
+        }
+        return ownTeams(league).ifEmpty { if (CUP_ID.containsMatchIn(league.id)) topFlightTeams(league) else emptyList() }
+    }
+
+    private suspend fun topFlightTeams(league: League): List<TeamInfo> {
+        if (league.women || !league.id.startsWith("soccer/")) return emptyList()
+        val parentId = when (val code = league.id.substringAfter('/').substringBefore('.')) {
+            "uefa", "caf" -> "soccer/$code.champions"
+            else -> "soccer/$code.1"
+        }
+        if (parentId == league.id) return emptyList()
+        return SportsCatalog.league(parentId)?.let { ownTeams(it) }.orEmpty()
+    }
+
+    private val SUPER_CUP_ID = Regex("super_?cup|supercopa|supercoppa|supertaca|shield|charity|campeon_campeones")
+    private val CUP_ID = Regex("cup|copa|coppa|pokal|taca|super|shield|charity")
+
+    private suspend fun ownTeams(league: League): List<TeamInfo> = withContext(Dispatchers.IO) {
         if (league.id.startsWith("tsdb/")) {
             if (tsdbTeams[league.id] == null) runCatching { feeds.footballIndexRaw() }.getOrNull()?.let { raw ->
                 if (applyTsdbIndex(raw)) {

@@ -1760,18 +1760,23 @@ private fun PlaybackNavHost(
                     }
                 }
             } else {
+                // Sports from Live TV. Never restore a saved Sports stack here: opened from Sports, Live TV sits
+                // on top of it, and restoring that pair showed Sports in place of Live TV.
+                val openSports: () -> Unit = {
+                    if (!navController.popBackStack(Screen.Sports.route, inclusive = false)) {
+                        navController.clearBackStack(Screen.Sports.route)
+                        navController.navigate(Screen.Sports.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
                 com.nuvio.tv.livetv.mui.MuiLiveTvScreen(
                     onOpenSettings = { navController.navigate(Screen.LiveTvSettings.route) },
                     onOpenRecordings = { navController.navigate(Screen.Recordings.route) { launchSingleTop = true } },
                     onOpenMultiview = { navController.navigate(Screen.LiveTvMultiview.route) { launchSingleTop = true } },
                     reserveNavPill = hideBuiltInHeaders,
-                    onOpenSports = {
-                        navController.navigate(Screen.Sports.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onOpenSports = openSports,
                     onFindInNuvio = { navController.navigate(Screen.Search.route) { launchSingleTop = true } },
                     onOpenNuvioTitle = { t ->
                         navController.navigate(
@@ -1786,13 +1791,7 @@ private fun PlaybackNavHost(
                             navController.navigate(route) { launchSingleTop = true }
                         }
                     },
-                    onReturnToSports = {
-                        navController.navigate(Screen.Sports.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onReturnToSports = openSports,
                 )
             }
         }
@@ -1897,7 +1896,15 @@ private fun PlaybackNavHost(
                     },
                     onReturnTo = { route ->
                         if (route == com.nuvio.tv.livetv.sports.SportsLaunch.LIVE_FULLSCREEN) {
-                            com.nuvio.tv.livetv.sports.openLiveTvFullscreen(navController)
+                            // Back from a game page opened in full screen: Live TV replaces Sports, never sits on it.
+                            com.nuvio.tv.livetv.ui.LiveTvFullscreen.request()
+                            if (!navController.popBackStack(Screen.LiveTv.route, inclusive = false)) {
+                                navController.navigate(Screen.LiveTv.route) {
+                                    popUpTo(Screen.Sports.route) { inclusive = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
                         } else if (route == Screen.LiveTvMultiview.route || route == Screen.SportsMultiview.route) {
                             // Multiview is still under this page: go back to it, the pages beneath stay as they were.
                             if (!navController.popBackStack(route, inclusive = false)) {

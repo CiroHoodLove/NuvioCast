@@ -221,22 +221,19 @@ private fun FollowingRowSkeleton(cardW: Dp, expandedH: Dp) {
                             .background(Mui.Card)
                     )
                 }
-                Box(
-                    Modifier.padding(top = 10.dp)
-                        .fillMaxWidth(0.72f)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Mui.Raised)
-                )
-                Box(
-                    Modifier.padding(top = 6.dp)
-                        .fillMaxWidth(0.45f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Mui.Card)
-                )
+                SkeletonLine(size = 19, strong = true, top = 10.dp, fraction = 0.72f, color = Mui.Raised)
+                SkeletonLine(size = 15, strong = false, top = 2.dp, fraction = 0.45f, color = Mui.Card)
             }
         }
+    }
+}
+
+/** A bar exactly as tall as the text line it stands for, so swapping in the real card never jumps. */
+@Composable
+private fun SkeletonLine(size: Int, strong: Boolean, top: Dp, fraction: Float, color: Color) {
+    Box(Modifier.padding(top = top).fillMaxWidth(fraction)) {
+        MuiText(" ", size = size, strong = strong, maxLines = 1)
+        Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).background(color))
     }
 }
 
@@ -305,22 +302,26 @@ internal fun MuiPlayerSportsExpansion(
     }
     val pulseAlpha = rememberLivePulseAlpha(displayEvents.any { it.id == watchingId || it.state == GameState.LIVE })
     val liveTvLabel = stringResource(R.string.mui_live_tv)
+    // The same fixture can be listed under another provider's id, which is where its channel may be matched.
+    val channelByEvent = remember(displayEvents, matches) {
+        displayEvents.associate { ev ->
+            ev.id to (matches[ev.id]?.firstOrNull()?.channel
+                ?: (events + known).firstNotNullOfOrNull { other ->
+                    if (other.id != ev.id && sameMatch(other, ev)) matches[other.id]?.firstOrNull()?.channel else null
+                })
+        }
+    }
     val pickEvent: (SportsEvent) -> Unit = { ev ->
         val latest = sportsVm.eventById(ev.id) ?: ev
-        val best = if (latest.state == GameState.POST) null else {
-            sportsVm.repo.bestChannel(latest.id)
-                ?: matches[latest.id]?.firstOrNull()
-                ?: matches[ev.id]?.firstOrNull()
-        }
-        if (best != null) {
-            SportsLaunch.pickGame(latest.id, best.channel.key)
-            liveVm.preview(best.channel)
+        val target = if (latest.state == GameState.POST) null
+            else sportsVm.repo.bestChannel(latest.id)?.channel ?: channelByEvent[ev.id]
+        // Tune in place whenever the game has a channel; the game page only when it has none.
+        if (target != null) {
+            SportsLaunch.pickGame(latest.id, target.key)
+            liveVm.preview(target)
             onTuned()
         } else {
-            SportsLaunch.openEvent(
-                latest.id,
-                SportsLaunch.Origin(SportsLaunch.LIVE_FULLSCREEN, liveTvLabel),
-            )
+            SportsLaunch.openEvent(latest.id, SportsLaunch.Origin(SportsLaunch.LIVE_FULLSCREEN, liveTvLabel))
             onOpenGame()
         }
     }
@@ -364,7 +365,7 @@ internal fun MuiPlayerSportsExpansion(
             val expandedH = FOLLOWING_CARD_H * FOCUS_EXPAND_RATIO
             val shiftPx = with(LocalDensity.current) { (cardW * (FOCUS_EXPAND_RATIO - 1f) * 0.55f).toPx() }
             val shiftSpec = remember(ModernPrefs.animationsOn) {
-                if (ModernPrefs.animationsOn) tween<Float>(140, easing = SportsSnapEasing) else snap()
+                if (ModernPrefs.animationsOn) tween<Float>(CARD_EXPAND_MS, easing = CardExpandEasing) else snap()
             }
             when {
                 showSkeleton -> {
@@ -403,7 +404,7 @@ internal fun MuiPlayerSportsExpansion(
                                 now = now,
                                 use24h = use24h,
                                 hideScores = settings.hideScores,
-                                channelName = matches[ev.id]?.firstOrNull()?.channel?.name,
+                                channelName = channelByEvent[ev.id]?.name,
                                 modifier = Modifier.width(cardW)
                                     .zIndex(if (isFocused) 1f else 0f)
                                     .graphicsLayer { translationX = animTx },

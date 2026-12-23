@@ -1,5 +1,18 @@
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.livetv.mui.MuiTheme
+import com.nuvio.tv.livetv.mui.MuiText
+import com.nuvio.tv.livetv.mui.Mui
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -155,22 +168,30 @@ fun LiveTvLoadingHost(navController: NavController) {
         com.nuvio.tv.livetv.record.LiveTvNotice.clear(n)
     }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        // The text is kept while the pill leaves, so it never fades out empty.
+        var noticeText by remember { mutableStateOf("") }
+        notice?.let { noticeText = it.text }
         AnimatedVisibility(
             visible = notice != null,
-            enter = fadeIn(), exit = fadeOut(),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            LiveText(
-                notice?.text.orEmpty(),
-                modifier = Modifier
-                    .padding(bottom = 64.dp, start = 48.dp, end = 48.dp)
-                    .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
-                    .border(1.dp, NuvioTheme.colors.Border, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                color = Color.White,
-                size = 15.sp,
-                maxLines = 3
-            )
+            MuiTheme {
+                Row(
+                    Modifier
+                        .padding(bottom = 40.dp, start = 48.dp, end = 48.dp)
+                        .background(Mui.Panel, RoundedCornerShape(50))
+                        .padding(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(30.dp).background(Mui.accent, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Info, null, tint = Mui.onAccent, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    MuiText(noticeText, size = 15, weight = FontWeight.SemiBold, color = Mui.Text, maxLines = 3, modifier = Modifier.weight(1f, fill = false))
+                }
+            }
         }
         AnimatedVisibility(visible = busy && !playing, enter = fadeIn(), exit = fadeOut()) {
             Row(

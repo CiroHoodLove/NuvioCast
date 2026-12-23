@@ -710,20 +710,28 @@ private fun MuiBrowse(
     }
     val selectedGroup = remember(groups, ui.selectedGroupId) { groups.firstOrNull { it.id == ui.selectedGroupId } }
     val expectChannels = ui.hasSources && (!hasRealPlaylistGroups || selectedGroup == null || selectedGroup.count > 0)
+    val loadContext = androidx.compose.ui.platform.LocalContext.current
+    val repository = remember(loadContext) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(loadContext.applicationContext, com.nuvio.tv.livetv.ui.LoadingEntryPoint::class.java).liveTvRepository()
+    }
+    val repoStatus by repository.status.collectAsStateWithLifecycle()
+    // Nothing loaded at all (first start after an update): allow much longer before saying "no channels".
+    val nothingLoaded = groups.all { it.count == 0 }
     var groupsSettled by remember { mutableStateOf(false) }
-    LaunchedEffect(ui.hasSources, hasRealPlaylistGroups) {
+    LaunchedEffect(ui.hasSources, hasRealPlaylistGroups, nothingLoaded) {
         if (!ui.hasSources || hasRealPlaylistGroups) { groupsSettled = false; return@LaunchedEffect }
-        delay(10_000L)
+        delay(if (nothingLoaded) 45_000L else 10_000L)
         groupsSettled = true
     }
     var channelsSettled by remember(ui.selectedGroupId) { mutableStateOf(false) }
-    LaunchedEffect(ui.hasSources, ui.selectedGroupId, ui.channels.isEmpty(), expectChannels) {
+    LaunchedEffect(ui.hasSources, ui.selectedGroupId, ui.channels.isEmpty(), expectChannels, nothingLoaded) {
         if (!expectChannels || ui.channels.isNotEmpty()) { channelsSettled = false; return@LaunchedEffect }
-        delay(6_000L)
+        delay(if (nothingLoaded) 45_000L else 6_000L)
         channelsSettled = true
     }
-    val showGroupsShimmer = !groupCentered || (ui.hasSources && !hasRealPlaylistGroups && !groupsSettled)
-    val showChannelsShimmer = expectChannels && ui.channels.isEmpty() && !channelsSettled
+    val showGroupsShimmer = !groupCentered || (ui.hasSources && !hasRealPlaylistGroups && (repoStatus.loading || !groupsSettled))
+    val showChannelsShimmer = ui.hasSources && ui.channels.isEmpty() &&
+        ((repoStatus.loading && (expectChannels || nothingLoaded)) || (expectChannels && !channelsSettled))
     val shimmerState = rememberPlaceholderShimmerOffsetState(
         label = "liveTvShimmer",
         active = ModernPrefs.animationsOn && (showGroupsShimmer || showChannelsShimmer),
