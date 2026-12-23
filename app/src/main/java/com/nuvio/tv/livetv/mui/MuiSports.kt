@@ -1374,7 +1374,6 @@ private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: 
     val c1 = if (crests) rememberTeamPaint(sides[0].team) else official
     val c2 = if (crests) rememberTeamPaint(sides[1].team) else companion(official)
     val logo = rememberLeagueLogo(league)
-    val logo = rememberLeagueLogo(league)
     val vsWord = stringResource(R.string.mui_sports_vs)
     // A real poster or fanart from TheSportsDB for events that have no crests to draw; until it is known (or when there is none) the drawn card stays.
     val art = if (allowArt) rememberEventArt(ev, league) else null
