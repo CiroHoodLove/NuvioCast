@@ -324,8 +324,7 @@ internal fun MuiGuide(
                                             // shape. Further out, nothing composes (the row width holds the scroll).
                                             val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
                                             if (near) MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 2.dp, horizontal = 2.dp), RoundedCornerShape(14.dp))
-                                            return@key
-                                        }
+                                        } else {
                                         val live = p.isLive(now)
                                         GuideCell(
                                             x = x, w = w, title = p.title, live = live, past = p.stopMs <= now,
@@ -338,6 +337,7 @@ internal fun MuiGuide(
                                             onOk = { if (live) onWatch(ch) else openMenu(ch, p) },
                                             onLong = { openMenu(ch, p) },
                                         )
+                                        }
                                     }
                                 }
                             }
