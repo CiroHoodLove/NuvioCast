@@ -110,15 +110,28 @@ internal fun MuiGuide(
     var selected by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
     var menu by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
     var restore by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var restoreTarget by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
     val startKey = playingKey?.takeIf { k -> channels.any { it.key == k } } ?: channels.firstOrNull()?.key
     val scope = rememberCoroutineScope()
     // One focus requester per cell, so Up and Down can land on a chosen cell (the one at the same time).
-    val reqs = remember { HashMap<String, FocusRequester>() }
-    fun reqFor(k: String): FocusRequester {
-        if (reqs.size > 1500) reqs.clear()
-        return reqs.getOrPut(k) { FocusRequester() }
-    }
+    val reqs = remember { LinkedHashMap<String, FocusRequester>(256, 0.75f, true) }
     fun cellKey(ch: LiveChannel, p: EpgProgram?) = ch.key + "|" + (p?.startMs ?: -1L)
+    fun reqFor(k: String): FocusRequester {
+        reqs[k]?.let { return it }
+        if (reqs.size > 1500) {
+            val keepKey = (restoreTarget ?: selected)?.let { cellKey(it.first, it.second) }
+            val it = reqs.entries.iterator()
+            while (reqs.size > 1000 && it.hasNext()) {
+                val entry = it.next()
+                if (entry.key != keepKey) it.remove()
+            }
+        }
+        return FocusRequester().also { reqs[k] = it }
+    }
+    fun openMenu(ch: LiveChannel, p: EpgProgram?) {
+        restoreTarget = ch to p
+        menu = ch to p
+    }
     val nav = remember { GuideNav(now) }
     // Channel positions pre-indexed, so a held key never scans the whole list per repeat.
     val channelIndex = remember(channels) { channels.withIndex().associate { (i, c) -> c.key to i } }
@@ -152,9 +165,29 @@ internal fun MuiGuide(
     }
     LaunchedEffect(restore) {
         if (restore > 0) {
-            delay(60)
-            val s = selected
-            if (s != null) runCatching { reqFor(cellKey(s.first, s.second)).requestFocus() }
+            val s = restoreTarget ?: selected ?: return@LaunchedEffect
+            val idx = channelIndex[s.first.key] ?: -1
+            if (idx >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
+                listState.scrollToItem((idx - 2).coerceAtLeast(0))
+            }
+            withFrameNanos { }
+            withFrameNanos { }
+            val k = cellKey(s.first, s.second)
+            var ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
+            if (!ok) {
+                delay(40)
+                ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
+            }
+            if (!ok) {
+                widenedKey = s.first.key
+                withFrameNanos { }
+                ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
+            }
+            if (!ok) {
+                delay(60)
+                runCatching { reqFor(k).requestFocus() }
+            }
+            restoreTarget = null
         }
     }
     LaunchedEffect(listState, channels) {
@@ -267,7 +300,7 @@ internal fun MuiGuide(
                                 // Only the hours on screen (plus a buffer) compose real cells; the rest
                                 // are shimmer placeholders in the same shapes. The scroll read is quantized
                                 // to 15-minute buckets so rows do not recompose per pixel.
-                                val visBucket by remember { androidx.compose.runtime.derivedStateOf { (hScroll.value / (ppmPx * 15f)).toInt() } }
+                                val visBucket by remember(ppmPx) { androidx.compose.runtime.derivedStateOf { (hScroll.value / (ppmPx * 15f)).toInt() } }
                                 val scrollBucket by remember { androidx.compose.runtime.derivedStateOf { hScroll.value / 4 } }
                                 val widen = ch.key == widenedKey
                                 val visStartMs = windowStart + (visBucket * 15f * 60_000f).toLong() - 60 * 60_000L
@@ -280,29 +313,31 @@ internal fun MuiGuide(
                                         onOk = { onWatch(ch) }, onLong = { onChannelMenu(ch) },
                                     )
                                 } else inWindow.forEach { p ->
-                                    val s = maxOf(p.startMs, windowStart)
-                                    val e = minOf(p.stopMs, windowEnd)
-                                    val x = ppm * ((s - windowStart) / 60_000L).toInt()
-                                    val w = (ppm * ((e - s) / 60_000L).toInt() - 4.dp).coerceAtLeast(28.dp)
-                                    if (!widen && (e <= visStartMs || s >= visEndMs)) {
-                                        // Just outside the built window: a shimmer placeholder in the cell's
-                                        // shape. Further out, nothing composes (the row width holds the scroll).
-                                        val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
-                                        if (near) MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp), RoundedCornerShape(14.dp))
-                                        return@forEach
+                                    androidx.compose.runtime.key(p.startMs, p.stopMs) {
+                                        val s = maxOf(p.startMs, windowStart)
+                                        val e = minOf(p.stopMs, windowEnd)
+                                        val x = ppm * ((s - windowStart) / 60_000L).toInt()
+                                        val w = (ppm * ((e - s) / 60_000L).toInt() - 4.dp).coerceAtLeast(28.dp)
+                                        if (!widen && (e <= visStartMs || s >= visEndMs)) {
+                                            // Just outside the built window: a shimmer placeholder in the cell's
+                                            // shape. Further out, nothing composes (the row width holds the scroll).
+                                            val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
+                                            if (near) MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp), RoundedCornerShape(14.dp))
+                                            return@key
+                                        }
+                                        val live = p.isLive(now)
+                                        GuideCell(
+                                            x = x, w = w, title = p.title, live = live, past = p.stopMs <= now,
+                                            progress = if (live) p.progress(now) else 0f,
+                                            requester = reqFor(cellKey(ch, p)), scrollPx = { scrollBucket * 4 },
+                                            onFocus = {
+                                                selected = ch to p
+                                                nav.focused(now, p, windowStart + (hScroll.value / ppmPx * 60_000f).toLong())
+                                            },
+                                            onOk = { if (live) onWatch(ch) else openMenu(ch, p) },
+                                            onLong = { openMenu(ch, p) },
+                                        )
                                     }
-                                    val live = p.isLive(now)
-                                    GuideCell(
-                                        x = x, w = w, title = p.title, live = live, past = p.stopMs <= now,
-                                        progress = if (live) p.progress(now) else 0f,
-                                        requester = reqFor(cellKey(ch, p)), scrollPx = { scrollBucket * 4 },
-                                        onFocus = {
-                                            selected = ch to p
-                                            nav.focused(now, p, windowStart + (hScroll.value / ppmPx * 60_000f).toLong())
-                                        },
-                                        onOk = { if (live) onWatch(ch) else menu = ch to p },
-                                        onLong = { menu = ch to p },
-                                    )
                                 }
                             }
                         }
@@ -381,7 +416,7 @@ internal fun MuiGuide(
                 }
                 Spacer(Modifier.width(12.dp))
                 MuiPill(stringResource(R.string.mui_watch), selected = true, vector = Icons.Filled.Tv, onClick = {
-                    if (p == null || p.isLive(now)) onWatch(sel.first) else menu = sel.first to p
+                    if (p == null || p.isLive(now)) onWatch(sel.first) else openMenu(sel.first, p)
                 })
                 if (p != null && p.stopMs > now) {
                     Spacer(Modifier.width(10.dp))
@@ -410,8 +445,8 @@ internal fun MuiGuide(
                         if (ok) onWatch(ch) else LiveTvNotice.show(cantReplayMsg)
                     })
                 }
-                if (p != null && p.stopMs > now) add(MuiItem(stringResource(R.string.mui_record), icon = Icons.Filled.FiberManualRecord) { menu = null; LiveTvNotice.show(vm.scheduler.add(ch, p)) })
-                if (p != null && p.startMs > now) add(MuiItem(stringResource(R.string.mui_remind_me), icon = Icons.Filled.Notifications) { menu = null; vm.toggleReminder(ch, p) })
+                if (p != null && p.stopMs > now) add(MuiItem(stringResource(R.string.mui_record), icon = Icons.Filled.FiberManualRecord) { menu = null; restore++; LiveTvNotice.show(vm.scheduler.add(ch, p)) })
+                if (p != null && p.startMs > now) add(MuiItem(stringResource(R.string.mui_remind_me), icon = Icons.Filled.Notifications) { menu = null; restore++; vm.toggleReminder(ch, p) })
                 add(MuiItem(stringResource(R.string.mui_channel_options), icon = Icons.Filled.MoreHoriz) { menu = null; onChannelMenu(ch) })
             },
         )

@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -331,6 +332,12 @@ internal class MuiKeyRepeat {
         if (downKey == key) downKey = null
     }
 
+    /** Clears held-key state when focus leaves before KeyUp arrives. */
+    fun clear() {
+        downKey = null
+        lastDownAt = 0L
+    }
+
     private companion object {
         // Android waits about 500 ms before the first repeat, then repeats every ~50 ms.
         const val WINDOW_MS = 700L
@@ -390,22 +397,54 @@ internal fun MuiText(
  * A long press opens a menu while OK is still held. The held key keeps repeating into the menu and
  * its release arrives there too, which used to click the menu's first button. After a long press
  * fires, every OK down that is a repeat of that same hold, and the release, are swallowed; the
- * next fresh press (a gap longer than a key-repeat interval) works normally.
+ * next fresh press works normally even if the release fell into a focus transition gap.
  */
 internal object MuiOkGuard {
+    private const val REPEAT_WINDOW_MS = 700L
+    private const val NON_REPEAT_GUARD_MS = 200L
     private var awaitingRelease = false
     private var lastDownAt = 0L
 
-    fun longFired() { awaitingRelease = true; lastDownAt = android.os.SystemClock.uptimeMillis() }
+    fun longFired() {
+        awaitingRelease = true
+        lastDownAt = android.os.SystemClock.uptimeMillis()
+    }
 
     /** True when this OK key-down belongs to the hold that opened a menu and must be ignored. */
     fun swallowDown(): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
-        val gap = now - lastDownAt
-        lastDownAt = now
         if (!awaitingRelease) return false
-        if (gap > 700L) { awaitingRelease = false; return false }
+        if (now - lastDownAt > REPEAT_WINDOW_MS) {
+            awaitingRelease = false
+            return false
+        }
+        lastDownAt = now
         return true
+    }
+
+    /**
+     * Repeat-aware overload: repeats from the active hold are swallowed up to [REPEAT_WINDOW_MS],
+     * while a fresh non-repeat KeyDown clears a stale guard (e.g. if KeyUp was dropped during focus
+     * change) unless it arrives within [NON_REPEAT_GUARD_MS] (for remotes without repeatCount).
+     */
+    fun swallowDown(isRepeat: Boolean): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!awaitingRelease) return false
+        val gap = now - lastDownAt
+        if (isRepeat) {
+            if (gap <= REPEAT_WINDOW_MS) {
+                lastDownAt = now
+                return true
+            }
+            awaitingRelease = false
+            return false
+        }
+        if (gap < NON_REPEAT_GUARD_MS) {
+            lastDownAt = now
+            return true
+        }
+        awaitingRelease = false
+        return false
     }
 
     /** True when this OK release ends that hold and must not click anything. */
@@ -481,6 +520,16 @@ internal fun MuiFocusBox(
     val click by rememberUpdatedState(onClick)
     val long by rememberUpdatedState(onLong)
     val focusChange by rememberUpdatedState(onFocusChange)
+    fun clearPress() {
+        press.job?.cancel()
+        press.job = null
+        press.down = false
+        press.fired = false
+        rep.clear()
+    }
+    DisposableEffect(Unit) {
+        onDispose { clearPress() }
+    }
     Box(
         modifier = modifier
             // The focused item is raised above its neighbours, so a neighbour never paints over its ring.
@@ -495,6 +544,7 @@ internal fun MuiFocusBox(
                 if (focused != it.isFocused) {
                     focused = it.isFocused
                     if (it.isFocused) MuiSound.take()?.let { fx -> view.playSoundEffect(fx) }
+                    else clearPress()
                     focusChange(it.isFocused)
                 }
             }
@@ -528,16 +578,19 @@ internal fun MuiFocusBox(
                 if (!ok || (click == null && long == null)) return@onKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> {
-                        if (MuiOkGuard.swallowDown()) return@onKeyEvent true
-                        if (!rep.isRepeat(e.key)) {
+                        val isRepeat = e.nativeKeyEvent.repeatCount > 0
+                        if (MuiOkGuard.swallowDown(isRepeat)) return@onKeyEvent true
+                        val alreadyRepeat = isRepeat || rep.isRepeat(e.key)
+                        if (!alreadyRepeat) {
                             press.down = true
                             press.fired = false
                             press.job?.cancel()
                             if (long != null) {
                                 press.job = scope.launch {
                                     delay(Mui.LONG_PRESS_MS)
-                                    if (press.down && !press.fired) {
+                                    if (press.down && !press.fired && focused) {
                                         press.fired = true
+                                        press.down = false
                                         MuiOkGuard.longFired()
                                         long?.invoke()
                                     }
@@ -551,8 +604,9 @@ internal fun MuiFocusBox(
                         val was = press.down
                         press.down = false
                         press.job?.cancel()
+                        press.job = null
                         if (MuiOkGuard.swallowUp()) return@onKeyEvent true
-                        if (was && !press.fired) click?.invoke()
+                        if (was && !press.fired && !e.nativeKeyEvent.isCanceled) click?.invoke()
                         was
                     }
                     else -> false
