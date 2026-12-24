@@ -120,13 +120,20 @@ internal object SportsMatchMarks {
     fun hasSpec(leagueId: String): Boolean = leagueId in SPECS
 
     fun peekFile(context: Context, leagueId: String): File? {
-        memoryFiles[leagueId]?.let { if (it.exists() && it.length() > 0L) return it }
+        // Checked on disk when first found; not again on every composition.
+        memoryFiles[leagueId]?.let { return it }
         val f = fileFor(context, leagueId)
         return if (f.exists() && f.length() > 0L) f.also { memoryFiles[leagueId] = it } else null
     }
 
+    /** The cached file turned out to be gone (the system cleared the cache): look again next time. */
+    fun forget(leagueId: String) {
+        memoryFiles.remove(leagueId)
+    }
+
     fun preload(context: Context, priorityIds: Collection<String>) {
-        if (preloaded) return
+        // Not while a video plays; the next call does it.
+        if (preloaded || com.nuvio.tv.core.image.PlaybackDecodeGate.playing) return
         preloaded = true
         val appCtx = context.applicationContext
         scope.launch {
@@ -179,8 +186,10 @@ internal object SportsMatchMarks {
         }
     }
 
+    private val UNSAFE_IN_FILE_NAME = Regex("[^a-z0-9]+")
+
     private fun fileFor(context: Context, leagueId: String): File {
-        val safe = leagueId.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+        val safe = leagueId.lowercase().replace(UNSAFE_IN_FILE_NAME, "_").trim('_')
         // Recipe in the filename: a spec change (url/crop/mode/scale/blend) must rebuild the
         // cached mark instead of serving the old artwork forever.
         val spec = SPECS[leagueId]

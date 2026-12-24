@@ -207,7 +207,7 @@ internal fun MuiMenu(
     val slide = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { if (slide.value > 0f) slide.animateTo(0f, androidx.compose.animation.core.tween(170)) }
     MuiScale {
-    Box(Modifier.fillMaxSize().background(Mui.Scrim).muiTrapSideKeys()) {
+    Box(Modifier.fillMaxSize().background(Mui.Scrim).muiSideKeysInside()) {
         Column(
             Modifier.align(Alignment.CenterEnd).graphicsLayer { translationX = slide.value * size.width }.fillMaxHeight().width(if (wide) 610.dp else 420.dp)
                 .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp))
@@ -347,7 +347,7 @@ internal fun MuiTextPrompt(
         runCatching { field.requestFocus() }
     }
     MuiScale {
-    Box(Modifier.fillMaxSize().background(Mui.Scrim).muiTrapSideKeys(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Mui.Scrim).muiSideKeysInside(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.width(520.dp).clip(RoundedCornerShape(22.dp)).background(Mui.Panel).padding(28.dp)
                 .focusProperties { exit = { FocusRequester.Cancel } }
@@ -602,9 +602,15 @@ private fun MuiEpgPicker(vm: LiveTvViewModel, channel: LiveChannel, onBack: () -
         )
         return
     }
-    val words = query.lowercase().split(' ').filter { it.isNotBlank() }
-    val matches = remember(src, query) {
-        src.channels.filter { e -> val n = (e.names + e.id).joinToString(" ").lowercase(); words.all { it in n } }.take(60)
+    // A guide can list tens of thousands of channels: searched off the main thread. The last
+    // results stay up while a new search runs.
+    val matches by produceState(src.channels.take(0), src, query) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val words = query.lowercase().split(' ').filter { it.isNotBlank() }
+            src.channels.asSequence()
+                .filter { e -> val n = (e.names + e.id).joinToString(" ").lowercase(); words.all { it in n } }
+                .take(60).toList()
+        }
     }
     MuiMenu(
         title = src.name,

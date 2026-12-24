@@ -1,5 +1,7 @@
 package com.nuvio.tv.livetv.mui
 
+import kotlinx.coroutines.sync.withPermit
+import androidx.compose.ui.input.key.nativeKeyEvent
 import com.nuvio.tv.livetv.sports.SportsLeagueLogos
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -106,13 +108,29 @@ internal object MuiSound {
     }
 }
 
-/** Put on a screen's root: notes the D-pad keys that move the focus (it never consumes them). */
+/**
+ * Put on a screen's root: notes the D-pad keys that move the focus, and whether one is being held
+ * (it never consumes them).
+ */
 internal fun Modifier.muiKeySound(): Modifier = this.onPreviewKeyEvent { e ->
-    if (e.type == KeyEventType.KeyDown) {
-        val k = e.key
-        if (k == Key.DirectionUp || k == Key.DirectionDown || k == Key.DirectionLeft || k == Key.DirectionRight) {
+    val k = e.key
+    if (k == Key.DirectionUp || k == Key.DirectionDown || k == Key.DirectionLeft || k == Key.DirectionRight) {
+        if (e.type == KeyEventType.KeyDown) {
             MuiSound.note(k)
+            if (e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
+        } else if (e.type == KeyEventType.KeyUp) {
+            KeyRepeatState.onRelease()
         }
+    }
+    false
+}
+
+/** Held D-pad keys only, for a view whose screen makes no key sounds. */
+internal fun Modifier.muiKeyRepeat(): Modifier = this.onPreviewKeyEvent { e ->
+    val k = e.key
+    if (k == Key.DirectionUp || k == Key.DirectionDown || k == Key.DirectionLeft || k == Key.DirectionRight) {
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
+        else if (e.type == KeyEventType.KeyUp) KeyRepeatState.onRelease()
     }
     false
 }
@@ -198,9 +216,20 @@ internal object MuiMarks {
     private val REJECT: Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8)
     /** A badge that is a coloured shape of its own (a disc, a rounded square): shown as it is, in colour. */
     private val FILLED: Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8)
-    private val cache = android.util.LruCache<String, Bitmap>(120)
+    private val cache = bitmapCache(muiCacheBytes(3 * 1024 * 1024))
     /** A filled badge cut to its visible edges, so it can be centred and filled into a circle (Bundesliga). */
-    private val crops = android.util.LruCache<String, Bitmap>(40)
+    private val crops = bitmapCache(muiCacheBytes(1024 * 1024))
+    /** At most two marks are read and worked out at once. */
+    private val workers = kotlinx.coroutines.sync.Semaphore(2)
+
+    private fun bitmapCache(maxBytes: Int) = object : android.util.LruCache<String, Bitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    fun trim() {
+        cache.evictAll()
+        crops.evictAll()
+    }
     fun crop(url: String): Bitmap? = crops.get(url)
 
     /** The design shows the whole logo in white, its name written under the emblem included. */
@@ -213,7 +242,9 @@ internal object MuiMarks {
     /** The silhouette, [REJECT] when there is no symbol to show, or null when the image could not be read (yet). */
     suspend fun symbol(url: String): Bitmap? {
         cache.get(url)?.let { return it }
-        val out = withContext(Dispatchers.Default) { runCatching { compute(url) }.getOrNull() } ?: return null
+        val out = workers.withPermit {
+            cache.get(url) ?: withContext(Dispatchers.Default) { runCatching { compute(url) }.getOrNull() }
+        } ?: return null
         cache.put(url, out)
         return out
     }
@@ -685,6 +716,12 @@ internal fun companion(c: Color, degrees: Float = 32f): Color {
  */
 internal object MuiLogoColors {
     private val cache = android.util.LruCache<String, Int>(600)
+    private val workers = kotlinx.coroutines.sync.Semaphore(2)
+
+    fun trim() {
+        cache.evictAll()
+        failedAt.evictAll()
+    }
     private const val NONE = 0
 
     fun peek(url: String): Color? = cache.get(url)?.let { if (it == NONE) null else Color(it) }
@@ -702,7 +739,7 @@ internal object MuiLogoColors {
         cache.get(url)?.let { return if (it == NONE) null else Color(it) }
         failedAt.get(url)?.let { if (System.currentTimeMillis() - it < RETRY_MS) return null }
         val c = try {
-            withContext(Dispatchers.IO) { compute(url) }
+            workers.withPermit { withContext(Dispatchers.IO) { compute(url) } }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {

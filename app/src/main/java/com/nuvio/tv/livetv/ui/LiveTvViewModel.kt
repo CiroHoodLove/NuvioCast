@@ -2127,15 +2127,19 @@ private val BACKUP_AUDIO = Regex("""(?<![\d.])[257]\.[01](?![\d.])""")
 private fun backupNoise(resolutions: String) =
     Regex("""\b(hd|fhd|uhd|sd|4k|8k|hevc|h\.?26[45]|$resolutions|\d{2}\s?fps|backup|bkp|bk|alt|alternate|raw|ᴴᴰ)\b""")
 private val BACKUP_NOISE = backupNoise("1080[pi]?|720p?|2160p?")
+private val QUALITY_4K = Regex("""\b(4k|uhd|2160p?)\b""")
+private val QUALITY_FHD = Regex("""\b(fhd|1080[pi]?)\b""")
+private val QUALITY_HD = Regex("""\b(hd|720p?)\b""")
+private val QUALITY_SD = Regex("""\bsd\b""")
+
 /** The quality written in a channel's name ("4K", "FHD", "HD", "SD"), or null. */
 internal fun backupQuality(name: String): String? {
     val n = name.lowercase()
-    fun has(re: String) = Regex(re).containsMatchIn(n)
     return when {
-        has("""\b(4k|uhd|2160p?)\b""") -> "4K"
-        has("""\b(fhd|1080[pi]?)\b""") -> "FHD"
-        has("""\b(hd|720p?)\b""") || n.contains("ᴴᴰ") -> "HD"
-        has("""\bsd\b""") -> "SD"
+        QUALITY_4K.containsMatchIn(n) -> "4K"
+        QUALITY_FHD.containsMatchIn(n) -> "FHD"
+        QUALITY_HD.containsMatchIn(n) || n.contains("ᴴᴰ") -> "HD"
+        QUALITY_SD.containsMatchIn(n) -> "SD"
         else -> null
     }
 }

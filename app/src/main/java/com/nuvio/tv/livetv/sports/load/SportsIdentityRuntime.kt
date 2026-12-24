@@ -96,12 +96,19 @@ internal object SportsIdentityRuntime {
         }
     }
 
-    fun resolver(ctx: Context): IdentityResolver = IdentityResolver(
-        seed = seed(ctx),
-        competitions = competitions(ctx),
-        store = identityStore,
-        logger = { msg -> Log.w(TAG, msg) }
-    )
+    @Volatile private var resolverCache: Pair<CompetitionIndex, IdentityResolver>? = null
+
+    /** One resolver per competition index: it only changes when the extra leagues are replaced. */
+    fun resolver(ctx: Context): IdentityResolver {
+        val competitions = competitions(ctx)
+        resolverCache?.let { (built, resolver) -> if (built === competitions) return resolver }
+        return IdentityResolver(
+            seed = seed(ctx),
+            competitions = competitions,
+            store = identityStore,
+            logger = { msg -> Log.w(TAG, msg) }
+        ).also { resolverCache = competitions to it }
+    }
 
     fun crestStore(ctx: Context): CrestStore = storeInstance ?: synchronized(initLock) {
         storeInstance ?: CrestStore(

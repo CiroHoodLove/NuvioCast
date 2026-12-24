@@ -356,7 +356,11 @@ internal fun MuiLiveTvScreen(
     }
 
     MuiTheme {
-    MuiScale(designWidthDp = if (full || showFirstRun) 1280f else 1200f) {
+    // The player and the menus over it use a 1280 design, the rest 1200. Only those are rescaled, so
+    // going full screen doesn't re-lay out the screen or hand the video surface a new density.
+    val baseWidth = if (showFirstRun) 1280f else 1200f
+    val overlayWidth = if (full || showFirstRun) 1280f else 1200f
+    MuiScale(designWidthDp = baseWidth) {
     Box(Modifier.fillMaxSize().muiKeySound().background(if (full || showFirstRun) Color.Black else Mui.Bg).onGloballyPositioned { rootPos = it.positionInWindow() }) {
         Box(Modifier.fillMaxSize()) {
             if (showFirstRun) {
@@ -429,7 +433,7 @@ internal fun MuiLiveTvScreen(
                 pictureShape = com.nuvio.tv.livetv.player.PictureShape.of(pb.channelKey?.let { shapes[it] }),
             )
             }
-            if (full) {
+            MuiRescale(overlayWidth, baseWidth) { if (full) {
                 MuiPlayer(
                     vm = vm, channel = playerChannel, pb = pb, programs = programs, now = now,
                     isFavorite = playing?.key in user.favorites,
@@ -440,9 +444,10 @@ internal fun MuiLiveTvScreen(
                     onOptions = { channelMenu = it },
                     onOpenSports = onOpenSports,
                 )
-            }
+            } }
         }
 
+        MuiRescale(overlayWidth, baseWidth) {
         channelMenu?.let { ch ->
             MuiChannelOptions(vm, ch, isFavorite = ch.key in user.favorites, channels = ui.channels, groupId = ui.selectedGroupId,
                 onWatchFull = { goFull() },
@@ -485,6 +490,7 @@ internal fun MuiLiveTvScreen(
                     MuiItem(stringResource(R.string.mui_refresh_playlists_and_guide)) { toolsOpen = false; vm.refresh() },
                 ),
             )
+        }
         }
     }
     }
@@ -697,7 +703,8 @@ private fun MuiBrowse(
         }
     }
 
-    PrefetchLogos(channelState, remember(ui.channels) { ui.channels.map { it.logo } }, logoHeight = 42.dp)
+    // A view over the channels, not a copy: the prefetch only ever reads the rows near the screen.
+    PrefetchLogos(channelState, remember(ui.channels) { LogosOf(ui.channels) }, logoHeight = 42.dp)
     // Built-in placeholder categories (Favorites/Recent/All) emit with count 0 before playlists finish loading.
     val hasRealPlaylistGroups = remember(rows) {
         rows.any { g ->
@@ -739,7 +746,7 @@ private fun MuiBrowse(
     val favoriteSet = remember(favorites) { favorites.toHashSet() }
     val firstChannelKey = ui.channels.firstOrNull()?.key
     val clock = remember(now / 60_000L, use24h) {
-        SimpleDateFormat(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a", Locale.getDefault()).format(Date(now))
+        muiSimpleDate(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a").format(Date(now))
     }
     // Design frame: the same margin on both sides (and the bottom), so Channels and Guide line up and
     // nothing touches or passes the screen edge; the pills sit 27 from the top.
@@ -854,7 +861,7 @@ private fun MuiBrowse(
                         // Before it has ever played, the quality its own name or category announces (no network).
                         val guessedQuality = if (guessQuality) remember(ch.key, ch.name, ch.group) { com.nuvio.tv.livetv.model.QualityGuess.of(ch.name, ch.group) } else null
                         ChannelRow(
-                            ch = ch, list = programs[ch.key], now = now,
+                            ch = ch, list = programs[ch.key], nowMinute = now - now % 60_000L,
                             playing = ch.key == playing?.key, favorite = ch.key in favoriteSet, quality = qualities[ch.key] ?: guessedQuality,
                             requester = if (isFirstOrTarget) channelReq else null,
                             // The ends of the list are ends: Up on the first and Down on the last channel do nothing
@@ -909,18 +916,27 @@ private fun ListFade(modifier: Modifier = Modifier) {
     )
 }
 
+private val ICON_SPORT = listOf("sport", "football", "soccer", "match", "liga", "premier", "nba", "nfl", "ufc", "dazn", "bein")
+private val ICON_MOVIE = listOf("movie", "cinema", "film", "vod")
+private val ICON_NEWS = listOf("news", "info", "actualit")
+private val ICON_KIDS = listOf("kid", "child", "cartoon", "junior", "anime")
+private val ICON_MUSIC = listOf("music", "musique", "mtv", "hits")
+private val ICON_RADIO = listOf("radio")
+private val ICON_DOCS = listOf("doc", "discovery", "nature", "history", "explor")
+private val ICON_WORLD = listOf("world", "global", "inter", "4k", "uhd", "hd")
+
 /** A vector icon for categories that have no country flag, picked from the words in the title. */
 private fun categoryIcon(title: String): ImageVector {
     val t = title.lowercase()
     return when {
-        listOf("sport", "football", "soccer", "match", "liga", "premier", "nba", "nfl", "ufc", "dazn", "bein").any { it in t } -> Icons.Filled.SportsSoccer
-        listOf("movie", "cinema", "film", "vod").any { it in t } -> Icons.Filled.Movie
-        listOf("news", "info", "actualit").any { it in t } -> Icons.Filled.Info
-        listOf("kid", "child", "cartoon", "junior", "anime").any { it in t } -> Icons.Filled.ChildCare
-        listOf("music", "musique", "mtv", "hits").any { it in t } -> Icons.Filled.MusicNote
-        listOf("radio").any { it in t } -> Icons.Filled.Radio
-        listOf("doc", "discovery", "nature", "history", "explor").any { it in t } -> Icons.Filled.Explore
-        listOf("world", "global", "inter", "4k", "uhd", "hd").any { it in t } -> Icons.Filled.Public
+        ICON_SPORT.any { it in t } -> Icons.Filled.SportsSoccer
+        ICON_MOVIE.any { it in t } -> Icons.Filled.Movie
+        ICON_NEWS.any { it in t } -> Icons.Filled.Info
+        ICON_KIDS.any { it in t } -> Icons.Filled.ChildCare
+        ICON_MUSIC.any { it in t } -> Icons.Filled.MusicNote
+        ICON_RADIO.any { it in t } -> Icons.Filled.Radio
+        ICON_DOCS.any { it in t } -> Icons.Filled.Explore
+        ICON_WORLD.any { it in t } -> Icons.Filled.Public
         else -> Icons.Filled.Tv
     }
 }
@@ -985,11 +1001,16 @@ private fun CategoryRow(
     }
 }
 
+private class LogosOf(private val channels: List<LiveChannel>) : AbstractList<String?>() {
+    override val size: Int get() = channels.size
+    override fun get(index: Int): String? = channels[index].logo
+}
+
 @Composable
 private fun ChannelRow(
     ch: LiveChannel,
     list: List<EpgProgram>?,
-    now: Long,
+    nowMinute: Long,
     playing: Boolean,
     favorite: Boolean,
     quality: String? = null,
@@ -999,7 +1020,7 @@ private fun ChannelRow(
     onLong: () -> Unit,
     onFocus: () -> Unit,
 ) {
-    val cur = remember(list, now / 60_000L) { list?.firstOrNull { now >= it.startMs && now < it.stopMs } }
+    val cur = remember(list, nowMinute) { list?.firstOrNull { nowMinute >= it.startMs && nowMinute < it.stopMs } }
     MuiFocusBox(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
         requester = requester, onClick = onOk, onLong = onLong, fill = Mui.Focus,

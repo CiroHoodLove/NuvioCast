@@ -54,7 +54,10 @@ fun Modifier.placeholderCardShimmer(
     )
     onDrawBehind {
         backgroundColor?.let { drawRect(color = it) }
-        val translateX = shimmerOffsetState.value * PLACEHOLDER_SHIMMER_DISTANCE_PX
+        val offset = shimmerOffsetState.value
+        // Parked (-1): the band is wholly off the element, so there is nothing to draw.
+        if (offset <= -1f) return@onDrawBehind
+        val translateX = offset * PLACEHOLDER_SHIMMER_DISTANCE_PX
         translate(left = translateX) {
             drawRect(
                 brush = shimmerBrush,

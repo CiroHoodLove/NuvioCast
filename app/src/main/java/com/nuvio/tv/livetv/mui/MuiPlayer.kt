@@ -1,5 +1,7 @@
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.EnterExitState
@@ -845,21 +847,37 @@ private val BAR_FADE_HEAD = arrayOf(
 )
 
 /**
+ * The fade's two parts, each defined over one unit of height and stretched when drawn, so neither
+ * brush is ever rebuilt while the panel moves.
+ */
+private val BAR_HEAD_BRUSH = Brush.verticalGradient(
+    0f to Color.Transparent,
+    *BAR_FADE_HEAD.map { (dp, alpha) -> dp / 210f to Color.Black.copy(alpha = alpha) }.toTypedArray(),
+    startY = 0f, endY = 1f,
+)
+private val BAR_TAIL_BRUSH = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.93f),
+    0.45f to Color.Black.copy(alpha = 0.96f),
+    1f to Color.Black.copy(alpha = 0.975f),
+    startY = 0f, endY = 1f,
+)
+
+/**
  * The info bar's fade. Below the head it keeps deepening, ever more gently, down to the bottom edge
  * however tall the panel is: there is no point where it turns flat and reads as a block.
  */
-private fun Modifier.barFade(): Modifier = drawWithCache {
-    val height = size.height.coerceAtLeast(1f)
-    val dpPx = 1.dp.toPx()
-    val scale = (0.75f * height / (210f * dpPx)).coerceAtMost(1f)
-    val stops = ArrayList<Pair<Float, Color>>(BAR_FADE_HEAD.size + 3)
-    stops += 0f to Color.Transparent
-    for ((dp, alpha) in BAR_FADE_HEAD) stops += (dp * dpPx * scale / height) to Color.Black.copy(alpha = alpha)
-    val headEnd = stops.last().first
-    stops += (headEnd + (1f - headEnd) * 0.45f) to Color.Black.copy(alpha = 0.96f)
-    stops += 1f to Color.Black.copy(alpha = 0.975f)
-    val brush = Brush.verticalGradient(*stops.toTypedArray())
-    onDrawBehind { drawRect(brush) }
+private fun Modifier.barFade(): Modifier = drawBehind {
+    // Whole pixels, so the two parts meet without a hairline.
+    val head = kotlin.math.floor(minOf(210.dp.toPx(), 0.75f * size.height))
+    val tail = size.height - head
+    if (head > 0f) scale(1f, head, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+        drawRect(BAR_HEAD_BRUSH, size = androidx.compose.ui.geometry.Size(size.width, 1f))
+    }
+    if (tail > 0f) translate(top = head) {
+        scale(1f, tail, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            drawRect(BAR_TAIL_BRUSH, size = androidx.compose.ui.geometry.Size(size.width, 1f))
+        }
+    }
 }
 
 /** The panel and full-width bars' fill: opaque enough lower down that the picture can't show around the cards. */

@@ -160,7 +160,8 @@ class SportsViewModel @Inject constructor(
         viewModelScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                _now.value = now
+                // Published once a minute: everything that reads it works in minutes.
+                if (now / 60_000L != _now.value / 60_000L) _now.value = now
                 // Keep the existing refresh cadence aligned with the header clock's minute changes.
                 delay(15_000L - now % 15_000L)
             }

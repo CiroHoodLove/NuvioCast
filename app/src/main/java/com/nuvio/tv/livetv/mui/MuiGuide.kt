@@ -162,12 +162,13 @@ internal fun MuiGuide(
         snapshotFlow { listState.firstVisibleItemIndex }
             .collectLatest { i ->
                 delay(200)
-                vm.ensureGuideRange(windowStart, windowEnd, channels.drop(i).take(40).map { it.key })
+                val from = i.coerceIn(0, channels.size)
+                vm.ensureGuideRange(windowStart, windowEnd, channels.subList(from, minOf(from + 40, channels.size)).map { it.key })
             }
     }
 
     val dateLabel = remember(now / 3_600_000L, groupTitle) {
-        (groupTitle + " · " + SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now))).uppercase()
+        (groupTitle + " · " + muiSimpleDate("EEE d MMM").format(Date(now))).uppercase()
     }
     val ppmPx = with(density) { ppm.toPx() }
     val nameWPx = with(density) { nameW.toPx() }
@@ -348,11 +349,14 @@ internal fun MuiGuide(
                         val picModel = remember(settledP?.icon, picPx) {
                             coil3.request.ImageRequest.Builder(picCtx).data(settledP?.icon).size(width = picPx, height = picPx * 97 / 173).build()
                         }
-                        coil3.compose.SubcomposeAsyncImage(
+                        // No subcomposition: the placeholder is drawn over the picture while it loads.
+                        var picLoading by remember(picModel) { mutableStateOf(false) }
+                        coil3.compose.AsyncImage(
                             model = picModel, contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
-                            loading = { MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp)) },
+                            onState = { picLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
                         )
+                        if (picLoading) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
                     }
                     else if (picturePending) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
                     else MuiLogo(sel.first.logo, 97.dp, name = sel.first.name)

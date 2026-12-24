@@ -151,7 +151,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         MemoryBudget.init(this)
         com.nuvio.tv.core.player.PlaybackDeviceSupport.init(this)
         super.onCreate()
-        runCatching { com.nuvio.tv.livetv.sports.SportsLeagueLogos.install(this) }
+        runCatching { com.nuvio.tv.livetv.sports.SportsLeagueLogos.installAsync(this) }
+        runCatching { com.nuvio.tv.livetv.mui.MuiMemory.start() }
         com.nuvio.tv.settings.sharing.SharingPolicy.bindAccount(
             { sharingAuth.currentUserId.orEmpty() },
             { account -> sharingPrefs.getString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY+"_"+account,null) },

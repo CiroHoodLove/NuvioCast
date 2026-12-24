@@ -80,7 +80,7 @@ internal fun MuiSidePanel(
         }
     }
     MuiScale {
-        Box(Modifier.fillMaxSize().background(Mui.Scrim).muiTrapSideKeys()) {
+        Box(Modifier.fillMaxSize().background(Mui.Scrim).muiSideKeysInside()) {
             Column(
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(width)
                     .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp))

@@ -949,6 +949,8 @@ class CalendarRepository @Inject constructor(
     }
 
     private suspend fun matchGuideNow() {
+        // Searching the guide waits while a video plays full screen; nothing shows the Calendar then.
+        while (com.nuvio.tv.core.image.PlaybackDecodeGate.playing) kotlinx.coroutines.delay(5_000)
         mutex.withLock {
             val s = settings.value
             val cur = _state.value
@@ -1158,7 +1160,7 @@ class CalendarRepository @Inject constructor(
         val byKey = channels.associateBy { it.key }
         val favorites = runCatching { prefs.userState.first().favorites.toSet() }.getOrDefault(emptySet())
         val picks = channelPicks.value
-        val hd = Regex("(?i)\\b(fhd|hd|1080|4k|uhd)\\b")
+        val hd = HD_WORD
         val found = HashMap<String, List<CalendarGuideHit>>()
         // One small look per episode, at its own air time. (One big look for every show at once
         // ran into the limit on results: common words, and shows on many channels, used it up
@@ -1198,7 +1200,7 @@ class CalendarRepository @Inject constructor(
                 val sameEp = when {
                     gk == null -> null
                     gk.startsWith("s") && wantedEp != null -> {
-                        val m = Regex("s(\\d+)e(\\d+)").find(gk)
+                        val m = EP_KEY_PARTS.find(gk)
                         val gs = m?.groupValues?.get(1)?.toInt()
                         val ge = m?.groupValues?.get(2)?.toInt()
                         when {
@@ -1583,7 +1585,7 @@ class CalendarRepository @Inject constructor(
 
     // ------------------------------------------------------------------ show pages
 
-    private val infoMemo = HashMap<String, Pair<Long, CalendarShowInfo?>>()
+    private val infoMemo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, CalendarShowInfo?>>()
 
     /**
      * A show's next episode (and when its coming ones air) for its details page. Uses what the
@@ -1653,6 +1655,19 @@ class CalendarRepository @Inject constructor(
     }
 
     companion object {
+        private val HD_WORD = Regex("(?i)\\b(fhd|hd|1080|4k|uhd)\\b")
+        private val EP_KEY_PARTS = Regex("s(\\d+)e(\\d+)")
+        private val YEAR = Regex("(19|20)\\d{2}")
+        private val TRAILING_YEAR = Regex("\\s*\\((19|20)\\d{2}\\)\\s*$")
+        private val SHOW_SXXEXX = Regex("(?i)\\bS\\d{1,2}\\s*[ .-]?\\s*E\\d{1,3}\\b.*$")
+        private val SHOW_NXNN = Regex("(?i)\\b\\d{1,2}x\\d{1,3}\\b.*$")
+        private val SHOW_TAGS = Regex("\\s*[(\\[]((19|20)\\d{2}|new|hd|fhd|uhd|4k|live|premiere|finale|us|uk|ca|au|nz|ie)[)\\]]", RegexOption.IGNORE_CASE)
+        private val SHOW_LEAD_WORDS = Regex("(?i)^(new|premiere|season premiere|series premiere|new episode)\\s*[:\\-|]\\s*")
+        private val SHOW_TAIL_WORDS = Regex("(?i)\\s*[-|]\\s*(new|hd|premiere|new episode|season finale|series finale)\\s*$")
+        private val EPISODE_SXXEXX = Regex("(?i)S(\\d{1,3})\\s*[ .-]?\\s*E(\\d{1,4})")
+        private val EPISODE_XMLTV = Regex("^\\s*(\\d{1,3})\\s*\\.\\s*(\\d{1,4})")
+        private val EPISODE_NXNN = Regex("\\b(\\d{1,2})x(\\d{1,3})\\b")
+        private val TRAILING_BRACKET = Regex("\\s*\\([^)]*\\)\\s*$")
         private const val MAX_SHOWS = 400
         private const val MAX_MOVIES = 200
 
@@ -1666,7 +1681,7 @@ class CalendarRepository @Inject constructor(
 
         fun tmdbOf(id: String): Int? = if (id.startsWith("tmdb:")) id.removePrefix("tmdb:").substringBefore(':').toIntOrNull() else null
 
-        fun yearOf(s: String?): Int? = s?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
+        fun yearOf(s: String?): Int? = s?.let { YEAR.find(it)?.value?.toIntOrNull() }
 
         fun compare(a: Pair<Int, Int>, b: Pair<Int, Int>): Int = if (a.first != b.first) a.first.compareTo(b.first) else a.second.compareTo(b.second)
 
@@ -1681,7 +1696,7 @@ class CalendarRepository @Inject constructor(
         /** A show's name as the guide would have it ("American Horror Story: Delicate" -> "americanhorrorstory"). */
         fun guideName(title: String): String {
             val clean = com.nuvio.tv.livetv.ui.titleMarks(title).title
-            return LiveTvRepository.normalize(clean.substringBefore(": ").replace(Regex("\\s*\\((19|20)\\d{2}\\)\\s*$"), ""))
+            return LiveTvRepository.normalize(clean.substringBefore(": ").replace(TRAILING_YEAR, ""))
         }
 
         /**
@@ -1691,11 +1706,11 @@ class CalendarRepository @Inject constructor(
         fun sameShow(guideTitle: String, showTitle: String): Boolean {
             fun clean(t: String): String {
                 var x = com.nuvio.tv.livetv.ui.titleMarks(t).title
-                x = x.replace(Regex("(?i)\\bS\\d{1,2}\\s*[ .-]?\\s*E\\d{1,3}\\b.*$"), "")
-                    .replace(Regex("(?i)\\b\\d{1,2}x\\d{1,3}\\b.*$"), "")
-                    .replace(Regex("\\s*[(\\[]((19|20)\\d{2}|new|hd|fhd|uhd|4k|live|premiere|finale|us|uk|ca|au|nz|ie)[)\\]]", RegexOption.IGNORE_CASE), "")
-                    .replace(Regex("(?i)^(new|premiere|season premiere|series premiere|new episode)\\s*[:\\-|]\\s*"), "")
-                    .replace(Regex("(?i)\\s*[-|]\\s*(new|hd|premiere|new episode|season finale|series finale)\\s*$"), "")
+                x = x.replace(SHOW_SXXEXX, "")
+                    .replace(SHOW_NXNN, "")
+                    .replace(SHOW_TAGS, "")
+                    .replace(SHOW_LEAD_WORDS, "")
+                    .replace(SHOW_TAIL_WORDS, "")
                 x = x.substringBefore(": ").substringBefore(" - ").substringBefore(" | ")
                 return LiveTvRepository.normalize(x).removePrefix("the")
             }
@@ -1708,15 +1723,15 @@ class CalendarRepository @Inject constructor(
         fun epKey(episode: String?): String? {
             val e = episode?.trim().orEmpty()
             if (e.isEmpty()) return null
-            Regex("(?i)S(\\d{1,3})\\s*[ .-]?\\s*E(\\d{1,4})").find(e)?.let { return "s${it.groupValues[1].toInt()}e${it.groupValues[2].toInt()}" }
-            Regex("^\\s*(\\d{1,3})\\s*\\.\\s*(\\d{1,4})").find(e)?.let { return "s${it.groupValues[1].toInt() + 1}e${it.groupValues[2].toInt() + 1}" }
-            Regex("\\b(\\d{1,2})x(\\d{1,3})\\b").find(e)?.let { return "s${it.groupValues[1].toInt()}e${it.groupValues[2].toInt()}" }
+            EPISODE_SXXEXX.find(e)?.let { return "s${it.groupValues[1].toInt()}e${it.groupValues[2].toInt()}" }
+            EPISODE_XMLTV.find(e)?.let { return "s${it.groupValues[1].toInt() + 1}e${it.groupValues[2].toInt() + 1}" }
+            EPISODE_NXNN.find(e)?.let { return "s${it.groupValues[1].toInt()}e${it.groupValues[2].toInt()}" }
             val words = LiveTvRepository.normalize(e)
             return if (words.isEmpty()) null else "x:$words"
         }
 
         /** The words to look for in the guide (the name before any subtitle). */
-        fun searchWord(title: String): String = title.substringBefore(": ").replace(Regex("\\s*\\([^)]*\\)\\s*$"), "").trim()
+        fun searchWord(title: String): String = title.substringBefore(": ").replace(TRAILING_BRACKET, "").trim()
 
         /** A team colour that reads on a dark card: the other colour when the main one is near white (or missing). */
         fun readableColor(main: Long?, alt: Long?): Long? {

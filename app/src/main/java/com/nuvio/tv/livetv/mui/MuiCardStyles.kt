@@ -97,13 +97,22 @@ private fun polyShape(p: Poly) = GenericShape { size, _ ->
     close()
 }
 
+private class ArtMemo<T>(val value: T)
+
+/** The colour maths behind a card, kept across cards and pages: the same teams come round again. */
+private val cardArtMemo = android.util.LruCache<Any, ArtMemo<*>>(96)
+
+@Suppress("UNCHECKED_CAST")
+private fun <T> memoArt(key: Any, make: () -> T): T =
+    (cardArtMemo.get(key) as ArtMemo<T>?)?.value ?: make().also { cardArtMemo.put(key, ArtMemo(it)) }
+
 /**
  * The card's background for [style] from the two teams' colours. The crests, the LIVE tag and the league mark are drawn
  * over it by the card itself, and the focus ring and glow outside it.
  */
 @Composable
 internal fun MatchCardArt(style: CardStyle, c1: Color, c2: Color, teamA: TeamInfo?, teamB: TeamInfo?, modifier: Modifier = Modifier) {
-    val art = remember(style, c1, c2) { cardArt(style, rgbOf(c1), rgbOf(c2)) }
+    val art = remember(style, c1, c2) { memoArt(Triple(style, c1, c2)) { cardArt(style, rgbOf(c1), rgbOf(c2)) } }
     val firstGhost = art.layers.indexOfFirst { it is Layer.Ghost }.let { if (it < 0) art.layers.size else it }
     val before = art.layers.subList(0, firstGhost)
     val ghosts = art.layers.filterIsInstance<Layer.Ghost>()

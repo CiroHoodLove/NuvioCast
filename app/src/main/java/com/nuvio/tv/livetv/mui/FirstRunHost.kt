@@ -521,7 +521,7 @@ internal fun FirstRunHost(
         Modifier
             .fillMaxSize()
             .background(FirstRunBlack)
-            .muiTrapSideKeys()
+            .muiSideKeysContained()
             .muiHoldLeftStopsAtEdge()
     ) {
         if (uiState.step != FirstRunStep.EntryShimmer) {

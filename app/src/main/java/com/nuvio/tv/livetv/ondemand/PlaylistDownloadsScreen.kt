@@ -3,6 +3,7 @@
 
 package com.nuvio.tv.livetv.ondemand
 
+import com.nuvio.tv.livetv.record.throttleProgress
 import com.nuvio.tv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
@@ -156,10 +157,15 @@ internal fun PlaylistDownloadsScreenMui(
     key(profile) {
         val context = LocalContext.current
         val downloads = remember(context) { vodDownloads(context) }
-        val saved by remember(downloads, profile) { downloads.entries(profile) }.collectAsStateWithLifecycle()
+        val entriesFlow = remember(downloads, profile) { downloads.entries(profile) }
+        val saved by remember(entriesFlow) {
+            entriesFlow.throttleProgress { a, b -> b.isEmpty() || a.map { it.id to it.status } != b.map { it.id to it.status } }
+        }.collectAsStateWithLifecycle(initialValue = entriesFlow.value)
         val folder by remember(downloads, profile) { downloads.folder(profile) }.collectAsStateWithLifecycle()
         val playlistNames by remember(downloads) { downloads.playlistNames }.collectAsStateWithLifecycle(emptyMap())
-        val moving by remember(downloads) { downloads.move }.collectAsStateWithLifecycle()
+        val moving by remember(downloads) {
+            downloads.move.throttleProgress { a, b -> a == null || b == null || b.stopping || b.bytes == 0L }
+        }.collectAsStateWithLifecycle(initialValue = downloads.move.value)
         val scope = rememberCoroutineScope()
 
         val launch = remember { DownloadsLaunch.take() }
@@ -182,22 +188,8 @@ internal fun PlaylistDownloadsScreenMui(
             value = downloads.freeBytes(profile)
         }
 
-        val rowThrottle = remember { ProgressThrottle(1_000L) }
-        var throttledEntries by remember { mutableStateOf(saved) }
-        LaunchedEffect(saved) {
-            val statusChanged = saved.map { it.id to it.status } != throttledEntries.map { it.id to it.status }
-            if (rowThrottle.shouldEmit(System.currentTimeMillis(), force = statusChanged || saved.isEmpty())) {
-                throttledEntries = saved
-            }
-        }
-        val moveThrottle = remember { ProgressThrottle(1_000L) }
-        var throttledMoving by remember { mutableStateOf(moving) }
-        LaunchedEffect(moving) {
-            val m = moving
-            if (m == null || moveThrottle.shouldEmit(System.currentTimeMillis(), force = m.stopping || m.bytes == 0L)) {
-                throttledMoving = m
-            }
-        }
+        val throttledEntries = saved
+        val throttledMoving = moving
 
         val posters by remember(downloads, profile) { downloads.posters(profile) }.collectAsStateWithLifecycle(emptyMap())
         val entries = remember(throttledEntries, posters) { throttledEntries.map { it.withPoster(posters[it.id]) } }

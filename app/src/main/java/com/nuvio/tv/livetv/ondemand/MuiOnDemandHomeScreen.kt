@@ -188,8 +188,12 @@ fun MuiOnDemandHomeScreen(
 
     val base = homeSettings ?: HomeUiState()
     var kind by remember { mutableStateOf(OnDemandHomeTab.last) }
-    val hasMovies = VodKind.MOVIE in state.pendingKinds || state.rows.any { it.type == ContentType.MOVIE }
-    val hasSeries = VodKind.SERIES in state.pendingKinds || state.rows.any { it.type == ContentType.SERIES }
+    val hasMovies = remember(state.pendingKinds, state.rows) {
+        VodKind.MOVIE in state.pendingKinds || state.rows.any { it.type == ContentType.MOVIE }
+    }
+    val hasSeries = remember(state.pendingKinds, state.rows) {
+        VodKind.SERIES in state.pendingKinds || state.rows.any { it.type == ContentType.SERIES }
+    }
     val shownKind = when {
         kind == VodKind.SERIES && !hasSeries && hasMovies -> VodKind.MOVIE
         kind == VodKind.MOVIE && !hasMovies && hasSeries -> VodKind.SERIES

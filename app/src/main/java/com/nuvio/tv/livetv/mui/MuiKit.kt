@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -184,6 +186,21 @@ internal fun MuiScale(designWidthDp: Float = 1200f, content: @Composable () -> U
     }
 }
 
+/**
+ * Lays [content] out to a [designWidthDp] design inside a screen scaled to [baseWidthDp], changing the
+ * density for [content] alone. Its neighbours (the video surface) never see the density change.
+ */
+@Composable
+internal fun MuiRescale(designWidthDp: Float, baseWidthDp: Float, content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    val k = LocalMuiK.current
+    val factor = baseWidthDp / designWidthDp
+    CompositionLocalProvider(
+        LocalDensity provides Density(d.density * factor, d.fontScale),
+        LocalMuiK provides k * factor,
+    ) { content() }
+}
+
 /** How much [MuiScale] enlarged (or shrank) the design; real dp = design dp * k. */
 internal val LocalMuiK = androidx.compose.runtime.compositionLocalOf { 1f }
 internal val LocalMuiScaled = androidx.compose.runtime.compositionLocalOf { false }
@@ -267,6 +284,24 @@ internal fun Modifier.muiSideKeysInside(): Modifier {
         true
     }
 }
+
+/**
+ * [muiSideKeysInside] for an owner that doesn't already hold the focus in: Left and Right move between
+ * the things inside and can't leave. Back and programmatic focus moves are not affected.
+ */
+@Composable
+internal fun Modifier.muiSideKeysContained(): Modifier = this
+    .focusProperties {
+        exit = {
+            if (it == androidx.compose.ui.focus.FocusDirection.Left || it == androidx.compose.ui.focus.FocusDirection.Right) {
+                androidx.compose.ui.focus.FocusRequester.Cancel
+            } else {
+                androidx.compose.ui.focus.FocusRequester.Default
+            }
+        }
+    }
+    .focusGroup()
+    .muiSideKeysInside()
 
 internal fun Modifier.muiTrapSideKeys(): Modifier = this.onKeyEvent { e ->
     e.key == Key.DirectionLeft || e.key == Key.DirectionRight
@@ -434,7 +469,12 @@ internal fun MuiFocusBox(
     // The focus ring, stroke and glow follow the accent colour of Settings > Appearance (read through Mui, like the pills).
     val ringColor = Mui.accent
     val grow = ModernPrefs.scaleOn && scale != 1f
-    val s by animateFloatAsState(if (focused && grow) scale else 1f, tween(80, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "muiFocus")
+    // A box that never grows (most rows) runs no animation at all.
+    val s = if (grow) {
+        animateFloatAsState(if (focused) scale else 1f, tween(80, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "muiFocus")
+    } else {
+        null
+    }
     val scope = rememberCoroutineScope()
     val press = remember { PressState() }
     val rep = remember { MuiKeyRepeat() }
@@ -445,7 +485,11 @@ internal fun MuiFocusBox(
         modifier = modifier
             // The focused item is raised above its neighbours, so a neighbour never paints over its ring.
             .zIndex(if (focused) 1f else 0f)
-            .graphicsLayer { scaleX = s; scaleY = s }
+            .graphicsLayer {
+                val v = s?.value ?: 1f
+                scaleX = v
+                scaleY = v
+            }
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged {
                 if (focused != it.isFocused) {
@@ -746,11 +790,33 @@ internal fun PrefetchLogos(
     }
 }
 
+private val DATE_FORMATS = java.util.concurrent.ConcurrentHashMap<String, java.time.format.DateTimeFormatter>()
+private val SIMPLE_FORMATS = object : ThreadLocal<HashMap<String, java.text.SimpleDateFormat>>() {
+    override fun initialValue() = HashMap<String, java.text.SimpleDateFormat>()
+}
+
+/** A cached date format. Keyed by locale, so a language change still takes effect. */
+internal fun muiDateFormat(
+    pattern: String,
+    locale: java.util.Locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT),
+): java.time.format.DateTimeFormatter =
+    DATE_FORMATS.getOrPut("$pattern|$locale") { java.time.format.DateTimeFormatter.ofPattern(pattern, locale) }
+
+/** A cached [java.text.SimpleDateFormat], one per thread because it is not thread-safe. */
+internal fun muiSimpleDate(pattern: String): java.text.SimpleDateFormat {
+    val locale = java.util.Locale.getDefault()
+    val zone = java.util.TimeZone.getDefault().id
+    return SIMPLE_FORMATS.get()!!.getOrPut("$pattern|$locale|$zone") { java.text.SimpleDateFormat(pattern, locale) }
+}
+
+private val INITIALS_SKIP = setOf("USA", "US", "UK", "FR", "HD", "FHD", "UHD", "SD", "4K", "TV", "EAST", "WEST", "LHD")
+private val INITIALS_COUNTRY_TAG = Regex("^[\\[|(]?[A-Za-z]{2,3}[\\]|)]\\s*")
+private val INITIALS_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+
 /** "USA Paramount TV" -> "PT": up to two letters from the words that are not country or quality tags. */
 private fun logoInitials(name: String): String {
-    val skip = setOf("USA", "US", "UK", "FR", "HD", "FHD", "UHD", "SD", "4K", "TV", "EAST", "WEST", "LHD")
-    val words = name.replace(Regex("^[\\[|(]?[A-Za-z]{2,3}[\\]|)]\\s*"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
-    val real = words.filter { it.uppercase() !in skip && !it.all { c -> c.isDigit() } }.ifEmpty { words }
+    val words = name.replace(INITIALS_COUNTRY_TAG, "").split(INITIALS_SEPARATORS).filter { it.isNotBlank() }
+    val real = words.filter { it.uppercase() !in INITIALS_SKIP && !it.all { c -> c.isDigit() } }.ifEmpty { words }
     return real.take(2).joinToString("") { it.take(1) }.uppercase()
 }
 
@@ -796,10 +862,35 @@ internal fun MuiProgress(fraction: Float, modifier: Modifier = Modifier, height:
 
 // ------------------------------------------------------------------ flags
 
-private val flagBitmaps = object : android.util.LruCache<String, ImageBitmap>(300) {
-    // Each 56px flag is ~12 KB, so 300 entries cost ~3.6 MB. (This used to return 5 under
-    // Prioritize performance, shrinking the cache to 60 and causing eviction churn.)
-    override fun sizeOf(key: String, value: ImageBitmap): Int = 1
+// Bounded by bytes: a 56px flag is ~12 KB, so 2 MB holds about 170 of them.
+private val flagBitmaps = object : android.util.LruCache<String, ImageBitmap>(muiCacheBytes(2 * 1024 * 1024)) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
+
+/** Drop the decoded flags when the app is asked to free memory. */
+internal fun trimMuiFlags() = flagBitmaps.evictAll()
+
+/** A byte limit for a Mui bitmap cache: [small] on a TV with a small heap, twice that elsewhere. */
+internal fun muiCacheBytes(small: Int): Int =
+    if (Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024) small else small * 2
+
+/** Empties the Mui caches when the app is told memory is short. */
+internal object MuiMemory {
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default).launch {
+            com.nuvio.tv.livetv.data.MemoryPressure.events.collect {
+                trimMuiFlags()
+                CrestMasks.trim()
+                MuiMarks.trim()
+                MuiLogoColors.trim()
+                trimMuiLeagueMarks()
+                com.nuvio.tv.livetv.sports.SportsLogoResolver.trim()
+            }
+        }
+    }
 }
 
 /** A round country flag (the bundled 56 px circle flag, decoded once and kept). */
@@ -917,16 +1008,18 @@ internal object KeyRepeatState {
  */
 internal object ShimmerClock {
     val phase = androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** Placeholders on screen; the clock only ticks while there is one. */
+    val users = androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 @Composable
 internal fun ShimmerClockHost() {
-    LaunchedEffect(Unit) {
-        var start = 0L
+    val needed by remember { androidx.compose.runtime.derivedStateOf { ShimmerClock.users.intValue > 0 } }
+    if (needed) LaunchedEffect(Unit) {
         while (true) {
             androidx.compose.runtime.withFrameNanos { frame ->
-                if (start == 0L) start = frame
-                ShimmerClock.phase.floatValue = ((frame - start) / 950_000_000f) % 1f
+                // From the frame time, so the sweep doesn't jump when the clock starts again.
+                ShimmerClock.phase.floatValue = (frame % 950_000_000L) / 950_000_000f
             }
         }
     }
@@ -946,6 +1039,10 @@ internal fun MuiShimmer(
     modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
 ) {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        ShimmerClock.users.intValue++
+        onDispose { ShimmerClock.users.intValue-- }
+    }
     Box(
         modifier.clip(shape).background(Mui.Card).drawWithContent {
             drawContent()

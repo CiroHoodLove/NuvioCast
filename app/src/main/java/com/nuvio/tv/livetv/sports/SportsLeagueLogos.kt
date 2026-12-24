@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.sports
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 /**
  * League logos checked by hand (each image was opened and looked at), used instead of what the feeds carry, because
  * the feeds are wrong for them: ESPN has only a generic ball for most rugby leagues and TheSportsDB's Ligue 1
@@ -18,8 +21,17 @@ internal object SportsLeagueLogos {
         val cardUrl: String = "", val cardMakeWhite: Boolean = false, val cardCropBottom: Double = 0.0, val cardContentHeight: Double = 0.0,
     )
 
-    @Volatile private var config: Map<String, Cfg> = emptyMap()
+    // Compose state: anything that drew before the file was read is drawn again once it is.
+    private var config: Map<String, Cfg> by androidx.compose.runtime.mutableStateOf(emptyMap())
     @Volatile private var installed = false
+    private val installStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** [install] on a background thread, for callers on the main thread. */
+    fun installAsync(ctx: android.content.Context) {
+        if (installed || !installStarted.compareAndSet(false, true)) return
+        val app = ctx.applicationContext
+        Thread({ install(app) }, "league-logos").start()
+    }
 
     /** Reads the bundled league configuration once (the owner-curated file is the primary source for every league). */
     fun install(ctx: android.content.Context) {

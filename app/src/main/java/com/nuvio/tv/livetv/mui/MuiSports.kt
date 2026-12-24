@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.livetv.mui
 
+import androidx.compose.ui.graphics.drawscope.translate
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.drawWithCache
@@ -276,6 +278,7 @@ internal fun MuiSportsScreen(
     }
     // L2: load crest_index.jsonl off the main thread once on entering Sports (never at cold start).
     LaunchedEffect(Unit) {
+        SportsLogoResolver.warm(ctx)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             SportsIdentityRuntime.ensureStoreLoadedOffMain(ctx)
         }
@@ -907,7 +910,7 @@ private fun LeagueCircle(text: String, league: League?, selected: Boolean, onLon
 @Composable
 internal fun rememberLeagueLogo(league: League?): String? {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    SportsLeagueLogos.install(ctx.applicationContext)
+    SportsLeagueLogos.installAsync(ctx.applicationContext)
     val feed = league?.let { SportsFeeds.leagueLogos[it.id] }
     val gen = SportsLogoResolver.generation
     val resolved by androidx.compose.runtime.produceState<String?>(null, league?.id, feed, gen) {
@@ -920,10 +923,12 @@ internal fun rememberLeagueLogo(league: League?): String? {
 internal fun rememberTeamLogoState(team: TeamInfo, ignorePause: Boolean = false): SportsLogoResolver.LogoState {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val gen = SportsLogoResolver.generation
+    val warm = SportsLogoResolver.isWarm
     val choice = SportsLookPrefs.logoProvider
+    val first = remember(team.key, team.name, gen, choice, warm) { SportsLogoResolver.stateOf(ctx, team) }
     val state by androidx.compose.runtime.produceState(
-        initialValue = SportsLogoResolver.stateOf(ctx, team),
-        team.key, team.name, gen, choice, ignorePause,
+        initialValue = first,
+        team.key, team.name, gen, choice, ignorePause, warm,
     ) {
         var attempts = 0
         while (true) {
@@ -936,6 +941,8 @@ internal fun rememberTeamLogoState(team: TeamInfo, ignorePause: Boolean = false)
                 value = current
                 return@produceState
             }
+            // Cached crests have shown by now; a lookup waits until a held key is let go.
+            while (KeyRepeatState.repeating) delay(200L)
             runCatching { SportsLogoResolver.resolve(ctx, team, bypassPause = ignorePause, demand = true) }
             val after = SportsLogoResolver.stateOf(ctx, team)
             value = after
@@ -955,17 +962,18 @@ internal fun rememberTeamLogoState(team: TeamInfo, ignorePause: Boolean = false)
 @Composable
 internal fun rememberTeamLogoUrl(team: TeamInfo): String? {
     val ctx = LocalContext.current
-    val identity = remember(team.leagueId, team.id, team.name) {
-        SportsIdentityRuntime.resolveTeam(ctx, team)
+    val warm = SportsLogoResolver.isWarm
+    val identity = remember(team.leagueId, team.id, team.name, warm) {
+        if (warm) SportsIdentityRuntime.resolveTeam(ctx, team) else null
     }
     // The feed logo stands in only for CLUB identities; nationals wait for their crest
     // (then the flag on a confirmed miss) and unknowns never show a feed mark.
     return when (val s = rememberTeamLogoState(team)) {
         is SportsLogoResolver.LogoState.Hit -> s.url
         SportsLogoResolver.LogoState.ConfirmedMiss ->
-            if (identity.kind == TeamKind.CLUB) team.logo else null
+            if (identity?.kind == TeamKind.CLUB) team.logo else null
         SportsLogoResolver.LogoState.Resolving ->
-            if (identity.kind == TeamKind.CLUB) team.logo else null
+            if (identity?.kind == TeamKind.CLUB) team.logo else null
     }
 }
 
@@ -973,16 +981,21 @@ internal fun rememberTeamLogoUrl(team: TeamInfo): String? {
 internal fun MuiTeamLogo(team: TeamInfo, size: Dp, halo: Boolean = false, haloAlpha: Float? = null, ignorePause: Boolean = false) {
     val ctx = LocalContext.current
     val c = teamColor(team)
-    val identity = remember(team.leagueId, team.id, team.name) {
-        SportsIdentityRuntime.resolveTeam(ctx, team)
+    val warm = SportsLogoResolver.isWarm
+    val identity = remember(team.leagueId, team.id, team.name, warm) {
+        if (warm) SportsIdentityRuntime.resolveTeam(ctx, team) else null
     }
-    // Recompose the moment any path resolves a crest into the index (table loop,
-    // background refresh, another card): the swap never waits for this row's retry.
-    val indexV by SportsIdentityRuntime.indexVersionFlow.collectAsStateWithLifecycle()
+    // This team's own entry in the crest index: other teams' crests arriving don't recompose this one.
+    val ownEntry = remember(identity?.key) {
+        SportsIdentityRuntime.indexVersionFlow
+            .map { identity?.let { SportsIdentityRuntime.crestIndex.get(it.key) } }
+            .distinctUntilChanged()
+    }
+    val entry by ownEntry.collectAsStateWithLifecycle(initialValue = identity?.let { SportsIdentityRuntime.crestIndex.get(it.key) })
     val state = rememberTeamLogoState(team, ignorePause = ignorePause)
-    // A crest resolved by any other path (table loop, background refresh) swaps in
-    // on the index-version bump, without waiting for this row's own retry loop.
-    val liveState = remember(indexV, team.key, team.name) { SportsLogoResolver.stateOf(ctx, team) }
+    // A crest resolved by any other path (table loop, background refresh) swaps in when the
+    // entry changes, without waiting for this row's own retry loop.
+    val liveState = remember(entry, team.key, team.name, warm) { SportsLogoResolver.stateOf(ctx, team) }
     val shown = if (liveState is SportsLogoResolver.LogoState.Hit) liveState else state
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         when (shown) {
@@ -991,7 +1004,8 @@ internal fun MuiTeamLogo(team: TeamInfo, size: Dp, halo: Boolean = false, haloAl
                 var crestShown by remember(url) { mutableStateOf(false) }
                 if (halo && crestShown) {
                     var mask by remember(url) { mutableStateOf(CrestMasks.peekShadow(url)?.apply { setHasMipMap(true) }) }
-                    LaunchedEffect(url) { if (mask == null) mask = runCatching { CrestMasks.shadow(ctx, url) }.getOrNull()?.apply { setHasMipMap(true) } }
+                    val videoPlaying = com.nuvio.tv.core.image.PlaybackDecodeGate.playing
+                    LaunchedEffect(url, videoPlaying) { if (mask == null) mask = runCatching { CrestMasks.shadow(ctx, url) }.getOrNull()?.apply { setHasMipMap(true) } }
                     mask?.let {
                         androidx.compose.foundation.Image(
                             bitmap = it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
@@ -1006,7 +1020,7 @@ internal fun MuiTeamLogo(team: TeamInfo, size: Dp, halo: Boolean = false, haloAl
             SportsLogoResolver.LogoState.Resolving -> {
                 // Clubs may show the feed crest while resolving; nationals and unknowns
                 // hold the shimmer (a feed mark is never a national crest stand-in).
-                if (identity.kind == TeamKind.CLUB && !team.logo.isNullOrBlank()) {
+                if (identity?.kind == TeamKind.CLUB && !team.logo.isNullOrBlank()) {
                     SportsLogoImage(team.logo, size, team.name, placeholder = com.nuvio.tv.livetv.sports.LogoSkeleton)
                 } else {
                     androidx.compose.foundation.Image(
@@ -1019,7 +1033,9 @@ internal fun MuiTeamLogo(team: TeamInfo, size: Dp, halo: Boolean = false, haloAl
             SportsLogoResolver.LogoState.ConfirmedMiss -> {
                 // Router fallback (design sections 7.3/8): NATIONAL flag only after a
                 // recorded crest-attempted miss, CLUB feed logo then monogram, UNKNOWN monogram.
-                val display = TeamCrest.resolveForDisplay(identity, SportsIdentityRuntime.crestIndex)
+                // A confirmed miss is only ever reported once warm.
+                val known = identity ?: SportsIdentityRuntime.resolveTeam(ctx, team)
+                val display = TeamCrest.resolveForDisplay(known, SportsIdentityRuntime.crestIndex)
                 when (display) {
                     is TeamCrestResult.ShowFlag -> {
                         val flagCode = listOfNotNull(display.iso, team.name, team.fullName, team.location, team.abbr)
@@ -1030,7 +1046,7 @@ internal fun MuiTeamLogo(team: TeamInfo, size: Dp, halo: Boolean = false, haloAl
                         SportsLogoImage(display.url, size, team.name, placeholder = if (halo) com.nuvio.tv.livetv.sports.LogoSkeleton else null)
                     }
                     is TeamCrestResult.ShowMonogram -> {
-                        if (identity.kind == TeamKind.CLUB && !team.logo.isNullOrBlank()) {
+                        if (known.kind == TeamKind.CLUB && !team.logo.isNullOrBlank()) {
                             SportsLogoImage(team.logo, size, team.name, placeholder = if (halo) com.nuvio.tv.livetv.sports.LogoSkeleton else null)
                         } else {
                             // UNKNOWN always gets a monogram (never a crest or a flag, invariant I8)
@@ -1670,7 +1686,7 @@ internal fun MuiMatchCard(
     }
 }
 
-private fun artRequest(ctx: android.content.Context, url: String, width: Int, height: Int): coil3.request.ImageRequest {
+internal fun artRequest(ctx: android.content.Context, url: String, width: Int, height: Int): coil3.request.ImageRequest {
     // Prioritize performance: posters and backdrops decode at the profile caps, not full size.
     val profile = com.nuvio.tv.livetv.data.PerformanceModeController.profile.value
     val (w, h) = if (!profile.prioritized) width to height else {
@@ -1713,14 +1729,16 @@ private fun EventHero(art: EventArt?) {
     val ctx = LocalContext.current
     Box(Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(22.dp)).background(Mui.Raised)) {
         if (showBack && back != null) {
-            coil3.compose.SubcomposeAsyncImage(
+            var backLoading by remember(back) { mutableStateOf(false) }
+            coil3.compose.AsyncImage(
                 model = remember(back) { artRequest(ctx, back, 1000, 400) },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                loading = { MuiShimmer(rememberShimmerPhase(), Modifier.fillMaxSize(), RoundedCornerShape(22.dp)) },
-                error = { backOk = false },
+                onState = { backLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
+                onError = { backOk = false },
             )
+            if (backLoading) MuiShimmer(rememberShimmerPhase(), Modifier.fillMaxSize(), RoundedCornerShape(22.dp))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))
         }
         if (showPoster && poster != null) {
@@ -1745,12 +1763,15 @@ private fun MeshGlow(c1: Color, c2: Color) {
     val t = rememberInfiniteTransition(label = "mesh")
     val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse), label = "meshP")
     Box(
-        Modifier.fillMaxSize().drawBehind {
+        Modifier.fillMaxSize().drawWithCache {
+            // Two brushes made once per size and moved, instead of two new ones every frame.
             val r = size.width * 0.55f
-            val a = Offset(size.width * (0.15f + 0.3f * p), size.height * (0.25f + 0.2f * p))
-            val b = Offset(size.width * (0.85f - 0.3f * p), size.height * (0.75f - 0.2f * p))
-            drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.38f), Color.Transparent), center = a, radius = r), r, a)
-            drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.38f), Color.Transparent), center = b, radius = r), r, b)
+            val glowA = Brush.radialGradient(listOf(c1.copy(alpha = 0.38f), Color.Transparent), center = Offset.Zero, radius = r)
+            val glowB = Brush.radialGradient(listOf(c2.copy(alpha = 0.38f), Color.Transparent), center = Offset.Zero, radius = r)
+            onDrawBehind {
+                translate(size.width * (0.15f + 0.3f * p), size.height * (0.25f + 0.2f * p)) { drawCircle(glowA, r, Offset.Zero) }
+                translate(size.width * (0.85f - 0.3f * p), size.height * (0.75f - 0.2f * p)) { drawCircle(glowB, r, Offset.Zero) }
+            }
         }
     )
 }
@@ -3084,8 +3105,17 @@ private fun MuiFollow(
  * League match-card marks, decoded once per league file with the blurred shadow baked in once.
  * Cards draw the cached pair; nothing decodes or blurs per card or per frame.
  */
+internal fun trimMuiLeagueMarks() = LeagueMarkCache.trim()
+
 private object LeagueMarkCache {
-    private val cache = android.util.LruCache<String, Pair<android.graphics.Bitmap, android.graphics.Bitmap?>>(48)
+    private val cache = object : android.util.LruCache<String, Pair<android.graphics.Bitmap, android.graphics.Bitmap?>>(
+        muiCacheBytes(3 * 1024 * 1024)
+    ) {
+        override fun sizeOf(key: String, value: Pair<android.graphics.Bitmap, android.graphics.Bitmap?>): Int =
+            value.first.allocationByteCount + (value.second?.allocationByteCount ?: 0)
+    }
+
+    fun trim() = cache.evictAll()
     private val inFlight = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Pair<android.graphics.Bitmap, android.graphics.Bitmap?>?>>()
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
 
@@ -3116,7 +3146,8 @@ private object LeagueMarkCache {
                 val shadow = runCatching { CrestMasks.shadowForBitmap(ctx, "markfile:${f.absolutePath}", bmp) }
                     .getOrNull()
                     ?.apply { setHasMipMap(true) }
-                (bmp to shadow).also { cache.put(key, it) }
+                // Without its shadow only because a video is playing: not kept, so it is built later.
+                (bmp to shadow).also { if (shadow != null || !com.nuvio.tv.core.image.PlaybackDecodeGate.playing) cache.put(key, it) }
             }
         }
         return try { deferred.await() } finally { inFlight.remove(key, deferred) }
@@ -3157,7 +3188,10 @@ private fun MatchCardLeagueMark(league: League, fallbackLogoUrl: String?, size: 
         val pair by androidx.compose.runtime.produceState<Pair<android.graphics.Bitmap, android.graphics.Bitmap?>?>(
             LeagueMarkCache.peek(f.absolutePath, bucketPx), f.absolutePath, bucketPx
         ) {
-            if (value == null) value = LeagueMarkCache.load(ctx, f, bucketPx)
+            if (value == null) {
+                value = LeagueMarkCache.load(ctx, f, bucketPx)
+                if (value == null && !f.exists()) SportsMatchMarks.forget(league.id)
+            }
         }
         val bmp = pair?.first
         if (bmp != null) {
@@ -3185,7 +3219,7 @@ private fun MatchCardLeagueMark(league: League, fallbackLogoUrl: String?, size: 
             val s = MuiMarks.peek(fallbackLogoUrl)
             if (s != null && !MuiMarks.isRejected(s) && !MuiMarks.isFilled(s)) {
                 val fbCtx = androidx.compose.ui.platform.LocalContext.current
-                val fbShadow by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(CrestMasks.peekShadow("mark:$fallbackLogoUrl")?.apply { setHasMipMap(true) }, fallbackLogoUrl) {
+                val fbShadow by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(CrestMasks.peekShadow("mark:$fallbackLogoUrl")?.apply { setHasMipMap(true) }, fallbackLogoUrl, com.nuvio.tv.core.image.PlaybackDecodeGate.playing) {
                     if (value == null) value = runCatching {
                         CrestMasks.shadowForBitmap(fbCtx, "mark:$fallbackLogoUrl", s)?.apply { setHasMipMap(true) }
                     }.getOrNull()

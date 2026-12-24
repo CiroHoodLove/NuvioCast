@@ -280,7 +280,7 @@ private fun UfcPoster(art: EventArt?, ev: SportsEvent, modifier: Modifier) {
 @Composable
 private fun artRequest(url: String, w: Int, h: Int): coil3.request.ImageRequest {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    return remember(url, w, h) { coil3.request.ImageRequest.Builder(ctx).data(com.nuvio.tv.livetv.sports.SportsImages.secure(url)).size(w, h).build() }
+    return remember(url, w, h) { artRequest(ctx, com.nuvio.tv.livetv.sports.SportsImages.secure(url), w, h) }
 }
 
 /**

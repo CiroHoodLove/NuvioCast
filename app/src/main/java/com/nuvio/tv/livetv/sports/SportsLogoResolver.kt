@@ -1,5 +1,7 @@
 package com.nuvio.tv.livetv.sports
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableStateOf
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
@@ -30,6 +32,11 @@ import org.json.JSONObject
 import java.io.File
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
+
+private val TSDB_IMAGE_HOST = Regex("^https?://www\\.thesportsdb\\.com/images/", RegexOption.IGNORE_CASE)
+private val NORM_MARKS = Regex("\\p{M}+")
+private val NORM_APOSTROPHES = Regex("['’]")
+private val NORM_SEPARATORS = Regex("[^a-z0-9]+")
 
 /*
  * One place that answers "which logo for this team?" (v8.4).
@@ -104,7 +111,11 @@ internal object SportsLogoResolver {
 
     private class Entry(val url: String?, val provider: String?, val at: Long)
 
-    private val memory = HashMap<String, Entry>()
+    /** Least recently used answers go first; fewer are held on a small-heap TV. */
+    private val memoryCap = if (Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024) 1_500 else 6_000
+    private val memory = object : LinkedHashMap<String, Entry>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>): Boolean = size > memoryCap
+    }
     private val lock = Any()
     private var loaded = false
     /** Last application context seen, so the ctx-less [retryAfterMs] overload can still key by identity. */
@@ -132,6 +143,34 @@ internal object SportsLogoResolver {
         }
     }
 
+    // ------------------------------------------------------------------ warm-up, off the main thread
+
+    /**
+     * True once the answer cache and the identity assets are read. Until then crests read as
+     * [LogoState.Resolving]; composables that read this recompose when it turns true.
+     */
+    var isWarm by mutableStateOf(false)
+        private set
+    private val warmStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** Reads everything a crest lookup needs, once, on a background thread. */
+    fun warm(ctx: Context) {
+        if (isWarm || !warmStarted.compareAndSet(false, true)) return
+        val app = ctx.applicationContext
+        warmScope.launch {
+            runCatching { warmNow(app) }.onFailure { warmStarted.set(false) }
+        }
+    }
+
+    private fun warmNow(app: Context) {
+        ensureLoaded(app)
+        topLogosIndex(app)
+        SportsIdentityRuntime.seed(app)
+        SportsIdentityRuntime.competitions(app)
+        isWarm = true
+    }
+
     private fun save(ctx: Context, force: Boolean = false) {
         if (!dirty) return
         val now = System.currentTimeMillis()
@@ -147,6 +186,12 @@ internal object SportsLogoResolver {
         }
     }
 
+    /** Frees the indexes that can be read again from disk (the answers are small and kept). */
+    fun trim() {
+        footyIndex = null
+        footyKeyNames = null
+    }
+
     /** The provider choice changed: forget the answers (they came from the old order) and tell the cards to ask again. */
     fun providerChanged() {
         synchronized(lock) { memory.clear(); dirty = false }
@@ -157,7 +202,7 @@ internal object SportsLogoResolver {
 
     /** TheSportsDB serves its badge files from the r2 CDN host; the www host in API answers 404s. */
     private fun tsdbImage(url: String): String =
-        url.replace(Regex("^https?://www\\.thesportsdb\\.com/images/", RegexOption.IGNORE_CASE), "https://r2.thesportsdb.com/images/")
+        url.replace(TSDB_IMAGE_HOST, "https://r2.thesportsdb.com/images/")
 
     /** Soccer (association football) team: catalog sport, ESPN soccer slug, or a tsdb football-index league. */
     private fun isSoccerTeam(t: TeamInfo): Boolean =
@@ -222,7 +267,7 @@ internal object SportsLogoResolver {
      */
     suspend fun resolve(ctx: Context, team: TeamInfo, bypassPause: Boolean = false, demand: Boolean = false): Hit? {
         val app = ctx.applicationContext
-        ensureLoaded(app)
+        if (!isWarm) withContext(Dispatchers.IO) { warmNow(app) }
         val identity = SportsIdentityRuntime.resolveTeam(app, team)
         // UNKNOWN never gets a crest or a flag (invariant I8): no provider runs for it.
         if (identity.kind == TeamKind.UNKNOWN) return null
@@ -375,7 +420,7 @@ internal object SportsLogoResolver {
     suspend fun prefetch(ctx: Context, teams: List<TeamInfo>) {
         if (paused || teams.isEmpty()) return
         val app = ctx.applicationContext
-        ensureLoaded(app)
+        if (!isWarm) withContext(Dispatchers.IO) { warmNow(app) }
         val now = System.currentTimeMillis()
         val missing = teams.distinctBy { it.key }.filter { t ->
             val key = cacheKey(app, t)
@@ -517,9 +562,9 @@ internal object SportsLogoResolver {
             .replace("ø", "o").replace("æ", "ae").replace("œ", "oe")
             .replace("ß", "ss").replace("ł", "l").replace("đ", "d").replace("ı", "i")
         return Normalizer.normalize(folded, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-            .replace(Regex("['’]"), "")
-            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(NORM_MARKS, "")
+            .replace(NORM_APOSTROPHES, "")
+            .replace(NORM_SEPARATORS, " ")
             .trim()
     }
 
@@ -1237,7 +1282,11 @@ internal object SportsLogoResolver {
      */
     fun stateOf(ctx: Context, team: TeamInfo): LogoState {
         val app = ctx.applicationContext
-        ensureLoaded(app)
+        // Never read files on the caller's (the main) thread.
+        if (!isWarm) {
+            warm(app)
+            return LogoState.Resolving
+        }
         val identity = SportsIdentityRuntime.resolveTeam(app, team)
         // UNKNOWN is a settled monogram, never a resolving crest (invariant I8).
         if (identity.kind == TeamKind.UNKNOWN) return LogoState.ConfirmedMiss
@@ -1274,6 +1323,7 @@ internal object SportsLogoResolver {
 
     /** Milliseconds until [team]'s failed-lookup backoff expires (0 when a retry may go now). */
     fun retryAfterMs(ctx: Context, team: TeamInfo): Long {
+        if (!isWarm) return 0L
         val until = failedUntil[cacheKey(ctx.applicationContext, team)]?.untilMs ?: 0L
         return (until - System.currentTimeMillis()).coerceAtLeast(0L)
     }
@@ -1286,7 +1336,7 @@ internal object SportsLogoResolver {
 
     // ------------------------------------------------------------------ instant crests for a cold start
 
-    private var topLogos: Map<List<String>, String>? = null
+    @Volatile private var topLogos: Map<List<String>, String>? = null
 
     /**
      * A crest from the in-memory/disk answer cache or the bundled assets/top-logos.json (name to footylogos slug),
@@ -1294,7 +1344,10 @@ internal object SportsLogoResolver {
      */
     fun instant(ctx: Context, team: TeamInfo): String? {
         val app = ctx.applicationContext
-        ensureLoaded(app)
+        if (!isWarm) {
+            warm(app)
+            return null
+        }
         val now = System.currentTimeMillis()
         val key = cacheKey(app, team)
         synchronized(lock) { memory[key] }?.let { e ->
@@ -1303,19 +1356,21 @@ internal object SportsLogoResolver {
         // The bundled top-logos index holds club crests: never serve one to a national
         // or unknown identity (the memory hit above is already identity-scoped).
         if (SportsIdentityRuntime.resolveTeam(app, team).kind != TeamKind.CLUB) return null
-        val idx = topLogos ?: synchronized(this) {
-            topLogos ?: run {
-                val m = HashMap<List<String>, String>()
-                runCatching {
-                    val o = JSONObject(app.assets.open("top-logos.json").bufferedReader().use { it.readText() })
-                    val base = o.optString("png"); val clubs = o.optJSONObject("clubs")
-                    if (clubs != null) for (k in clubs.keys()) m[tokens(k)] = base + clubs.optString(k) + ".png"
-                }
-                topLogos = m
-                m
-            }
-        }
+        val idx = topLogosIndex(app)
         val name = tokens(team.name); val full = tokens(team.fullName)
         return idx[name] ?: idx[full]
+    }
+
+    private fun topLogosIndex(app: Context): Map<List<String>, String> = topLogos ?: synchronized(this) {
+        topLogos ?: run {
+            val m = HashMap<List<String>, String>()
+            runCatching {
+                val o = JSONObject(app.assets.open("top-logos.json").bufferedReader().use { it.readText() })
+                val base = o.optString("png"); val clubs = o.optJSONObject("clubs")
+                if (clubs != null) for (k in clubs.keys()) m[tokens(k)] = base + clubs.optString(k) + ".png"
+            }
+            topLogos = m
+            m
+        }
     }
 }

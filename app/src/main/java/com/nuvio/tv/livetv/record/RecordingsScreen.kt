@@ -3,6 +3,12 @@
 
 package com.nuvio.tv.livetv.record
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.Flow
+import com.nuvio.tv.livetv.mui.muiSimpleDate
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Settings
@@ -329,9 +335,11 @@ class RecordingsViewModel @Inject constructor(
         val todo = list.filter { triedArt.add(it.id) }
         if (todo.isEmpty()) return
         val fixed = matchFixes.fixes.value
+        viewModelScope.launch {
         // Found before: straight away, no lookup (not when a Fix match pick is set: the pick decides).
+        // Read off the main thread: the first read waits for the preference file.
         val saved = HashMap<String, RecordingArt>()
-        todo.forEach { r ->
+        withContext(Dispatchers.IO) { todo.forEach { r ->
             if (fixed.containsKey(com.nuvio.tv.livetv.data.TitleMatchFixes.recordingKey(r.title))) return@forEach
             runCatching { artPrefs.getString(r.id, null) }.getOrNull()?.let { v ->
                 val parts = v.split('\n')
@@ -340,9 +348,8 @@ class RecordingsViewModel @Inject constructor(
                     parts.getOrNull(2)?.ifBlank { null }, parts.getOrNull(3)?.ifBlank { null }?.replace('\u2028', '\n')
                 )
             }
-        }
+        } }
         if (saved.isNotEmpty()) _art.value = _art.value + saved
-        viewModelScope.launch {
             for (r in todo) {
                 // Saved before this kept the title's id: shown now, looked up once more to add it.
                 if (saved[r.id]?.titleId != null) continue
@@ -397,12 +404,14 @@ class RecordingsViewModel @Inject constructor(
                 r.episode?.let { RECORDING_EPISODE_NUMBERS.containsMatchIn(it) } == true && triedNames.add(r.id)
         }
         if (todo.isEmpty()) return
-        val saved = HashMap<String, String>()
-        todo.forEach { r ->
-            runCatching { namePrefs.getString(r.id, null) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { saved[r.id] = it }
-        }
-        if (saved.isNotEmpty()) _episodeNames.value = _episodeNames.value + saved
         viewModelScope.launch {
+            val saved = HashMap<String, String>()
+            withContext(Dispatchers.IO) {
+                todo.forEach { r ->
+                    runCatching { namePrefs.getString(r.id, null) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { saved[r.id] = it }
+                }
+            }
+            if (saved.isNotEmpty()) _episodeNames.value = _episodeNames.value + saved
             for (r in todo) {
                 if (r.id in saved) continue
                 if (com.nuvio.tv.livetv.data.LiveTvPosterResolver.isSportsRecording(r.channelName, r.title)) continue
@@ -437,13 +446,15 @@ class RecordingsViewModel @Inject constructor(
         val todo = list.filter { guideDescriptionText(it.description).isNullOrBlank() && it.title.isNotBlank() && triedAbout.add(it.id) }
         if (todo.isEmpty()) return
         val fixed = matchFixes.fixes.value
-        val saved = HashMap<String, String>()
-        todo.forEach { r ->
-            if (fixed.containsKey(com.nuvio.tv.livetv.data.TitleMatchFixes.recordingKey(r.title))) return@forEach
-            runCatching { aboutPrefs.getString(r.id, null) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { saved[r.id] = it }
-        }
-        if (saved.isNotEmpty()) _about.value = _about.value + saved
         viewModelScope.launch {
+            val saved = HashMap<String, String>()
+            withContext(Dispatchers.IO) {
+                todo.forEach { r ->
+                    if (fixed.containsKey(com.nuvio.tv.livetv.data.TitleMatchFixes.recordingKey(r.title))) return@forEach
+                    runCatching { aboutPrefs.getString(r.id, null) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { saved[r.id] = it }
+                }
+            }
+            if (saved.isNotEmpty()) _about.value = _about.value + saved
             for (r in todo) {
                 if (r.id in saved) continue
                 // Sports: only the guide's own text (a title lookup finds the wrong things for games).
@@ -746,7 +757,9 @@ internal const val TAB_SCHEDULED = 1
 internal const val TAB_SERIES = 2
 
 /** The same title written a little differently ("The Chase", "the chase ") finds the same poster. */
-internal fun posterKey(title: String): String = title.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+internal fun posterKey(title: String): String = title.trim().lowercase(Locale.ROOT).replace(POSTER_SPACES, " ")
+
+private val POSTER_SPACES = Regex("\\s+")
 
 
 /**
@@ -824,12 +837,17 @@ private fun savedOnLabel(storage: RecordingsViewModel.Storage, dir: String): Str
 
 internal fun dateLabel(ms: Long): String {
     val day = shortDayLabel(ms)
-    return day + ", " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+    return day + ", " + muiSimpleDate("h:mm a").format(Date(ms))
+}
+
+private val DAY_CALENDAR = object : ThreadLocal<java.util.Calendar>() {
+    override fun initialValue(): java.util.Calendar = java.util.Calendar.getInstance()
 }
 
 /** "Today", "Tomorrow", "Yesterday", the weekday within a week, else the date. */
 internal fun shortDayLabel(ms: Long): String {
-    val cal = java.util.Calendar.getInstance()
+    // Called for every row: one calendar per thread, re-pointed at the current time zone.
+    val cal = DAY_CALENDAR.get()!!.apply { timeZone = java.util.TimeZone.getDefault() }
     fun dayIndex(t: Long): Long {
         cal.timeInMillis = t
         return cal.get(java.util.Calendar.YEAR) * 400L + cal.get(java.util.Calendar.DAY_OF_YEAR)
@@ -839,8 +857,8 @@ internal fun shortDayLabel(ms: Long): String {
         diff == 0L -> "Today"
         diff == 1L -> "Tomorrow"
         diff == -1L -> "Yesterday"
-        diff in -6L..6L -> SimpleDateFormat("EEE", Locale.getDefault()).format(Date(ms))
-        else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(ms))
+        diff in -6L..6L -> muiSimpleDate("EEE").format(Date(ms))
+        else -> muiSimpleDate("EEE d MMM").format(Date(ms))
     }
 }
 
@@ -860,7 +878,7 @@ private fun repeatTime(minuteOfDay: Int, use24h: Boolean): String {
     val c = java.util.Calendar.getInstance().apply {
         set(java.util.Calendar.HOUR_OF_DAY, minuteOfDay / 60); set(java.util.Calendar.MINUTE, minuteOfDay % 60)
     }
-    return java.text.SimpleDateFormat(if (use24h) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(c.time)
+    return muiSimpleDate(if (use24h) "HH:mm" else "h:mm a").format(c.time)
 }
 
 // ============================================================================
@@ -1000,6 +1018,28 @@ internal sealed class RecordingsBannerState {
 }
 
 /** Limits progress/banner updates to at most once per [minIntervalMs] (spec §7). */
+/**
+ * Passes progress on at most once per [periodMs], so a running copy doesn't recompose the page on every
+ * write. The first value and any [urgent] change go at once, and the latest value always arrives.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun <T> Flow<T>.throttleProgress(periodMs: Long = 1_000L, urgent: (T, T) -> Boolean): Flow<T> = channelFlow {
+    var hasSent = false
+    var last: T? = null
+    var sentAt = 0L
+    collectLatest { value ->
+        @Suppress("UNCHECKED_CAST")
+        if (hasSent && !urgent(last as T, value)) {
+            val wait = sentAt + periodMs - android.os.SystemClock.uptimeMillis()
+            if (wait > 0) delay(wait)
+        }
+        last = value
+        hasSent = true
+        sentAt = android.os.SystemClock.uptimeMillis()
+        send(value)
+    }
+}
+
 internal class ProgressThrottle(private val minIntervalMs: Long = 1_000L) {
     private var lastEmitMs: Long = Long.MIN_VALUE / 2
     fun shouldEmit(nowMs: Long, force: Boolean = false): Boolean {
@@ -1312,7 +1352,11 @@ fun RecordingsScreenMui(
     onRetry: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val recordings by remember(viewModel) {
+        viewModel.recordings.throttleProgress { a, b ->
+            a.size != b.size || a.indices.any { a[it].id != b[it].id || a[it].isRecording != b[it].isRecording || a[it].title != b[it].title }
+        }
+    }.collectAsStateWithLifecycle(initialValue = viewModel.recordings.value)
     val schedules by viewModel.schedules.collectAsStateWithLifecycle()
     val seriesRules by viewModel.series.collectAsStateWithLifecycle()
     val repeatRules by viewModel.repeats.collectAsStateWithLifecycle()
@@ -1324,8 +1368,12 @@ fun RecordingsScreenMui(
     val pickerChannels by viewModel.pickerChannels.collectAsStateWithLifecycle()
     val use24h by viewModel.use24h.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
-    val moving by viewModel.move.collectAsStateWithLifecycle()
-    val optimization by viewModel.optimization.collectAsStateWithLifecycle()
+    val moving by remember(viewModel) {
+        viewModel.move.throttleProgress { a, b -> a == null || b == null || b.stopping || b.doneBytes == 0L }
+    }.collectAsStateWithLifecycle(initialValue = viewModel.move.value)
+    val optimization by remember(viewModel) {
+        viewModel.optimization.throttleProgress { a, b -> a == null || b == null || b.progress == null || a.cancellable != b.cancellable }
+    }.collectAsStateWithLifecycle(initialValue = viewModel.optimization.value)
 
     val keywordRuleIds = remember(seriesRules) { seriesRules.filter { it.matchKeyword }.map { it.id }.toSet() }
     val showPlaylist = playlistNames.size > 1
@@ -1342,7 +1390,9 @@ fun RecordingsScreenMui(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(Unit) { viewModel.refreshRecordingTitles() }
-    LaunchedEffect(recordings) { viewModel.loadPosters(recordings); viewModel.loadArt(recordings); viewModel.loadAbout(recordings); viewModel.loadEpisodeNames(recordings) }
+    // Looked up again when a recording appears, goes or finishes, not on every size update.
+    val recordingKeys = remember(recordings) { recordings.map { Triple(it.id, it.isRecording, it.title) } }
+    LaunchedEffect(recordingKeys) { viewModel.loadPosters(recordings); viewModel.loadArt(recordings); viewModel.loadAbout(recordings); viewModel.loadEpisodeNames(recordings) }
     LaunchedEffect(schedules, seriesRules, repeatRules) {
         viewModel.loadTitlePosters(
             schedules.map { RecordingsViewModel.TitleAsk(it.title, it.channel.name, !it.episode.isNullOrBlank()) } +
@@ -1355,22 +1405,8 @@ fun RecordingsScreenMui(
     val done = remember(recordings) { recordings.filter { !it.isRecording } }
     val entries = remember(done, posters) { groupRecorded(done, posters) }
 
-    val moveThrottle = remember { ProgressThrottle(1_000L) }
-    var throttledMoving by remember { mutableStateOf(moving) }
-    LaunchedEffect(moving) {
-        val m = moving
-        if (m == null || moveThrottle.shouldEmit(System.currentTimeMillis(), force = m.stopping || m.doneBytes == 0L)) {
-            throttledMoving = m
-        }
-    }
-    val optThrottle = remember { ProgressThrottle(1_000L) }
-    var throttledOpt by remember { mutableStateOf(optimization) }
-    LaunchedEffect(optimization) {
-        val o = optimization
-        if (o == null || optThrottle.shouldEmit(System.currentTimeMillis(), force = o.progress == null)) {
-            throttledOpt = o
-        }
-    }
+    val throttledMoving = moving
+    val throttledOpt = optimization
     var showOptimization by remember(optimization) { mutableStateOf(true) }
     LaunchedEffect(optimization) {
         val shown = optimization

@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.mui
 
+import com.nuvio.tv.core.image.PlaybackDecodeGate
 import androidx.compose.ui.graphics.Color
 
 import androidx.compose.animation.core.Animatable
@@ -136,7 +137,7 @@ private fun sameSide(s1: Side, s2: Side): Boolean {
     return strong2.any { it in strong1 }
 }
 
-private fun sameMatch(a: SportsEvent, b: SportsEvent): Boolean {
+internal fun sameMatch(a: SportsEvent, b: SportsEvent): Boolean {
     if (a.id == b.id) return true
     val windowMs = if (a.hasTime && b.hasTime) SAME_MATCH_TIMED_MS else SAME_MATCH_UNTIMED_MS
     if (kotlin.math.abs(a.startMs - b.startMs) > windowMs) return false
@@ -163,12 +164,27 @@ private fun sameMatch(a: SportsEvent, b: SportsEvent): Boolean {
 internal fun dedupeFollowMatches(events: List<SportsEvent>): List<SportsEvent> {
     if (events.size <= 1) return events
     val unique = ArrayList<SportsEvent>(events.size)
+    // Two records are one fixture only with the same id or kickoffs inside the window, so each
+    // event is compared with those alone, not with the whole list. Same result as comparing all.
+    val window = maxOf(SAME_MATCH_TIMED_MS, SAME_MATCH_UNTIMED_MS).coerceAtLeast(1L)
+    val byId = HashMap<String, Int>()
+    val byTime = HashMap<Long, ArrayList<Int>>()
+    fun index(at: Int, ev: SportsEvent) {
+        byId[ev.id] = at
+        byTime.getOrPut(Math.floorDiv(ev.startMs, window)) { ArrayList() }.add(at)
+    }
     for (ev in events) {
-        val idx = unique.indexOfFirst { sameMatch(it, ev) }
-        if (idx < 0) {
+        val bucket = Math.floorDiv(ev.startMs, window)
+        var idx = byId[ev.id]?.takeIf { sameMatch(unique[it], ev) } ?: Int.MAX_VALUE
+        for (b in bucket - 1..bucket + 1) {
+            for (i in byTime[b].orEmpty()) if (i < idx && sameMatch(unique[i], ev)) idx = i
+        }
+        if (idx == Int.MAX_VALUE) {
             unique.add(ev)
+            index(unique.lastIndex, ev)
         } else if (matchQualityRank(ev) > matchQualityRank(unique[idx])) {
             unique[idx] = ev
+            index(idx, ev)
         }
     }
     return unique
@@ -325,6 +341,7 @@ internal fun MuiPlayerSportsExpansion(
     }
 
     val prepared by sportsVm.repo.playerFollowing.collectAsStateWithLifecycle()
+    val preparedChannels by sportsVm.repo.playerChannels.collectAsStateWithLifecycle()
     val events by sportsVm.events.collectAsStateWithLifecycle()
     val known by sportsVm.known.collectAsStateWithLifecycle()
     val matches by sportsVm.matches.collectAsStateWithLifecycle()
@@ -343,12 +360,14 @@ internal fun MuiPlayerSportsExpansion(
     // The order is locked once the cursor is in the cards; until then the newest list shows.
     var frozenIds by remember { mutableStateOf<List<String>?>(null) }
     val displayEvents = remember(frozenIds, candidates, events, known) {
-        val byId = HashMap<String, SportsEvent>()
-        for (ev in known) byId[ev.id] = ev
+        val ids = frozenIds
+        // Only the games on the row are looked up: the two lists can hold thousands.
+        val wanted = ids?.toHashSet() ?: candidates.mapTo(HashSet()) { it.id }
+        val byId = HashMap<String, SportsEvent>(wanted.size * 2)
+        for (ev in known) if (ev.id in wanted) byId[ev.id] = ev
         for (ev in candidates) byId[ev.id] = ev
         // Live events override cached snapshots so scores and minutes update in place.
-        for (ev in events) byId[ev.id] = ev
-        val ids = frozenIds
+        for (ev in events) if (ev.id in wanted) byId[ev.id] = ev
         if (ids == null) {
             candidates.map { byId[it.id] ?: it }.filter { it.state == GameState.LIVE || it.state == GameState.PRE }
         } else {
@@ -369,13 +388,8 @@ internal fun MuiPlayerSportsExpansion(
     val pulseAlpha = rememberLivePulseAlpha(displayEvents.any { it.id == watchingId || it.state == GameState.LIVE })
     val liveTvLabel = stringResource(R.string.mui_live_tv)
     // The same fixture can be listed under another provider's id, which is where its channel may be matched.
-    val channelByEvent = remember(displayEvents, matches) {
-        displayEvents.associate { ev ->
-            ev.id to (matches[ev.id]?.firstOrNull()?.channel
-                ?: (events + known).firstNotNullOfOrNull { other ->
-                    if (other.id != ev.id && sameMatch(other, ev)) matches[other.id]?.firstOrNull()?.channel else null
-                })
-        }
+    val channelByEvent = remember(displayEvents, matches, preparedChannels) {
+        displayEvents.associate { ev -> ev.id to (matches[ev.id]?.firstOrNull()?.channel ?: preparedChannels[ev.id]) }
     }
     val pickEvent: (SportsEvent) -> Unit = { ev ->
         val latest = sportsVm.eventById(ev.id) ?: ev
@@ -419,19 +433,25 @@ internal fun MuiPlayerSportsExpansion(
     }
     val showSkeleton = displayEvents.isEmpty() && !emptyConfirmed
 
-    // Games already there are simply there; only games that arrive later fade in.
-    val appear = remember { Animatable(if (displayEvents.isNotEmpty()) 1f else 0f) }
+    // Every opening shows the silhouettes first and fades the cards in over them, cached or not.
+    val appear = remember { Animatable(0f) }
     val hasCards = displayEvents.isNotEmpty()
     LaunchedEffect(hasCards) {
-        if (!hasCards) {
-            appear.snapTo(0f)
-        } else if (!ModernPrefs.animationsOn) {
-            appear.snapTo(1f)
-        } else if (appear.value < 1f) {
-            // The cards are built while still invisible, so building them costs no frame of the fade.
-            withFrameNanos { }
-            withFrameNanos { }
-            appear.animateTo(1f, tween(CARDS_FADE_MS, easing = LinearEasing))
+        snapshotFlow { panelOpen() }.collectLatest { isOpen ->
+            if (!hasCards) {
+                appear.snapTo(0f)
+            } else if (!isOpen) {
+                // Back to silhouettes once the closing motion has finished.
+                delay(300)
+                appear.snapTo(0f)
+            } else if (!ModernPrefs.animationsOn) {
+                appear.snapTo(1f)
+            } else if (appear.value < 1f) {
+                // The cards are built while still invisible, so building them costs no frame of the fade.
+                withFrameNanos { }
+                withFrameNanos { }
+                appear.animateTo(1f, tween(CARDS_FADE_MS, easing = LinearEasing))
+            }
         }
     }
     val fadeDone by remember { derivedStateOf { appear.value >= 1f } }
@@ -439,12 +459,16 @@ internal fun MuiPlayerSportsExpansion(
     LaunchedEffect(sportsVm) {
         snapshotFlow { panelOpen() }.collectLatest { isOpen ->
             if (isOpen) {
-                sportsVm.repo.setViewing(true)
                 sportsVm.setPageQuery(PLAYER_FOLLOWING_QUERY)
+                // Over a playing video the full Sports refresh stays off: only what the row needs.
+                val viewing = !PlaybackDecodeGate.playing
+                if (viewing) sportsVm.repo.setViewing(true)
+                if (sportsVm.repo.playerFollowing.value == null) sportsVm.repo.prepareFollowing()
                 try {
+                    if (!viewing) snapshotFlow { latestShown }.collect { sportsVm.repo.findChannelsForShown(it.take(6)) }
                     awaitCancellation()
                 } finally {
-                    sportsVm.repo.setViewing(false)
+                    if (viewing) sportsVm.repo.setViewing(false)
                 }
             } else {
                 // A row kept between openings starts over, once the closing motion is long finished.
@@ -541,7 +565,8 @@ internal fun MuiPlayerSportsExpansion(
                                     },
                                 reminded = ev.id in reminders,
                                 showScore = true,
-                                ignorePause = true,
+                                // Cached crests show at once; no new downloads over the video.
+                                ignorePause = false,
                                 allowArt = false,
                                 manualFocused = isFocused,
                                 watching = (ev.id == watchingId),

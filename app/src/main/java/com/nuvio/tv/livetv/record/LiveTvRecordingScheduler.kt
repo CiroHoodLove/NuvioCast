@@ -195,7 +195,8 @@ data class SeriesRule(
     /** Copies in other playlists (channel keys) unticked in Backup Channels. */
     val backupSkip: List<String> = emptyList()
 ) {
-    val norm: String get() = LiveTvRepository.normalize(title)
+    /** Worked out once per rule: the series pass compares it against every listing. */
+    val norm: String by lazy { LiveTvRepository.normalize(title) }
     val hasOwnTimes: Boolean get() = preMin >= 0 || postMin >= 0
     internal val keyword = if (matchKeyword) {
         normalizeRecordingKeyword(title).takeIf { it.any(Char::isLetterOrDigit) }.orEmpty()
@@ -429,26 +430,38 @@ class LiveTvRecordingScheduler @Inject constructor(
     }
 
     /** Puts a show in the list (unless that airing is already in it) and sets its alarm. */
-    private suspend fun insert(schedule: RecordingSchedule, guideOffsetMs: Long? = null, matchKeyword: Boolean = false) {
+    /** Adds [schedule] unless it is already set. With [saveNow] off, the caller saves once for its whole pass. */
+    private suspend fun insert(
+        schedule: RecordingSchedule,
+        guideOffsetMs: Long? = null,
+        matchKeyword: Boolean = false,
+        saveNow: Boolean = true,
+    ): Boolean {
         val s = schedule.withGuideDetails(guideOffsetMs)
-        mutex.withLock {
+        return mutex.withLock {
             if (_schedules.value.any {
                     it.channel.key == s.channel.key && (it.startMs == s.startMs ||
                         matchKeyword && s.guideStartMs != null && it.guideStartMs == s.guideStartMs)
-                }) return@withLock
+                }) return@withLock false
             if (matchKeyword) {
                 // The guide lookup above suspended. The user may have removed the rule or canceled
                 // this airing through another rule while it was in progress.
-                val rule = _series.value.firstOrNull { it.id == s.seriesId && it.matchKeyword } ?: return@withLock
+                val rule = _series.value.firstOrNull { it.id == s.seriesId && it.matchKeyword } ?: return@withLock false
                 val guideStart = s.guideStartMs ?: s.startMs
                 if (s.startMs <= System.currentTimeMillis() || guideStart in rule.skippedStarts ||
                     recorder.recordings.value.any { it.channelKey == s.channel.key && it.programStartMs == s.startMs }
-                ) return@withLock
+                ) return@withLock false
             }
             _schedules.value = (_schedules.value + s).sortedBy { it.startMs }
-            save()
+            if (saveNow) save()
             arm(s)
+            true
         }
+    }
+
+    /** One write for everything a pass added, also when the pass is cut short. */
+    private suspend fun saveAfterPass() = withContext(kotlinx.coroutines.NonCancellable) {
+        mutex.withLock { save() }
     }
 
     /**
@@ -822,11 +835,13 @@ class LiveTvRecordingScheduler @Inject constructor(
         if (rules.isEmpty()) return@withLock
         val now = System.currentTimeMillis()
         val keywordGuideOffset = if (rules.any(SeriesRule::matchKeyword)) currentGuideOffset() ?: 0L else 0L
+        var added = false
+        try {
         for (rule in rules) {
             val listings = runCatching { repository.upcomingListings(rule.channel.key, days = 7) }.getOrDefault(emptyList())
             val channel = repository.channels.value.firstOrNull { it.key == rule.channel.key } ?: rule.channel.toChannel()
             if (rule.matchKeyword) {
-                expandKeyword(rule, channel, listings, now, keywordGuideOffset)
+                if (expandKeyword(rule, channel, listings, now, keywordGuideOffset)) added = true
                 continue
             }
             // Episodes set in this pass (and the ones set before it, which are in the list now:
@@ -852,8 +867,11 @@ class LiveTvRecordingScheduler @Inject constructor(
                 if (already || p.startMs <= now) return@forEach
                 ep?.let { setNow.add(it) }
                 // upcomingListings returns the guide's stored times, before the UI offset.
-                prepare(channel, p, rule.id).first?.let { insert(it, guideOffsetMs = 0L) }
+                prepare(channel, p, rule.id).first?.let { if (insert(it, guideOffsetMs = 0L, saveNow = false)) added = true }
             }
+        }
+        } finally {
+            if (added) saveAfterPass()
         }
     }
 
@@ -863,7 +881,8 @@ class LiveTvRecordingScheduler @Inject constructor(
         listings: List<EpgProgram>,
         now: Long,
         guideOffset: Long
-    ) {
+    ): Boolean {
+        var added = false
         for (listing in listings) {
             val program = listing.copy(startMs = listing.startMs + guideOffset, stopMs = listing.stopMs + guideOffset)
             if (program.startMs <= now || program.startMs > now + KEYWORD_LOOKAHEAD_MS || program.stopMs <= program.startMs) continue
@@ -874,8 +893,9 @@ class LiveTvRecordingScheduler @Inject constructor(
             // A listing may reach its start time during expansion. Use the queued path so the
             // rule and airing can always be checked (and canceled) before the alarm is armed.
             val schedule = prepare(channel, program, rule.id, startImmediately = false).first ?: continue
-            insert(schedule.copy(guideStartMs = listing.startMs), matchKeyword = true)
+            if (insert(schedule.copy(guideStartMs = listing.startMs), matchKeyword = true, saveNow = false)) added = true
         }
+        return added
     }
 
     /** Sets the next week of airings of each repeating recording. */
@@ -883,6 +903,8 @@ class LiveTvRecordingScheduler @Inject constructor(
         val rules = _repeats.value
         if (rules.isEmpty()) return
         val now = System.currentTimeMillis()
+        var added = false
+        try {
         for (rule in rules) {
             val channel = repository.channels.value.firstOrNull { it.key == rule.channel.key } ?: rule.channel.toChannel()
             for (dayAhead in 0..7) {
@@ -901,8 +923,11 @@ class LiveTvRecordingScheduler @Inject constructor(
                 if (_schedules.value.any { it.channel.key == rule.channel.key && it.startMs == start }) continue
                 if (recorder.recordings.value.any { it.channelKey == rule.channel.key && it.programStartMs == start }) continue
                 val program = EpgProgram(startMs = start, stopMs = stop, title = rule.title)
-                prepare(channel, program, rule.id).first?.let { insert(it) }
+                prepare(channel, program, rule.id).first?.let { if (insert(it, saveNow = false)) added = true }
             }
+        }
+        } finally {
+            if (added) saveAfterPass()
         }
     }
 

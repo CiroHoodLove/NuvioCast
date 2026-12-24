@@ -40,8 +40,20 @@ internal object CrestMasks {
     private const val N = 128
     private val workers = Semaphore(2)
     private val shadowWorkers = Semaphore(2)
-    private val outlines = LruCache<String, Outline>(40)
-    private val shadows = LruCache<String, Bitmap>(80)
+    private val outlines = outlineCache(muiCacheBytes(1024 * 1024))
+    private val shadows = object : LruCache<String, Bitmap>(muiCacheBytes(1536 * 1024)) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    private fun outlineCache(maxBytes: Int) = object : LruCache<String, Outline>(maxBytes) {
+        override fun sizeOf(key: String, value: Outline): Int = value.bitmap.allocationByteCount
+    }
+
+    fun trim() {
+        outlines.evictAll()
+        shadows.evictAll()
+        silhouettes.evictAll()
+    }
 
     private fun hash(s: String): String =
         MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
@@ -132,7 +144,7 @@ internal object CrestMasks {
 
     // ------------------------------------------------------------------ ghost (silhouette, outline as the fallback)
 
-    private val silhouettes = LruCache<String, Outline>(40)
+    private val silhouettes = outlineCache(muiCacheBytes(1024 * 1024))
 
     /**
      * What the Split Ghost card draws for one half: the team's monochrome footylogos crest (white, solid), or the crest's own
@@ -278,7 +290,8 @@ internal object CrestMasks {
             withContext(Dispatchers.Default) {
                 val f = File(ctx.cacheDir, "crest_shadow_$key.png")
                 val disk = if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path) else null
-                val bmp = (disk ?: makeShadow(working(ctx, url), f))?.let { toAlpha8(it) }
+                // A new shadow is only built when no video is playing; the caller asks again after.
+                val bmp = (disk ?: if (PlaybackDecodeGate.playing) null else makeShadow(working(ctx, url), f))?.let { toAlpha8(it) }
                 bmp?.also { shadows.put(key, it) }
             }
         }
@@ -300,7 +313,7 @@ internal object CrestMasks {
                 val f = File(ctx.cacheDir, "crest_shadow_$k.png")
                 val disk = if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path) else null
                 val work = fitIntoSquare(src)
-                val bmp = (disk ?: makeShadow(work, f))?.let { toAlpha8(it) }
+                val bmp = (disk ?: if (PlaybackDecodeGate.playing) null else makeShadow(work, f))?.let { toAlpha8(it) }
                 if (work !== src) work.recycle()
                 bmp?.also { shadows.put(k, it) }
             }

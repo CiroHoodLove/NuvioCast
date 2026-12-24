@@ -1,5 +1,9 @@
 package com.nuvio.tv.livetv.reminders
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -70,21 +74,29 @@ fun LiveTvReminderHost(navController: NavController) {
     LaunchedEffect(Unit) {
         val prefs = entry.liveTvPreferences()
         var loaded = false
-        while (true) {
+        // Nothing runs while there are no reminders; a change to them restarts the wait at once.
+        prefs.userState.map { it.reminders }.distinctUntilChanged().catch { }.collectLatest { reminders ->
+            if (reminders.isEmpty()) return@collectLatest
             // Load channels in the background once there's a reminder, so Watch can tune in.
-            if (!loaded && runCatching { prefs.userState.first().reminders.isNotEmpty() }.getOrDefault(false)) {
+            if (!loaded) {
                 entry.liveTvRepository().ensureLoaded(updateCheckDelayMs = 20_000)
                 loaded = true
             }
-            val now = System.currentTimeMillis()
-            runCatching { prefs.pruneReminders(now) }
-            if (due == null) {
-                val reminders = runCatching { prefs.userState.first().reminders }.getOrDefault(emptyList())
-                due = reminders.firstOrNull { r ->
-                    "${r.channelKey}|${r.startMs}" !in shown && now >= r.startMs - 60_000 && now < r.startMs + 10 * 60_000
-                }?.also { shown += "${it.channelKey}|${it.startMs}" }
+            while (true) {
+                val now = System.currentTimeMillis()
+                runCatching { prefs.pruneReminders(now) }
+                if (due == null) {
+                    due = reminders.firstOrNull { r ->
+                        "${r.channelKey}|${r.startMs}" !in shown && now >= r.startMs - 60_000 && now < r.startMs + 10 * 60_000
+                    }?.also { shown += "${it.channelKey}|${it.startMs}" }
+                }
+                val next = reminders
+                    .filter { "${it.channelKey}|${it.startMs}" !in shown && now < it.startMs + 10 * 60_000 }
+                    .minOfOrNull { it.startMs - 60_000 }
+                // Until the next one is a minute away, at most a minute at a time (the clock can jump
+                // while the TV sleeps). One already due, waiting behind an open message: every 10 s.
+                delay(if (next == null) 60_000L else if (next > now) minOf(next - now, 60_000L) else 10_000L)
             }
-            delay(10_000)
         }
     }
 

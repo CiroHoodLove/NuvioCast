@@ -436,7 +436,7 @@ internal fun MuiMultiviewChannelPicker(
     ) {
         MuiScale(1200f) {
             val shimmerPhase = rememberShimmerPhase()
-            Box(Modifier.fillMaxSize().background(Mui.Veil).muiTrapSideKeys()) {
+            Box(Modifier.fillMaxSize().background(Mui.Veil).muiSideKeysContained()) {
                 Column(
                     Modifier
                         .align(if (dockRight) Alignment.CenterEnd else Alignment.CenterStart)

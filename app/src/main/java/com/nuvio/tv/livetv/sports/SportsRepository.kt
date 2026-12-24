@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.livetv.mui.sameMatch
 import com.nuvio.tv.livetv.mui.selectFollowingMatches
 import com.nuvio.tv.livetv.mui.PLAYER_FOLLOWING_QUERY
 import kotlinx.coroutines.flow.conflate
@@ -1050,6 +1051,55 @@ class SportsRepository @Inject constructor(
     /** The play bar's Following games, kept ready in the background; null until the saved games are read. */
     internal val playerFollowing: StateFlow<List<SportsEvent>?> = _playerFollowing.asStateFlow()
 
+    private val _playerChannels = MutableStateFlow<Map<String, LiveChannel>>(emptyMap())
+    /** The channel for each of [playerFollowing]'s games, also one matched under another provider's id. */
+    internal val playerChannels: StateFlow<Map<String, LiveChannel>> = _playerChannels.asStateFlow()
+
+    /** Only reads last session's games, for a play bar opened before anything has read them. */
+    internal fun prepareFollowing() {
+        scope.launch {
+            runCatching { readSavedOwn() }.onSuccess { startPlayerFollowing() }
+                .onFailure { Log.w(TAG, "Saved games not read", it) }
+        }
+    }
+
+    private var shownMatchJob: kotlinx.coroutines.Job? = null
+    private val shownMatchTried = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Channels for the few games the play bar is showing that have none yet, in one pass. Stands in for
+     * the full search, which opening Sports runs and a playing video should not.
+     */
+    internal fun findChannelsForShown(shown: List<SportsEvent>) {
+        if (shownMatchJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        val wanted = shown.filter {
+            it.state != GameState.POST && it.hasTime && it.startMs <= now + SportsMatcher.AHEAD_MS &&
+                _matches.value[it.id].isNullOrEmpty() && now - (shownMatchTried[it.id] ?: 0L) > 10 * MINUTE
+        }
+        if (wanted.isEmpty()) return
+        wanted.forEach { shownMatchTried[it.id] = now }
+        shownMatchJob = scope.launch(Dispatchers.Default) {
+            sportsCatching {
+                val live = prefs.settings.first()
+                val user = prefs.userState.first()
+                val channels = matchChannels(live, user)
+                if (channels.isNotEmpty()) {
+                    val picks = SportsPickedChannels.resolve(settings.value, channelStore.displayChannels.value)
+                    val found = matcher.match(SportsMatcher.Input(
+                        events = wanted, channels = channels, quality = user.channelQuality,
+                        shiftMs = live.epgOffsetMinutes * MINUTE, settings = picks,
+                        now = System.currentTimeMillis(), cacheSlots = false
+                    )).matches.filterValues { it.isNotEmpty() }
+                    if (found.isNotEmpty()) {
+                        _matches.update { it + found }
+                        rebuildLiveScores()
+                    }
+                }
+            }.onFailure { Log.w(TAG, "Channels for the shown games not found", it) }
+        }
+    }
+
     /** Set while the play bar is building its row, so the list is brought up to date for it. */
     internal val playerFollowingWanted = MutableStateFlow(false)
     private val followingStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1083,7 +1133,19 @@ class SportsRepository @Inject constructor(
                 val page = SportsPageLists.build(
                     this@SportsRepository, PLAYER_FOLLOWING_QUERY, events.value, all, matches.value, f, settings.value, true, now
                 )
-                selectFollowingMatches(sportsPageFor(PLAYER_FOLLOWING_QUERY, page)?.rows, f, now)
+                val list = selectFollowingMatches(sportsPageFor(PLAYER_FOLLOWING_QUERY, page)?.rows, f, now)
+                // Worked out here so the bar doesn't search all games for each card as it draws.
+                val found = matches.value
+                val pool by lazy { events.value + all }
+                _playerChannels.value = buildMap {
+                    for (ev in list) {
+                        val channel = found[ev.id]?.firstOrNull()?.channel ?: pool.firstNotNullOfOrNull { other ->
+                            if (other.id != ev.id && sameMatch(other, ev)) found[other.id]?.firstOrNull()?.channel else null
+                        }
+                        if (channel != null) put(ev.id, channel)
+                    }
+                }
+                list
             }.onSuccess { _playerFollowing.value = it }
                 .onFailure { Log.w(TAG, "Play bar games not rebuilt", it) }
             // Several leagues land one after another during a refresh: rebuild at most every 2 s.
@@ -1226,6 +1288,7 @@ class SportsRepository @Inject constructor(
         viewers.update { (it + if (on) 1 else -1).coerceAtLeast(0) }
         if (on) {
             // L2: crest index loads off the main thread on first Sports surface open.
+            SportsLogoResolver.warm(context)
             scope.launch(Dispatchers.IO) { SportsIdentityRuntime.ensureStoreLoadedOffMain(context) }
             liveRepo.ensureLoaded(updateCheckDelayMs = 20_000)
             kick.value++

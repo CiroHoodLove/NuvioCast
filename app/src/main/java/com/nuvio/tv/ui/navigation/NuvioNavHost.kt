@@ -1881,7 +1881,8 @@ private fun PlaybackNavHost(
             androidx.compose.runtime.LaunchedEffect(onScreen) {
                 if (onScreen) sportsShown = true
                 else {
-                    kotlinx.coroutines.delay(1_500)
+                    // The page fade, and a little more so it is never cut short.
+                    kotlinx.coroutines.delay(NuvioMotion.tokens.durations.medium + 100L)
                     if (sportsShown) com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Sports: an extra copy of the page was left open off screen; closed it")
                     sportsShown = false
                 }

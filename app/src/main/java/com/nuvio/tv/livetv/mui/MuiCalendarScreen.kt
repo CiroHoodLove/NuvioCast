@@ -114,7 +114,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
@@ -1484,7 +1483,7 @@ private fun MuiCalendarOptionsDialog(
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         MuiScale(1200f) {
-            Box(Modifier.fillMaxSize().background(Mui.Veil).muiTrapSideKeys()) {
+            Box(Modifier.fillMaxSize().background(Mui.Veil).muiSideKeysInside()) {
                 Column(
                     Modifier
                         .align(Alignment.Center)
@@ -1588,7 +1587,7 @@ private fun MuiSavedChannelsDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         MuiScale(1200f) {
-            Box(Modifier.fillMaxSize().background(Mui.Veil).muiTrapSideKeys()) {
+            Box(Modifier.fillMaxSize().background(Mui.Veil).muiSideKeysInside()) {
                 Column(
                     Modifier
                         .align(Alignment.Center)
@@ -1752,7 +1751,7 @@ private fun MuiCalendarGuidePicker(
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         MuiScale(1200f) {
-            Box(Modifier.fillMaxSize().background(Mui.Veil).muiTrapSideKeys()) {
+            Box(Modifier.fillMaxSize().background(Mui.Veil).muiSideKeysInside()) {
                 Column(
                     Modifier
                         .align(Alignment.Center)
@@ -1973,10 +1972,10 @@ private fun MuiWeekView(
     }
     var focusedEntry by remember { mutableStateOf(restored) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = MuiMargin)) {
+    Column(Modifier.fillMaxSize().muiKeyRepeat().padding(horizontal = MuiMargin)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MuiText(
-                start.format(DateTimeFormatter.ofPattern("MMM d")) + " – " + start.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d")),
+                start.format(muiDateFormat("MMM d")) + " – " + start.plusDays(6).format(muiDateFormat("MMM d")),
                 size = 18,
                 strong = true,
             )
@@ -2016,7 +2015,7 @@ private fun MuiWeekView(
                 ) {
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
                         MuiText(
-                            day.format(DateTimeFormatter.ofPattern("EEE")).uppercase(),
+                            day.format(muiDateFormat("EEE")).uppercase(),
                             size = 11,
                             strong = true,
                             color = if (isToday) Mui.accent else Mui.Dim,
@@ -2234,14 +2233,14 @@ private fun MuiMonthView(
     val next = remember(byDay, selected) { byDay.keys.filter { it.isAfter(selected) }.minOrNull() }
 
     Row(
-        Modifier.fillMaxSize().padding(start = MuiMargin, end = MuiMargin, bottom = 14.dp),
+        Modifier.fillMaxSize().muiKeyRepeat().padding(start = MuiMargin, end = MuiMargin, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuiPill("‹", false, height = 34.dp, focusBg = Mui.Focus, onClick = { showMonth(shown.minusMonths(1), null) })
                 MuiText(
-                    shown.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)),
+                    shown.format(muiDateFormat("MMMM yyyy", locale)),
                     size = 18,
                     strong = true,
                 )
@@ -2381,7 +2380,7 @@ private fun MuiMonthView(
                 },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MuiText(selected.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale)), size = 17, strong = true)
+            MuiText(selected.format(muiDateFormat("EEEE, MMMM d", locale)), size = 17, strong = true)
             MuiText(
                 when {
                     list.isEmpty() -> "Nothing on this day"
@@ -2397,7 +2396,7 @@ private fun MuiMonthView(
                         MuiText("Nothing airing", size = 14, color = Mui.Dim)
                         if (next != null) {
                             MuiPill(
-                                "Next: " + next.format(DateTimeFormatter.ofPattern(if (next.year == today.year) "EEE MMM d" else "EEE MMM d yyyy", locale)),
+                                "Next: " + next.format(muiDateFormat(if (next.year == today.year) "EEE MMM d" else "EEE MMM d yyyy", locale)),
                                 selected = false,
                                 requester = panelFocus,
                                 height = 36.dp,
@@ -2664,7 +2663,7 @@ private fun MuiCalendarTagChip(tag: CalendarTag) {
 
 private fun muiAgendaHeader(day: LocalDate, today: LocalDate): String {
     val locale = Locale.getDefault()
-    val datePart = day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale)).uppercase(locale)
+    val datePart = day.format(muiDateFormat("EEE d MMM", locale)).uppercase(locale)
     return when (ChronoUnit.DAYS.between(today, day)) {
         0L -> "TODAY · $datePart"
         1L -> "TOMORROW · $datePart"
@@ -2695,6 +2694,6 @@ private fun muiDayWord(day: LocalDate, today: LocalDate): String = when (ChronoU
     0L -> "Today"
     1L -> "Tomorrow"
     -1L -> "Yesterday"
-    in 2L..6L -> day.format(DateTimeFormatter.ofPattern("EEEE"))
-    else -> day.format(DateTimeFormatter.ofPattern("EEE MMM d"))
+    in 2L..6L -> day.format(muiDateFormat("EEEE"))
+    else -> day.format(muiDateFormat("EEE MMM d"))
 }
