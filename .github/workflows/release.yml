@@ -171,6 +171,9 @@ jobs:
           printf '%s\n' 'org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8' 'org.gradle.caching=true' 'android.useAndroidX=true' 'kotlin.code.style=official' 'android.nonTransitiveRClass=true' > gradle.properties
           if [ "${{ inputs.channel }}" = "stable" ]; then
             ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' --tests '*PlayerPlayPauseTest' --tests '*PlayerStartupPlaybackPolicyTest' :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} --stacktrace
+          elif [ -n "${{ inputs.app_id_suffix }}" ]; then
+            ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=armeabi-v7a,arm64-v8a -PlivetvTestBuild=true -PlivetvMinify=false -PlivetvAppIdSuffix=${{ inputs.app_id_suffix }} --stacktrace
+            cp app/build/outputs/apk/full/release/*.apk "NuvioCast-${{ inputs.version }}-universal.apk"
           else
             ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=armeabi-v7a -PlivetvMinify=false -PlivetvAppIdSuffix=${{ inputs.app_id_suffix }} --stacktrace
             cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"
@@ -183,8 +186,10 @@ jobs:
           # Publish per-ABI split APKs (the updater picks the asset matching
           # the device ABI). Split files are named app-full-<abi>-release.apk;
           # the glob keeps this correct whatever the exact prefix is.
-          if [ ! -f "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk" ]; then cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"; fi
-          cp app/build/outputs/apk/full/release/*arm64-v8a*.apk "NuvioCast-${{ inputs.version }}-arm64-v8a.apk"
+          if [ -z "${{ inputs.app_id_suffix }}" ]; then
+            if [ ! -f "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk" ]; then cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"; fi
+            cp app/build/outputs/apk/full/release/*arm64-v8a*.apk "NuvioCast-${{ inputs.version }}-arm64-v8a.apk"
+          fi
           git archive --format=zip -o "NuvioCast-${{ inputs.version }}-source.zip" HEAD -- . ':(exclude)keystore'
           sha256sum NuvioCast-${{ inputs.version }}-*.apk
 
