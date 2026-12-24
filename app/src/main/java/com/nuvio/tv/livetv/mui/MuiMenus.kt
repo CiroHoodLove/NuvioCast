@@ -75,6 +75,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,7 +87,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -182,17 +182,16 @@ internal fun MuiMenu(
     )
     val latestHasRow by rememberUpdatedState(startAt >= 0)
     val latestPanelFocused by rememberUpdatedState(panelFocused)
-    val focusManager = LocalFocusManager.current
     // Watchdog matching MuiMatchDrawer: retry until focus genuinely lands inside the panel,
     // fall back to close X / panel group if a target row isn't composed or the list is empty,
     // and reclaim immediately if the focused row is removed (e.g. blocking a channel in Fix channel).
+    // Focus transfers directly after layout without clearFocus(), avoiding flashes to the top tab bar.
     LaunchedEffect(Unit) {
-        focusManager.clearFocus(force = true)
         snapshotFlow { panelFocused }.collectLatest { inside ->
             if (inside) return@collectLatest
             var tries = 0
             while (tries < 80 && !latestPanelFocused) {
-                delay(if (tries == 0) 40L else 50L)
+                if (tries == 0) withFrameNanos { } else delay(if (tries == 1) 40L else 50L)
                 if (latestPanelFocused) break
                 when {
                     tries < 4 && latestHasRow -> runCatching { first.requestFocus() }

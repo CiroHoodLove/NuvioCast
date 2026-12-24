@@ -167,16 +167,18 @@ internal fun MuiGuide(
     LaunchedEffect(restore) {
         if (restore > 0) {
             val s = restoreTarget ?: selected ?: return@LaunchedEffect
-            val idx = channelIndex[s.first.key] ?: -1
-            if (idx >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
-                listState.scrollToItem((idx - 2).coerceAtLeast(0))
-            }
-            withFrameNanos { }
-            withFrameNanos { }
             val k = cellKey(s.first, s.second)
             var ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
             if (!ok) {
-                delay(40)
+                val idx = channelIndex[s.first.key] ?: -1
+                if (idx >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
+                    listState.scrollToItem((idx - 2).coerceAtLeast(0))
+                }
+                withFrameNanos { }
+                ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
+            }
+            if (!ok) {
+                withFrameNanos { }
                 ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
             }
             if (!ok) {
@@ -185,7 +187,7 @@ internal fun MuiGuide(
                 ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
             }
             if (!ok) {
-                delay(60)
+                delay(40)
                 runCatching { reqFor(k).requestFocus() }
             }
             restoreTarget = null
@@ -206,251 +208,253 @@ internal fun MuiGuide(
     }
     val ppmPx = with(density) { ppm.toPx() }
     val nameWPx = with(density) { nameW.toPx() }
-    Column(Modifier.fillMaxSize().onSizeChanged { wPx = it.width }) {
-        // ---- ruler (the red chip is now); the line below it runs down through every row
-        val nowX = ppm * (((now - windowStart) / 60_000f)).toInt()
-        Row(Modifier.fillMaxWidth().height(44.dp)) {
-            Box(Modifier.width(nameW).fillMaxHeight(), contentAlignment = Alignment.BottomStart) {
-                MuiText(dateLabel, size = 15, color = Mui.Dim, weight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-            }
-            Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
-                Box(Modifier.width(totalW).fillMaxHeight()) {
-                    var t = windowStart
-                    while (t < windowEnd) {
-                        val x = ppm * ((t - windowStart) / 60_000L).toInt()
-                        if (kotlin.math.abs((x - nowX).value) > 40f) {
-                            MuiText(
-                                formatClock(t, use24h), size = 15, color = Mui.Dim, weight = FontWeight.SemiBold,
-                                modifier = Modifier.align(Alignment.BottomStart).offset(x = x - 22.dp).padding(bottom = 10.dp),
-                            )
-                        }
-                        t += HALF_HOUR
-                    }
-                    Box(
-                        Modifier.align(Alignment.BottomStart).offset(x = nowX - 28.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp))
-                            .background(Mui.Live).padding(horizontal = 10.dp, vertical = 2.dp)
-                    ) { MuiText(formatClock(now, use24h), size = 15, weight = FontWeight.Bold, color = Color.White) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().onSizeChanged { wPx = it.width }) {
+            // ---- ruler (the red chip is now); the line below it runs down through every row
+            val nowX = ppm * (((now - windowStart) / 60_000f)).toInt()
+            Row(Modifier.fillMaxWidth().height(44.dp)) {
+                Box(Modifier.width(nameW).fillMaxHeight(), contentAlignment = Alignment.BottomStart) {
+                    MuiText(dateLabel, size = 15, color = Mui.Dim, weight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
                 }
-            }
-        }
-
-        // ---- rows. Up and Down land on the show at the same time in the next channel (not on whichever
-        // cell happens to be nearest), the list keeps the row you are on in the middle, and Left and Right
-        // only scroll when the show would otherwise be off the edge.
-        Box(
-            Modifier.weight(1f).fillMaxWidth().onPreviewKeyEvent { e ->
-                val up = e.key == Key.DirectionUp
-                if (e.type == KeyEventType.KeyUp) KeyRepeatState.onRelease()
-                if (e.type != KeyEventType.KeyDown || (!up && e.key != Key.DirectionDown)) return@onPreviewKeyEvent false
-                if (e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
-                val sel = selected ?: return@onPreviewKeyEvent false
-                val from = channelIndex[sel.first.key] ?: -1
-                val to = from + if (up) -1 else 1
-                // Past the first or last row the normal focus search takes over (tabs above, detail card below).
-                if (from < 0 || to !in channels.indices) return@onPreviewKeyEvent false
-                val ch = channels[to]
-                val inWin = programs[ch.key].orEmpty().filter { it.stopMs > windowStart && it.startMs < windowEnd }
-                val target = inWin.firstOrNull { nav.anchor >= it.startMs && nav.anchor < it.stopMs }
-                    ?: inWin.minByOrNull { kotlin.math.abs(it.startMs - nav.anchor) }
-                nav.vertical = true
-                navJob?.cancel()
-                navJob = scope.launch {
-                    if (listState.layoutInfo.visibleItemsInfo.none { it.index == to }) {
-                        listState.scrollToItem((to - 2).coerceAtLeast(0))
-                        withFrameNanos { }
-                        withFrameNanos { }
-                    }
-                    var ok = runCatching { reqFor(cellKey(ch, target)).requestFocus() }.getOrDefault(false)
-                    if (!ok) { withFrameNanos { }; ok = runCatching { reqFor(cellKey(ch, target)).requestFocus() }.getOrDefault(false) }
-                    if (!ok) {
-                        // The target cell was not composed: widen this row to every cell and retry once.
-                        widenedKey = ch.key
-                        withFrameNanos { }
-                        ok = runCatching { reqFor(cellKey(ch, target)).requestFocus() }.getOrDefault(false)
-                    }
-                    if (!ok) nav.vertical = false
-                }
-                true
-            },
-        ) {
-            MuiCenterScroll {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                items(channels, key = { it.key }) { ch ->
-                    val list = programs[ch.key].orEmpty()
-                    val rowSel by remember(ch.key) { androidx.compose.runtime.derivedStateOf { selected?.first?.key == ch.key } }
-                    Row(Modifier.fillMaxWidth().height(ROW_H)) {
-                        Row(
-                            Modifier.width(nameW).fillMaxHeight().padding(vertical = 2.dp).padding(end = 12.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                // The channel of the show you are on is marked, so the eye can follow the row.
-                                .background(if (rowSel) Mui.Card else Color.Transparent)
-                                .padding(start = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MuiLogo(ch.logo, 42.dp, name = ch.name)
-                            Spacer(Modifier.width(13.dp))
-                            Column(Modifier.weight(1f)) {
-                                MuiText(ch.name, size = 17, weight = FontWeight.Bold, color = if (rowSel) Mui.Text else Mui.Text.copy(alpha = 0.86f))
-                                MuiText("${ch.number}", size = 15, color = Mui.Dim)
+                Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
+                    Box(Modifier.width(totalW).fillMaxHeight()) {
+                        var t = windowStart
+                        while (t < windowEnd) {
+                            val x = ppm * ((t - windowStart) / 60_000L).toInt()
+                            if (kotlin.math.abs((x - nowX).value) > 40f) {
+                                MuiText(
+                                    formatClock(t, use24h), size = 15, color = Mui.Dim, weight = FontWeight.SemiBold,
+                                    modifier = Modifier.align(Alignment.BottomStart).offset(x = x - 22.dp).padding(bottom = 10.dp),
+                                )
                             }
+                            t += HALF_HOUR
                         }
-                        GuideEdgeScroll {
-                        Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
-                            Box(Modifier.width(totalW).fillMaxHeight()) {
-                                val inWindow = remember(list, windowStart, windowEnd) { list.filter { it.stopMs > windowStart && it.startMs < windowEnd } }
-                                // Only the hours on screen (plus a buffer) compose real cells; the rest
-                                // are shimmer placeholders in the same shapes. The scroll read is quantized
-                                // to 15-minute buckets so rows do not recompose per pixel.
-                                val visBucket by remember(ppmPx) { androidx.compose.runtime.derivedStateOf { (hScroll.value / (ppmPx * 15f)).toInt() } }
-                                val scrollBucket by remember { androidx.compose.runtime.derivedStateOf { hScroll.value / 4 } }
-                                val widen = ch.key == widenedKey
-                                val visStartMs = windowStart + (visBucket * 15f * 60_000f).toLong() - 60 * 60_000L
-                                val visEndMs = visStartMs + (((wPx - nameWPx).coerceAtLeast(0f) / ppmPx) * 60_000f).toLong() + 2 * 60 * 60_000L
-                                if (inWindow.isEmpty()) {
-                                    GuideCell(
-                                        x = 0.dp, w = totalW, title = stringResource(R.string.mui_no_information), live = false, past = false, progress = 0f,
-                                        requester = reqFor(cellKey(ch, null)), scrollPx = { scrollBucket * 4 },
-                                        onFocus = { selected = ch to null; nav.focused(now, null, 0L) },
-                                        onOk = { onWatch(ch) }, onLong = { onChannelMenu(ch) },
-                                    )
-                                } else inWindow.forEach { p ->
-                                    androidx.compose.runtime.key(p.startMs, p.stopMs) {
-                                        val s = maxOf(p.startMs, windowStart)
-                                        val e = minOf(p.stopMs, windowEnd)
-                                        val x = ppm * ((s - windowStart) / 60_000L).toInt()
-                                        val w = (ppm * ((e - s) / 60_000L).toInt() - 4.dp).coerceAtLeast(28.dp)
-                                        if (!widen && (e <= visStartMs || s >= visEndMs)) {
-                                            // Just outside the built window: a shimmer placeholder in the cell's
-                                            // shape. Further out, nothing composes (the row width holds the scroll).
-                                            val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
-                                            if (near) MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 2.dp, horizontal = 2.dp), RoundedCornerShape(14.dp))
-                                        } else {
-                                        val live = p.isLive(now)
+                        Box(
+                            Modifier.align(Alignment.BottomStart).offset(x = nowX - 28.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp))
+                                .background(Mui.Live).padding(horizontal = 10.dp, vertical = 2.dp)
+                        ) { MuiText(formatClock(now, use24h), size = 15, weight = FontWeight.Bold, color = Color.White) }
+                    }
+                }
+            }
+
+            // ---- rows. Up and Down land on the show at the same time in the next channel (not on whichever
+            // cell happens to be nearest), the list keeps the row you are on in the middle, and Left and Right
+            // only scroll when the show would otherwise be off the edge.
+            Box(
+                Modifier.weight(1f).fillMaxWidth().onPreviewKeyEvent { e ->
+                    val up = e.key == Key.DirectionUp
+                    if (e.type == KeyEventType.KeyUp) KeyRepeatState.onRelease()
+                    if (e.type != KeyEventType.KeyDown || (!up && e.key != Key.DirectionDown)) return@onPreviewKeyEvent false
+                    if (e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
+                    val sel = selected ?: return@onPreviewKeyEvent false
+                    val from = channelIndex[sel.first.key] ?: -1
+                    val to = from + if (up) -1 else 1
+                    // Past the first or last row the normal focus search takes over (tabs above, detail card below).
+                    if (from < 0 || to !in channels.indices) return@onPreviewKeyEvent false
+                    val ch = channels[to]
+                    val inWin = programs[ch.key].orEmpty().filter { it.stopMs > windowStart && it.startMs < windowEnd }
+                    val target = inWin.firstOrNull { nav.anchor >= it.startMs && nav.anchor < it.stopMs }
+                        ?: inWin.minByOrNull { kotlin.math.abs(it.startMs - nav.anchor) }
+                    nav.vertical = true
+                    navJob?.cancel()
+                    navJob = scope.launch {
+                        if (listState.layoutInfo.visibleItemsInfo.none { it.index == to }) {
+                            listState.scrollToItem((to - 2).coerceAtLeast(0))
+                            withFrameNanos { }
+                            withFrameNanos { }
+                        }
+                        var ok = runCatching { reqFor(cellKey(ch, target)).requestFocus() }.getOrDefault(false)
+                        if (!ok) { withFrameNanos { }; ok = runCatching { reqFor(cellKey(ch, target)).requestFocus() }.getOrDefault(false) }
+                        if (!ok) {
+                            // The target cell was not composed: widen this row to every cell and retry once.
+                            widenedKey = ch.key
+                            withFrameNanos { }
+                            ok = runCatching { reqFor(cellKey(ch, target)).requestFocus() }.getOrDefault(false)
+                        }
+                        if (!ok) nav.vertical = false
+                    }
+                    true
+                },
+            ) {
+                MuiCenterScroll {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    items(channels, key = { it.key }) { ch ->
+                        val list = programs[ch.key].orEmpty()
+                        val rowSel by remember(ch.key) { androidx.compose.runtime.derivedStateOf { selected?.first?.key == ch.key } }
+                        Row(Modifier.fillMaxWidth().height(ROW_H)) {
+                            Row(
+                                Modifier.width(nameW).fillMaxHeight().padding(vertical = 2.dp).padding(end = 12.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    // The channel of the show you are on is marked, so the eye can follow the row.
+                                    .background(if (rowSel) Mui.Card else Color.Transparent)
+                                    .padding(start = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MuiLogo(ch.logo, 42.dp, name = ch.name)
+                                Spacer(Modifier.width(13.dp))
+                                Column(Modifier.weight(1f)) {
+                                    MuiText(ch.name, size = 17, weight = FontWeight.Bold, color = if (rowSel) Mui.Text else Mui.Text.copy(alpha = 0.86f))
+                                    MuiText("${ch.number}", size = 15, color = Mui.Dim)
+                                }
+                            }
+                            GuideEdgeScroll {
+                            Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
+                                Box(Modifier.width(totalW).fillMaxHeight()) {
+                                    val inWindow = remember(list, windowStart, windowEnd) { list.filter { it.stopMs > windowStart && it.startMs < windowEnd } }
+                                    // Only the hours on screen (plus a buffer) compose real cells; the rest
+                                    // are shimmer placeholders in the same shapes. The scroll read is quantized
+                                    // to 15-minute buckets so rows do not recompose per pixel.
+                                    val visBucket by remember(ppmPx) { androidx.compose.runtime.derivedStateOf { (hScroll.value / (ppmPx * 15f)).toInt() } }
+                                    val scrollBucket by remember { androidx.compose.runtime.derivedStateOf { hScroll.value / 4 } }
+                                    val widen = ch.key == widenedKey
+                                    val visStartMs = windowStart + (visBucket * 15f * 60_000f).toLong() - 60 * 60_000L
+                                    val visEndMs = visStartMs + (((wPx - nameWPx).coerceAtLeast(0f) / ppmPx) * 60_000f).toLong() + 2 * 60 * 60_000L
+                                    if (inWindow.isEmpty()) {
                                         GuideCell(
-                                            x = x, w = w, title = p.title, live = live, past = p.stopMs <= now,
-                                            progress = if (live) p.progress(now) else 0f,
-                                            requester = reqFor(cellKey(ch, p)), scrollPx = { scrollBucket * 4 },
-                                            onFocus = {
-                                                selected = ch to p
-                                                nav.focused(now, p, windowStart + (hScroll.value / ppmPx * 60_000f).toLong())
-                                            },
-                                            onOk = { if (live) onWatch(ch) else openMenu(ch, p) },
-                                            onLong = { openMenu(ch, p) },
+                                            x = 0.dp, w = totalW, title = stringResource(R.string.mui_no_information), live = false, past = false, progress = 0f,
+                                            requester = reqFor(cellKey(ch, null)), scrollPx = { scrollBucket * 4 },
+                                            onFocus = { selected = ch to null; nav.focused(now, null, 0L) },
+                                            onOk = { onWatch(ch) }, onLong = { onChannelMenu(ch) },
                                         )
+                                    } else inWindow.forEach { p ->
+                                        androidx.compose.runtime.key(p.startMs, p.stopMs) {
+                                            val s = maxOf(p.startMs, windowStart)
+                                            val e = minOf(p.stopMs, windowEnd)
+                                            val x = ppm * ((s - windowStart) / 60_000L).toInt()
+                                            val w = (ppm * ((e - s) / 60_000L).toInt() - 4.dp).coerceAtLeast(28.dp)
+                                            if (!widen && (e <= visStartMs || s >= visEndMs)) {
+                                                // Just outside the built window: a shimmer placeholder in the cell's
+                                                // shape. Further out, nothing composes (the row width holds the scroll).
+                                                val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
+                                                if (near) MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 2.dp, horizontal = 2.dp), RoundedCornerShape(14.dp))
+                                            } else {
+                                            val live = p.isLive(now)
+                                            GuideCell(
+                                                x = x, w = w, title = p.title, live = live, past = p.stopMs <= now,
+                                                progress = if (live) p.progress(now) else 0f,
+                                                requester = reqFor(cellKey(ch, p)), scrollPx = { scrollBucket * 4 },
+                                                onFocus = {
+                                                    selected = ch to p
+                                                    nav.focused(now, p, windowStart + (hScroll.value / ppmPx * 60_000f).toLong())
+                                                },
+                                                onOk = { if (live) onWatch(ch) else openMenu(ch, p) },
+                                                onLong = { openMenu(ch, p) },
+                                            )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        }
-                    }
-                }
-            }
-            }
-            // The red line for now: one line over all rows (and their cells), drawn from the scroll position.
-            Canvas(Modifier.fillMaxSize()) {
-                val x = nameWPx + (now - windowStart) / 60_000f * ppmPx - hScroll.value
-                if (x >= nameWPx && x <= size.width) {
-                    drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
-                }
-            }
-        }
-
-        // ---- detail card for the show you are on
-        Spacer(Modifier.height(14.dp))
-        val sel = selected
-        Row(
-            Modifier.fillMaxWidth().height(112.dp).muiCard().padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (sel != null) {
-                val p = sel.second
-                val settledP = when {
-                    settledSel?.first?.key == sel.first.key && settledSel?.second?.startMs == p?.startMs -> p
-                    KeyRepeatState.repeating -> settledSel?.second
-                    else -> null
-                }
-                val hasPicture = showPictures && !settledP?.icon.isNullOrBlank()
-                val picturePending = showPictures && settledP == null && !p?.icon.isNullOrBlank()
-                // The show's picture on a tile of its own; with no picture the channel's own tile stands alone
-                // (the logo already is a rounded tile, so it is not put inside a second box).
-                Box(
-                    Modifier.size(width = 149.dp, height = 84.dp)
-                        .then(if (hasPicture) Modifier.clip(RoundedCornerShape(10.dp)).background(Mui.Raised) else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (hasPicture) {
-                        val picCtx = androidx.compose.ui.platform.LocalContext.current
-                        val picPx = with(LocalDensity.current) { 149.dp.roundToPx() }
-                        val picModel = remember(settledP?.icon, picPx) {
-                            coil3.request.ImageRequest.Builder(picCtx).data(settledP?.icon).size(width = picPx, height = picPx * 84 / 149).build()
-                        }
-                        // No subcomposition: the placeholder is drawn over the picture while it loads.
-                        var picLoading by remember(picModel) { mutableStateOf(false) }
-                        coil3.compose.AsyncImage(
-                            model = picModel, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                            onState = { picLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
-                        )
-                        if (picLoading) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
-                    }
-                    else if (picturePending) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
-                    else MuiLogo(sel.first.logo, 84.dp, name = sel.first.name)
-                }
-                Spacer(Modifier.width(18.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (p != null && p.isLive(now)) {
-                            Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Mui.LiveBg).padding(horizontal = 9.dp, vertical = 2.dp)) {
-                                MuiText(stringResource(R.string.mui_guide_now_badge), size = 13, weight = FontWeight.Bold, color = Mui.Live)
                             }
-                            Spacer(Modifier.width(10.dp))
                         }
-                        MuiText(
-                            if (p != null) "${formatClock(p.startMs, use24h)} – ${formatClock(p.stopMs, use24h)} · " + listOfNotNull(p.category, sel.first.name).joinToString(" · ")
-                            else sel.first.name,
-                            size = 14, color = Mui.Dim,
-                        )
                     }
-                    MuiText(p?.title ?: stringResource(R.string.mui_livetv_no_guide_channel), size = 22, weight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
-                    if (!p?.description.isNullOrBlank()) MuiText(p?.description ?: "", size = 14, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
                 }
-                Spacer(Modifier.width(12.dp))
-                MuiPill(stringResource(R.string.mui_watch), selected = true, vector = Icons.Filled.Tv, height = 42.dp, onClick = {
-                    if (p == null || p.isLive(now)) onWatch(sel.first) else openMenu(sel.first, p)
-                })
-                if (p != null && p.stopMs > now) {
-                    Spacer(Modifier.width(10.dp))
-                    MuiPill(stringResource(R.string.mui_record), selected = false, vector = Icons.Filled.RadioButtonUnchecked, height = 42.dp, off = Color.Transparent, onClick = { LiveTvNotice.show(vm.scheduler.add(sel.first, p)) })
                 }
-            } else {
-                MuiText(stringResource(R.string.mui_move_over_a_show_to_see_it_here), size = 17, color = Mui.Dim, modifier = Modifier.padding(start = 8.dp))
+                // The red line for now: one line over all rows (and their cells), drawn from the scroll position.
+                Canvas(Modifier.fillMaxSize()) {
+                    val x = nameWPx + (now - windowStart) / 60_000f * ppmPx - hScroll.value
+                    if (x >= nameWPx && x <= size.width) {
+                        drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                    }
+                }
+            }
+
+            // ---- detail card for the show you are on
+            Spacer(Modifier.height(14.dp))
+            val sel = selected
+            Row(
+                Modifier.fillMaxWidth().height(112.dp).muiCard().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sel != null) {
+                    val p = sel.second
+                    val settledP = when {
+                        settledSel?.first?.key == sel.first.key && settledSel?.second?.startMs == p?.startMs -> p
+                        KeyRepeatState.repeating -> settledSel?.second
+                        else -> null
+                    }
+                    val hasPicture = showPictures && !settledP?.icon.isNullOrBlank()
+                    val picturePending = showPictures && settledP == null && !p?.icon.isNullOrBlank()
+                    // The show's picture on a tile of its own; with no picture the channel's own tile stands alone
+                    // (the logo already is a rounded tile, so it is not put inside a second box).
+                    Box(
+                        Modifier.size(width = 149.dp, height = 84.dp)
+                            .then(if (hasPicture) Modifier.clip(RoundedCornerShape(10.dp)).background(Mui.Raised) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (hasPicture) {
+                            val picCtx = androidx.compose.ui.platform.LocalContext.current
+                            val picPx = with(LocalDensity.current) { 149.dp.roundToPx() }
+                            val picModel = remember(settledP?.icon, picPx) {
+                                coil3.request.ImageRequest.Builder(picCtx).data(settledP?.icon).size(width = picPx, height = picPx * 84 / 149).build()
+                            }
+                            // No subcomposition: the placeholder is drawn over the picture while it loads.
+                            var picLoading by remember(picModel) { mutableStateOf(false) }
+                            coil3.compose.AsyncImage(
+                                model = picModel, contentDescription = null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                onState = { picLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
+                            )
+                            if (picLoading) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
+                        }
+                        else if (picturePending) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
+                        else MuiLogo(sel.first.logo, 84.dp, name = sel.first.name)
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (p != null && p.isLive(now)) {
+                                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Mui.LiveBg).padding(horizontal = 9.dp, vertical = 2.dp)) {
+                                    MuiText(stringResource(R.string.mui_guide_now_badge), size = 13, weight = FontWeight.Bold, color = Mui.Live)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            MuiText(
+                                if (p != null) "${formatClock(p.startMs, use24h)} – ${formatClock(p.stopMs, use24h)} · " + listOfNotNull(p.category, sel.first.name).joinToString(" · ")
+                                else sel.first.name,
+                                size = 14, color = Mui.Dim,
+                            )
+                        }
+                        MuiText(p?.title ?: stringResource(R.string.mui_livetv_no_guide_channel), size = 22, weight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
+                        if (!p?.description.isNullOrBlank()) MuiText(p?.description ?: "", size = 14, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    MuiPill(stringResource(R.string.mui_watch), selected = true, vector = Icons.Filled.Tv, height = 42.dp, onClick = {
+                        if (p == null || p.isLive(now)) onWatch(sel.first) else openMenu(sel.first, p)
+                    })
+                    if (p != null && p.stopMs > now) {
+                        Spacer(Modifier.width(10.dp))
+                        MuiPill(stringResource(R.string.mui_record), selected = false, vector = Icons.Filled.RadioButtonUnchecked, height = 42.dp, off = Color.Transparent, onClick = { LiveTvNotice.show(vm.scheduler.add(sel.first, p)) })
+                    }
+                } else {
+                    MuiText(stringResource(R.string.mui_move_over_a_show_to_see_it_here), size = 17, color = Mui.Dim, modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
-    }
 
-    val m = menu
-    if (m != null) {
-        val (ch, p) = m
-        val cantReplayMsg = stringResource(R.string.mui_guide_cant_replay)
-        MuiMenu(
-            title = p?.title ?: ch.name,
-            subtitle = p?.let { "${ch.name} · ${formatClock(it.startMs, use24h)} – ${formatClock(it.stopMs, use24h)}" } ?: ch.name,
-            onClose = { menu = null; restore++ },
-            items = buildList {
-                if (p == null || p.isLive(now)) add(MuiItem(stringResource(R.string.mui_watch_now), icon = Icons.Filled.Tv) { menu = null; onWatch(ch) })
-                if (p != null && vm.canWatchFromStart(ch) && p.startMs < now) {
-                    add(MuiItem(stringResource(R.string.mui_watch_from_the_start), icon = Icons.Filled.Replay) {
-                        menu = null
-                        val ok = if (p.isLive(now)) vm.watchFromStart(ch) else vm.playCatchup(ch, p)
-                        if (ok) onWatch(ch) else LiveTvNotice.show(cantReplayMsg)
-                    })
-                }
-                if (p != null && p.stopMs > now) add(MuiItem(stringResource(R.string.mui_record), icon = Icons.Filled.FiberManualRecord) { menu = null; restore++; LiveTvNotice.show(vm.scheduler.add(ch, p)) })
-                if (p != null && p.startMs > now) add(MuiItem(stringResource(R.string.mui_remind_me), icon = Icons.Filled.Notifications) { menu = null; restore++; vm.toggleReminder(ch, p) })
-                add(MuiItem(stringResource(R.string.mui_channel_options), icon = Icons.Filled.MoreHoriz) { menu = null; onChannelMenu(ch) })
-            },
-        )
+        val m = menu
+        if (m != null) {
+            val (ch, p) = m
+            val cantReplayMsg = stringResource(R.string.mui_guide_cant_replay)
+            MuiMenu(
+                title = p?.title ?: ch.name,
+                subtitle = p?.let { "${ch.name} · ${formatClock(it.startMs, use24h)} – ${formatClock(it.stopMs, use24h)}" } ?: ch.name,
+                onClose = { menu = null; restore++ },
+                items = buildList {
+                    if (p == null || p.isLive(now)) add(MuiItem(stringResource(R.string.mui_watch_now), icon = Icons.Filled.Tv) { menu = null; onWatch(ch) })
+                    if (p != null && vm.canWatchFromStart(ch) && p.startMs < now) {
+                        add(MuiItem(stringResource(R.string.mui_watch_from_the_start), icon = Icons.Filled.Replay) {
+                            menu = null
+                            val ok = if (p.isLive(now)) vm.watchFromStart(ch) else vm.playCatchup(ch, p)
+                            if (ok) onWatch(ch) else LiveTvNotice.show(cantReplayMsg)
+                        })
+                    }
+                    if (p != null && p.stopMs > now) add(MuiItem(stringResource(R.string.mui_record), icon = Icons.Filled.FiberManualRecord) { menu = null; restore++; LiveTvNotice.show(vm.scheduler.add(ch, p)) })
+                    if (p != null && p.startMs > now) add(MuiItem(stringResource(R.string.mui_remind_me), icon = Icons.Filled.Notifications) { menu = null; restore++; vm.toggleReminder(ch, p) })
+                    add(MuiItem(stringResource(R.string.mui_channel_options), icon = Icons.Filled.MoreHoriz) { menu = null; onChannelMenu(ch) })
+                },
+            )
+        }
     }
 }
 
