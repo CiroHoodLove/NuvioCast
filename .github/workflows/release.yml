@@ -207,6 +207,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: NuvioCast-${{ inputs.version }}-*.apk
-          archive: false
           if-no-files-found: error
           retention-days: 3
