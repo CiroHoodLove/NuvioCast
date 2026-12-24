@@ -137,7 +137,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.nuvio.tv"
+        applicationId = "com.nuvio.tv" + ((findProperty("livetvAppIdSuffix") as String?) ?: "")
         testInstrumentationRunner = providers.gradleProperty("nuvioTestInstrumentationRunner")
             .orElse("androidx.test.runner.AndroidJUnitRunner")
             .get()
