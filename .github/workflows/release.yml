@@ -168,6 +168,7 @@ jobs:
             ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' --tests '*PlayerPlayPauseTest' --tests '*PlayerStartupPlaybackPolicyTest' :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} --stacktrace
           else
             ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=armeabi-v7a -PlivetvMinify=false --stacktrace
+            cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"
             ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=arm64-v8a -PlivetvMinify=false --stacktrace
           fi
 
@@ -177,7 +178,7 @@ jobs:
           # Publish per-ABI split APKs (the updater picks the asset matching
           # the device ABI). Split files are named app-full-<abi>-release.apk;
           # the glob keeps this correct whatever the exact prefix is.
-          cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"
+          if [ ! -f "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk" ]; then cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk "NuvioCast-${{ inputs.version }}-armeabi-v7a.apk"; fi
           cp app/build/outputs/apk/full/release/*arm64-v8a*.apk "NuvioCast-${{ inputs.version }}-arm64-v8a.apk"
           git archive --format=zip -o "NuvioCast-${{ inputs.version }}-source.zip" HEAD -- . ':(exclude)keystore'
           sha256sum NuvioCast-${{ inputs.version }}-*.apk
