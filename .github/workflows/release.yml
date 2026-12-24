@@ -167,7 +167,8 @@ jobs:
           if [ "${{ inputs.channel }}" = "stable" ]; then
             ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' --tests '*PlayerPlayPauseTest' --tests '*PlayerStartupPlaybackPolicyTest' :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} --stacktrace
           else
-            ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=armeabi-v7a,arm64-v8a -PlivetvMinify=false --stacktrace
+            ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=armeabi-v7a -PlivetvMinify=false --stacktrace
+            ./gradlew :app:assembleFullRelease --parallel --build-cache -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease -PlivetvBuildNumber=$BUILD_NUMBER -PlivetvVersionName=${{ inputs.version }} -PlivetvAbis=arm64-v8a -PlivetvMinify=false --stacktrace
           fi
 
       - name: Prepare release assets
