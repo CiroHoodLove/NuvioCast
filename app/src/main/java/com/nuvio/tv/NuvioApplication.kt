@@ -146,17 +146,25 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
         val sharingPrefs=getSharedPreferences("settings_sharing",MODE_PRIVATE)
         com.nuvio.tv.settings.sharing.SharingPolicy.install(sharingPrefs.getString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,null)) {
-            sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,it).commit()
+            // apply(): the write goes to disk off the main thread.
+            sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY,it).apply(); true
         }
         MemoryBudget.init(this)
         com.nuvio.tv.core.player.PlaybackDeviceSupport.init(this)
         super.onCreate()
         runCatching { com.nuvio.tv.livetv.sports.SportsLeagueLogos.installAsync(this) }
         runCatching { com.nuvio.tv.livetv.mui.MuiMemory.start() }
+        // Read ahead on background threads, so no screen does it on the main thread or waits for it.
+        runCatching { com.nuvio.tv.livetv.sports.SportsLogoResolver.warm(this) }
+        runCatching {
+            Thread({ runCatching { com.nuvio.tv.livetv.mui.MuiFlags.warm() } }, "flag-tables")
+                .apply { priority = Thread.MIN_PRIORITY }
+                .start()
+        }
         com.nuvio.tv.settings.sharing.SharingPolicy.bindAccount(
             { sharingAuth.currentUserId.orEmpty() },
             { account -> sharingPrefs.getString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY+"_"+account,null) },
-            { account,value -> sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY+"_"+account,value).commit() })
+            { account,value -> sharingPrefs.edit().putString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY+"_"+account,value).apply(); true })
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+kotlinx.coroutines.Dispatchers.IO).launch {
             sharingAuth.authState.collect { com.nuvio.tv.settings.sharing.SharingPolicy.ensureAccount() }
         }

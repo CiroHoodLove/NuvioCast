@@ -552,7 +552,9 @@ private fun MuiBrowse(
 
     // Moving a channel up or down from its options: the list keeps that channel in the middle, in view,
     // while the drawer is open (the rows underneath change places, the cursor does not jump).
-    val followIdx = if (followKey != null) ui.channels.indexOfFirst { it.key == followKey } else -1
+    val followIdx = remember(followKey, ui.channels) {
+        if (followKey != null) ui.channels.indexOfFirst { it.key == followKey } else -1
+    }
     var followSeen by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     LaunchedEffect(followKey, followIdx) {
         if (followKey == null) { followSeen = -1; return@LaunchedEffect }
@@ -594,7 +596,9 @@ private fun MuiBrowse(
     }
 
     // Moving a category from its options: the category list keeps that category in the middle, in view.
-    val followGroupIdx = if (followGroup != null) rows.indexOfFirst { it?.id == followGroup } else -1
+    val followGroupIdx = remember(followGroup, rows) {
+        if (followGroup != null) rows.indexOfFirst { it?.id == followGroup } else -1
+    }
     var followGroupSeen by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     LaunchedEffect(followGroup, followGroupIdx) {
         if (followGroup == null) { followGroupSeen = -1; return@LaunchedEffect }

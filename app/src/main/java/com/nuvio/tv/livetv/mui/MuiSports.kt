@@ -1705,7 +1705,8 @@ internal fun artRequest(ctx: android.content.Context, url: String, width: Int, h
 @Composable
 internal fun rememberEventArt(ev: SportsEvent, league: League?): EventArt? {
     // Pictures off: no artwork lookups at all; cards keep their crest/gradient look.
-    if (!com.nuvio.tv.livetv.data.PerformanceModeController.showPictures.value) return null
+    val pictures by com.nuvio.tv.livetv.data.PerformanceModeController.showPictures.collectAsStateWithLifecycle()
+    if (!pictures) return null
     val ctx = LocalContext.current
     val art by produceState<EventArt?>(
         if (SportsPosters.wants(ev, league)) SportsPosters.peek(ev) else null,
@@ -1735,7 +1736,8 @@ private fun EventHero(art: EventArt?) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                onState = { backLoading = it is coil3.compose.AsyncImagePainter.State.Loading; if (it is coil3.compose.AsyncImagePainter.State.Error) backOk = false },
+                onState = { backLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
+                onError = { backOk = false },
             )
             if (backLoading) MuiShimmer(rememberShimmerPhase(), Modifier.fillMaxSize(), RoundedCornerShape(22.dp))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))

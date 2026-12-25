@@ -21,6 +21,13 @@ internal object MuiFlags {
 
     private val cache = HashMap<String, String?>()
 
+    /** Builds the country tables ahead of the first lookup; call from a background thread. */
+    fun warm() {
+        iso2
+        iso3
+        names
+    }
+
     fun detect(title: String): String? = synchronized(cache) {
         if (cache.containsKey(title)) cache[title] else compute(title).also { cache[title] = it }
     }
@@ -161,6 +168,7 @@ internal object MuiFlags {
 
     private val splitter = Regex("\\s*[|–—:•·/]+\\s*|\\s+-\\s+|\\s+_\\s+")
     private val wordSplit = Regex("[^\\p{L}\\p{N}]+")
+    private val codePrefix = Regex("^([A-Z]{2,3})[-_ ]")
 
     private fun codeOf(token: String): String? {
         val t = token.trim()
@@ -193,7 +201,7 @@ internal object MuiFlags {
         // itself ("US Virgin Islands" is vi, not us; "Congo DR" is cd, not cg).
         codeOf(first)?.let { return it }
         nameIn(first)?.let { return it }
-        Regex("^([A-Z]{2,3})[-_ ]").find(first)?.let { codeOf(it.groupValues[1])?.let { c -> return c } }
+        codePrefix.find(first)?.let { codeOf(it.groupValues[1])?.let { c -> return c } }
         // 2. The other parts: a name, or a lone capital code ("Sports | DZ").
         for (p in parts.drop(1)) {
             nameIn(p)?.let { return it }

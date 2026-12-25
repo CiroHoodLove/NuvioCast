@@ -1961,10 +1961,11 @@ class SportsRepository @Inject constructor(
         }
     }
 
-    /** Prioritize performance: bounds the memo maps and team cache so the working set stays small. */
+    /** Bounds the memo maps and team cache: tightly with performance prioritised, generously otherwise. */
     private fun enforceWorkingSetCaps() {
-        if (!com.nuvio.tv.livetv.data.PerformanceModeController.prioritized) return
-        val cap = com.nuvio.tv.livetv.data.PerformanceModeController.profile.value.sportsMemoEntries
+        val prioritized = com.nuvio.tv.livetv.data.PerformanceModeController.prioritized
+        // The normal limit is far above a day's use: it only stops growth over very long sessions.
+        val cap = if (prioritized) com.nuvio.tv.livetv.data.PerformanceModeController.profile.value.sportsMemoEntries else 2_000
         fun trim(map: MutableMap<*, *>) {
             if (map.size <= cap) return
             val drop = map.size - cap
@@ -1974,9 +1975,11 @@ class SportsRepository @Inject constructor(
         }
         trim(checkedAt); trim(fullAt); trim(lastAnswer); trim(vodAt); trim(videoAt); trim(liveLookAt); trim(competitionProbeAt)
         synchronized(teamCache) {
-            while (teamCache.size > 16) teamCache.remove(teamCache.keys.first())
+            val teams = if (prioritized) 16 else 64
+            while (teamCache.size > teams) teamCache.remove(teamCache.keys.first())
         }
-        pruneDiskCacheIfLowSpace()
+        // Walking and deleting files never happens on the caller's thread.
+        if (prioritized) scope.launch(Dispatchers.IO) { pruneDiskCacheIfLowSpace() }
     }
 
     @Volatile private var skipNotedAt = 0L

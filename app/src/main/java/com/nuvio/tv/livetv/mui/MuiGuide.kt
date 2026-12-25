@@ -115,20 +115,15 @@ internal fun MuiGuide(
     val startKey = playingKey?.takeIf { k -> channels.any { it.key == k } } ?: channels.firstOrNull()?.key
     val scope = rememberCoroutineScope()
     // One focus requester per cell, so Up and Down can land on a chosen cell (the one at the same time).
-    val reqs = remember { LinkedHashMap<String, FocusRequester>(256, 0.75f, true) }
-    fun cellKey(ch: LiveChannel, p: EpgProgram?) = ch.key + "|" + (p?.startMs ?: -1L)
-    fun reqFor(k: String): FocusRequester {
-        reqs[k]?.let { return it }
-        if (reqs.size > 1500) {
-            val keepKey = (restoreTarget ?: selected)?.let { cellKey(it.first, it.second) }
-            val it = reqs.entries.iterator()
-            while (reqs.size > 1000 && it.hasNext()) {
-                val entry = it.next()
-                if (entry.key != keepKey) it.remove()
-            }
+    // Past the cap the least recently used go, one at a time: clearing them all would cut the cells
+    // on screen off from their requesters.
+    val reqs = remember {
+        object : LinkedHashMap<String, FocusRequester>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FocusRequester>): Boolean = size > 2_000
         }
-        return FocusRequester().also { reqs[k] = it }
     }
+    fun cellKey(ch: LiveChannel, p: EpgProgram?) = ch.key + "|" + (p?.startMs ?: -1L)
+    fun reqFor(k: String): FocusRequester = reqs.getOrPut(k) { FocusRequester() }
     fun openMenu(ch: LiveChannel, p: EpgProgram?) {
         restoreTarget = ch to p
         menu = ch to p
@@ -243,6 +238,32 @@ internal fun MuiGuide(
             Box(
                 Modifier.weight(1f).fillMaxWidth().onPreviewKeyEvent { e ->
                     val up = e.key == Key.DirectionUp
+                    val right = e.key == Key.DirectionRight
+                    // Left and Right go by the row's programmes, not by what happens to be built on screen,
+                    // so the focus can't fall out of the row.
+                    if (right || e.key == Key.DirectionLeft) {
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent right
+                        if (e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
+                        val sel = selected ?: return@onPreviewKeyEvent false
+                        val ch = sel.first
+                        val row = programs[ch.key].orEmpty().filter { it.stopMs > windowStart && it.startMs < windowEnd }
+                        // If the guide reloaded and the start time moved, go by the nearest one before it.
+                        val at = row.indexOfFirst { it.startMs == sel.second?.startMs }.takeIf { it >= 0 }
+                            ?: row.indexOfLast { it.startMs <= (sel.second?.startMs ?: now) }
+                        val next = at + if (right) 1 else -1
+                        // Right never leaves the row. Left past the first programme behaves as before.
+                        if (at < 0 || next !in row.indices) return@onPreviewKeyEvent right
+                        val key = cellKey(ch, row[next])
+                        navJob?.cancel()
+                        if (!runCatching { reqFor(key).requestFocus() }.getOrDefault(false)) {
+                            navJob = scope.launch {
+                                widenedKey = ch.key
+                                withFrameNanos { }
+                                runCatching { reqFor(key).requestFocus() }
+                            }
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type == KeyEventType.KeyUp) KeyRepeatState.onRelease()
                     if (e.type != KeyEventType.KeyDown || (!up && e.key != Key.DirectionDown)) return@onPreviewKeyEvent false
                     if (e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
@@ -316,13 +337,20 @@ internal fun MuiGuide(
                                             onFocus = { selected = ch to null; nav.focused(now, null, 0L) },
                                             onOk = { onWatch(ch) }, onLong = { onChannelMenu(ch) },
                                         )
-                                    } else inWindow.forEach { p ->
+                                    } else {
+                                        // The cell under the cursor and the ones beside it are always built.
+                                        val cursorStart by remember(ch.key) {
+                                            androidx.compose.runtime.derivedStateOf { selected?.takeIf { it.first.key == ch.key }?.second?.startMs }
+                                        }
+                                        val cursorAt = cursorStart?.let { start -> inWindow.indexOfFirst { it.startMs == start } } ?: -1
+                                        inWindow.forEachIndexed { index, p ->
                                         androidx.compose.runtime.key(p.startMs, p.stopMs) {
                                             val s = maxOf(p.startMs, windowStart)
                                             val e = minOf(p.stopMs, windowEnd)
                                             val x = ppm * ((s - windowStart) / 60_000L).toInt()
                                             val w = (ppm * ((e - s) / 60_000L).toInt() - 4.dp).coerceAtLeast(28.dp)
-                                            if (!widen && (e <= visStartMs || s >= visEndMs)) {
+                                            val byCursor = cursorAt >= 0 && index >= cursorAt - 1 && index <= cursorAt + 1
+                                            if (!widen && !byCursor && (e <= visStartMs || s >= visEndMs)) {
                                                 // Just outside the built window: a shimmer placeholder in the cell's
                                                 // shape. Further out, nothing composes (the row width holds the scroll).
                                                 val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
@@ -341,6 +369,7 @@ internal fun MuiGuide(
                                                 onLong = { openMenu(ch, p) },
                                             )
                                             }
+                                        }
                                         }
                                     }
                                 }

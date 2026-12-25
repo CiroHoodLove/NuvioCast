@@ -2642,7 +2642,11 @@ private fun ModernSidebarScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (shouldApplySidebarHaze) Modifier.hazeSource(state = sidebarHazeState)
+                    // Recording the whole screen for the blur is only needed while something that
+                    // blurs can be on screen: the pill, or the open panel when the pill is off.
+                    if (shouldApplySidebarHaze &&
+                        (!sidebarCollapsed || isSidebarExpanded || sidebarShowExpandedPanel)
+                    ) Modifier.hazeSource(state = sidebarHazeState)
                     else Modifier
                 )
                 .onPreviewKeyEvent { keyEvent ->

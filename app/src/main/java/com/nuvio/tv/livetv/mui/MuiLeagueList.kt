@@ -140,8 +140,9 @@ internal fun LeagueOrigin.localizedLabel(): String = when (key) {
     else -> label
 }
 
-private fun isCup(l: League): Boolean =
-    Regex("(?i)\\b(cup|copa|coupe|pokal|coppa|taca|taça|trophy|shield|supercopa|super cup|supercup|reina|charity)\\b").containsMatchIn(l.name)
+private val CUP_WORDS = Regex("(?i)\\b(cup|copa|coupe|pokal|coppa|taca|taça|trophy|shield|supercopa|super cup|supercup|reina|charity)\\b")
+
+private fun isCup(l: League): Boolean = CUP_WORDS.containsMatchIn(l.name)
 
 private class CountryBlock(val origin: LeagueOrigin, val leagues: List<League>, val cups: List<League>)
 

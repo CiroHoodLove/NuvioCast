@@ -1485,8 +1485,24 @@ class LiveTvRepository @Inject constructor(
     /** Loads these channels' listings straight away if they aren't loaded yet (the group you open). */
     fun loadChannelsNow(keys: List<String>) {
         if (!guideInDb || keys.isEmpty()) return
+        loadNowWorker
+        loadNowRequests.trySend(keys)
+    }
+
+    // One read at a time, and only the newest waiting one: groups scrolled past are skipped. Nothing
+    // is cancelled mid-read, and with nothing running a read starts at once.
+    private val loadNowRequests = kotlinx.coroutines.channels.Channel<List<String>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val loadNowWorker by lazy {
         scope.launch(Dispatchers.IO) {
-            loadBaseChannels(guideKeysFor(keys))
+            for (keys in loadNowRequests) {
+                try {
+                    loadBaseChannels(guideKeysFor(keys))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("LiveTvRepository", "Listings for the group not loaded", e)
+                }
+            }
         }
     }
 
@@ -2002,8 +2018,11 @@ class LiveTvRepository @Inject constructor(
                                 guideRangeCache.track(ch.key)
                                 if (request != null) guideNowNext.record(request, base)
                             }
-                            val next = _programs.value + (ch.key to merged)
-                            _programs.value = if (guideInDb) retainGuideRanges(next) else next
+                            // Same listings as before: no new copy of the whole map, nothing to redraw.
+                            if (_programs.value[ch.key] != merged) {
+                                val next = _programs.value + (ch.key to merged)
+                                _programs.value = if (guideInDb) retainGuideRanges(next) else next
+                            }
                         }
                         if (missingOnly && !apiFillReported) {
                             apiFillReported = true
@@ -2068,8 +2087,10 @@ class LiveTvRepository @Inject constructor(
                     guideRangeCache.track(ch.key)
                     guideNowNext.record(listOf(ch.key), guideDb.nowNext(displayAt, channels = listOf(ch.key)), displayAt)
                 }
-                val next = _programs.value + (ch.key to all)
-                _programs.value = if (guideInDb) retainGuideRanges(next) else next
+                if (_programs.value[ch.key] != all) {
+                    val next = _programs.value + (ch.key to all)
+                    _programs.value = if (guideInDb) retainGuideRanges(next) else next
+                }
             }
         }
     }

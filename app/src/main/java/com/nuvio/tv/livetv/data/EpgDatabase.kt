@@ -718,7 +718,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
             // A read that never finished (the app was closed part-way): what it left goes first.
             markUnfinishedDead(db, src)
             purgeDead()
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
         }
 
         private fun statement(size: Int): android.database.sqlite.SQLiteStatement {
@@ -793,7 +793,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
             // Written in parts, so the database's pending changes stay small on big guides.
             if (rows >= 50_000) {
                 rows = 0
-                db.setTransactionSuccessful(); db.endTransaction(); db.beginTransaction()
+                db.setTransactionSuccessful(); db.endTransaction(); db.beginTransactionNonExclusive()
             }
         }
 
@@ -1086,7 +1086,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         changes++
         try {
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 val gone = HashSet<String>()
                 db.rawQuery("SELECT src FROM guide_src", null).use { c -> while (c.moveToNext()) gone += c.getString(0) }
@@ -1155,7 +1155,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         changes++
         try {
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 channels.forEach { ch ->
                     db.delete("chan", "ch = ?", arrayOf(ch))
@@ -1241,7 +1241,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         changes++
         try {
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 playlistIds.forEach { id ->
                     val prefix = "$id|"
@@ -1278,7 +1278,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         changes++
         try {
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 var gid: Long? = null
                 var sh = 0L
@@ -1330,7 +1330,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         try {
             if (channels.isEmpty()) return
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 channels.forEach { ch -> db.delete("chan", "ch = ?", arrayOf(ch)) }
                 releaseUnused(db)
@@ -1364,7 +1364,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
             db.rawQuery("SELECT gid FROM guide_ch WHERE state = $DEAD LIMIT $PURGE_BATCH", null).use { c -> while (c.moveToNext()) gids += c.getLong(0) }
             if (gids.isEmpty()) return
             val list = gids.joinToString(",")
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 db.execSQL("DELETE FROM listings WHERE gid IN ($list)")
                 db.execSQL("DELETE FROM guide_ch WHERE gid IN ($list)")
@@ -1389,7 +1389,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         ).use { c -> while (c.moveToNext()) gids += c.getLong(0) }
         gids.chunked(PURGE_BATCH).forEachIndexed { i, part ->
             if (i > 0) Thread.sleep(PURGE_PAUSE_MS)
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 db.execSQL("DELETE FROM listings WHERE gid IN (${part.joinToString(",")})")
                 db.setTransactionSuccessful()
@@ -1536,7 +1536,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
             private set
 
         init {
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 ensureSportsTables(db)
                 // Cleared first: a table that's half rebuilt is never taken for a finished one.
@@ -1557,7 +1557,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
             totalTextBytes += textBytes
             rows++
             if (buffer.size >= BATCH || bufferedTextBytes >= 2L * 1024 * 1024) {
-                db.beginTransaction(); try { flush(); db.setTransactionSuccessful() } finally { db.endTransaction() }
+                db.beginTransactionNonExclusive(); try { flush(); db.setTransactionSuccessful() } finally { db.endTransaction() }
             }
         }
 
@@ -1583,7 +1583,7 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         fun finish(rev: Long, fromMs: Long, toMs: Long, words: Collection<String>): Boolean {
             if (!open) return false
             open = false
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 flush()
                 val ok = changes == startedAt

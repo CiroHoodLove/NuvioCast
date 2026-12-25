@@ -20,7 +20,8 @@ object MemoryBudget {
     private const val LOW_HEAP_RATIO = 0.65
     private const val HIGH_HEAP_RATIO = 0.85
     private const val HIGH_HEAP_THRESHOLD_MB = 512L
-    private const val ONE_GB_CLASS_MAX_BYTES = (1.15 * 1024 * 1024 * 1024).toLong()
+    // Takes in 1.5 GB boxes too: the same oversized largeHeap, and no memory to back it.
+    private const val ONE_GB_CLASS_MAX_BYTES = (1.65 * 1024 * 1024 * 1024).toLong()
     // The buffer allocator is on the Java heap; on low-RAM reserve a slice for the UI/decoder/caches
     // and give the rest to the buffer (a flat % of max heap overcommits and starves them).
     private const val LOW_HEAP_RESERVE_MB = 210L

@@ -256,6 +256,8 @@ class LiveTvViewModel @Inject constructor(
     ) { slots, events, matches, updated, time ->
         EventGuidePrograms.infer(slots, events, matches, updated, time)
     }.distinctUntilChanged()
+        // Worked out off the main thread; it runs again on every clock tick.
+        .flowOn(Dispatchers.Default)
 
     private val guideListings = combine(
         programs,
@@ -1263,6 +1265,9 @@ class LiveTvViewModel @Inject constructor(
             uiState.map { it.channels.take(40) }.distinctUntilChanged().collectLatest { channels ->
                 delay(2_000)
                 if (!settings.value.showPosters) return@collectLatest
+                // Fetching ahead is off with pictures hidden or performance mode prioritised.
+                val performance = com.nuvio.tv.livetv.data.PerformanceModeController
+                if (!performance.showPictures.value || !performance.profile.value.speculativePrefetch) return@collectLatest
                 for (ch in channels) {
                     // Never while the video is full screen: that's when it needs the box most.
                     LiveTvFullscreen.active.first { !it }
