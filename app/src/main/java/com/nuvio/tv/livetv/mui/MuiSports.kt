@@ -1736,8 +1736,7 @@ private fun EventHero(art: EventArt?) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                onState = { backLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
-                onError = { backOk = false },
+                onState = { backLoading = it is coil3.compose.AsyncImagePainter.State.Loading; if (it is coil3.compose.AsyncImagePainter.State.Error) backOk = false },
             )
             if (backLoading) MuiShimmer(rememberShimmerPhase(), Modifier.fillMaxSize(), RoundedCornerShape(22.dp))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))
