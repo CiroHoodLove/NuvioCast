@@ -3333,7 +3333,6 @@ internal fun rememberLivePulseAlpha(active: Boolean): State<Float>? =
             label = "livePillPulseAlpha",
         )
     } else null
-    val scoreLayout = showScore && (showPreTime || centreText != null || liveMinute != null)
 
 @Composable
 private fun PlayerCardStatusPill(
