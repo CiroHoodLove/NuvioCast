@@ -450,7 +450,7 @@ internal fun MuiSportsScreen(
 
                     val d = data
                     when {
-                        d == null -> Note(if (loading) stringResource(R.string.mui_loading_scores) else (problem ?: stringResource(R.string.mui_loading)))
+                        d == null -> if (loading) MuiMatchesShimmer() else Note(problem ?: stringResource(R.string.mui_loading))
                         chip == CHIP_MINE -> MyRows(d, follows, matches, now, use24h, settings.hideScores, onOpen = { drawer = it }, onFollow = {
                             followLeague = null; followCountry = null; followLastLeagueId = null; followTeamIndex = 0; followOpen = true
                         },
@@ -1245,7 +1245,7 @@ private fun Sections(
                     Spacer(Modifier.height(10.dp))
                     LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                         items(list, key = { it.id }, contentType = { "match_card" }) { ev ->
-                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, pulseAlpha = livePulse) { onOpen(ev) }
+                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, pulseAlpha = livePulse) { onOpen(ev) }
                         }
                     }
                 }
@@ -1344,7 +1344,7 @@ private fun MyRows(
                     Spacer(Modifier.height(10.dp))
                     LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                         items(heroes, key = { it.id }) { ev ->
-                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, pulseAlpha = livePulse) { onOpen(ev) }
+                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, pulseAlpha = livePulse) { onOpen(ev) }
                         }
                     }
                 }
@@ -1361,7 +1361,7 @@ private fun MyRows(
                 }
                 LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                     items(ahead, key = { it.id }) { ev ->
-                        MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, pulseAlpha = livePulse) { onOpen(ev) }
+                        MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, pulseAlpha = livePulse) { onOpen(ev) }
                     }
                 }
             }

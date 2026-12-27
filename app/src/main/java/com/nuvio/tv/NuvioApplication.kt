@@ -175,7 +175,17 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
                 // Refresh v2 G1: UI starting closes the gate and cancels any headless run.
                 AppHealthGate.onUiStarting()
                 if (activity is MainActivity) {
-                    appStartupScope.launch { homeCatalogPrefetcher.get().startIfNeeded() }
+                    appStartupScope.launch {
+                        homeCatalogPrefetcher.get().startIfNeeded { profileId ->
+                            // Opening on another page: Home's catalogues wait until that page has had the box to itself.
+                            if (com.nuvio.tv.livetv.startup.StartPage.cachedRoute(this@NuvioApplication, profileId) != null) {
+                                while (!com.nuvio.tv.livetv.startup.AppSettled.settledFor(afterMs = 20_000L, fallbackMs = 20_000L)) {
+                                    kotlinx.coroutines.delay(1_000L)
+                                }
+                                com.nuvio.tv.livetv.data.BackgroundWork.awaitInputIdle(3_000L)
+                            }
+                        }
+                    }
                     appStartupScope.launch { serverUserStateProjection.start() }
                 }
             }
@@ -273,7 +283,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         return ImageLoader.Builder(this)
             .components {
                 add(HardwareBitmapSettingInterceptor { imagePerformancePreferences.hardwareBitmapsEnabled })
-                add(com.nuvio.tv.core.image.PlaybackDecodeGate())
+                add(com.nuvio.tv.core.image.PlaybackDecodeGate { imageLoaderRef().memoryCache })
                 add(CustomPosterFallbackInterceptor())
                 if (Build.VERSION.SDK_INT >= 28) {
                     add(AnimatedImageDecoder.Factory())
@@ -337,7 +347,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             .precision(coil3.size.Precision.INEXACT)
             .allowHardware(false)
             .allowRgb565(imagePerformancePreferences.rgb565Enabled)
-            .bitmapFactoryMaxParallelism(if (com.nuvio.tv.livetv.data.PerformanceModeController.prioritized) 2 else 4)
+            // 128 MB TVs decode two at a time even with Prioritize performance off.
+            .bitmapFactoryMaxParallelism(
+                if (com.nuvio.tv.livetv.data.PerformanceModeController.prioritized ||
+                    com.nuvio.tv.livetv.data.DevicePerformancePrefs.isLowHeap(this)
+                ) 2 else 4
+            )
             .build()
     }
 }

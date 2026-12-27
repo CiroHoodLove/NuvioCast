@@ -92,8 +92,10 @@ internal fun MuiGuide(
     use24h: Boolean,
     playingKey: String?,
     groupTitle: String,
+    restoreTick: Int = 0,
     onWatch: (LiveChannel) -> Unit,
     onChannelMenu: (LiveChannel) -> Unit,
+    onProgramMenu: (LiveChannel, EpgProgram?) -> Unit = { _, _ -> },
 ) {
     // The guide fits whatever room it gets: the channel column is roughly a quarter of the width and the
     // timeline shows roughly three hours, on a 32" TV, a 4K screen or a monitor alike, with nothing cut off.
@@ -109,8 +111,6 @@ internal fun MuiGuide(
     val hScroll = rememberScrollState()
     val listState = rememberLazyListState()
     var selected by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
-    var menu by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
-    var restore by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var restoreTarget by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
     val startKey = playingKey?.takeIf { k -> channels.any { it.key == k } } ?: channels.firstOrNull()?.key
     val scope = rememberCoroutineScope()
@@ -126,7 +126,7 @@ internal fun MuiGuide(
     fun reqFor(k: String): FocusRequester = reqs.getOrPut(k) { FocusRequester() }
     fun openMenu(ch: LiveChannel, p: EpgProgram?) {
         restoreTarget = ch to p
-        menu = ch to p
+        onProgramMenu(ch, p)
     }
     val nav = remember { GuideNav(now) }
     // Channel positions pre-indexed, so a held key never scans the whole list per repeat.
@@ -159,8 +159,8 @@ internal fun MuiGuide(
             runCatching { reqFor(cellKey(ch, cell)).requestFocus() }
         }
     }
-    LaunchedEffect(restore) {
-        if (restore > 0) {
+    LaunchedEffect(restoreTick) {
+        if (restoreTick > 0) {
             val s = restoreTarget ?: selected ?: return@LaunchedEffect
             val k = cellKey(s.first, s.second)
             var ok = runCatching { reqFor(k).requestFocus() }.getOrDefault(false)
@@ -354,7 +354,17 @@ internal fun MuiGuide(
                                                 // Just outside the built window: a shimmer placeholder in the cell's
                                                 // shape. Further out, nothing composes (the row width holds the scroll).
                                                 val near = e > visStartMs - 2 * 60 * 60_000L && s < visEndMs + 2 * 60 * 60_000L
-                                                if (near) MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 2.dp, horizontal = 2.dp), RoundedCornerShape(14.dp))
+                                                if (near) {
+                                                    // These sit off screen at rest. Only one that has scrolled into view runs
+                                                    // the shimmer clock, so an idle guide stops redrawing every frame.
+                                                    val leftPx = with(density) { x.toPx() }
+                                                    val rightPx = with(density) { (x + w).toPx() }
+                                                    val viewPx = (wPx - nameWPx).coerceAtLeast(0f)
+                                                    val onScreen by remember(leftPx, rightPx, viewPx) {
+                                                        androidx.compose.runtime.derivedStateOf { rightPx > hScroll.value && leftPx < hScroll.value + viewPx }
+                                                    }
+                                                    MuiShimmer(shimmer, Modifier.offset(x = x).width(w).fillMaxHeight().padding(vertical = 2.dp, horizontal = 2.dp), RoundedCornerShape(14.dp), active = onScreen)
+                                                }
                                             } else {
                                             val live = p.isLive(now)
                                             GuideCell(
@@ -460,31 +470,42 @@ internal fun MuiGuide(
                 }
             }
         }
-
-        val m = menu
-        if (m != null) {
-            val (ch, p) = m
-            val cantReplayMsg = stringResource(R.string.mui_guide_cant_replay)
-            MuiMenu(
-                title = p?.title ?: ch.name,
-                subtitle = p?.let { "${ch.name} · ${formatClock(it.startMs, use24h)} – ${formatClock(it.stopMs, use24h)}" } ?: ch.name,
-                onClose = { menu = null; restore++ },
-                items = buildList {
-                    if (p == null || p.isLive(now)) add(MuiItem(stringResource(R.string.mui_watch_now), icon = Icons.Filled.Tv) { menu = null; onWatch(ch) })
-                    if (p != null && vm.canWatchFromStart(ch) && p.startMs < now) {
-                        add(MuiItem(stringResource(R.string.mui_watch_from_the_start), icon = Icons.Filled.Replay) {
-                            menu = null
-                            val ok = if (p.isLive(now)) vm.watchFromStart(ch) else vm.playCatchup(ch, p)
-                            if (ok) onWatch(ch) else LiveTvNotice.show(cantReplayMsg)
-                        })
-                    }
-                    if (p != null && p.stopMs > now) add(MuiItem(stringResource(R.string.mui_record), icon = Icons.Filled.FiberManualRecord) { menu = null; restore++; LiveTvNotice.show(vm.scheduler.add(ch, p)) })
-                    if (p != null && p.startMs > now) add(MuiItem(stringResource(R.string.mui_remind_me), icon = Icons.Filled.Notifications) { menu = null; restore++; vm.toggleReminder(ch, p) })
-                    add(MuiItem(stringResource(R.string.mui_channel_options), icon = Icons.Filled.MoreHoriz) { menu = null; onChannelMenu(ch) })
-                },
-            )
-        }
     }
+}
+
+/**
+ * The Guide programme menu, rendered at the root overlay in [MuiLiveTvScreen] so its scrim and
+ * panel cover the full screen height like the other [MuiMenu] drawers.
+ */
+@Composable
+internal fun MuiGuideProgramMenu(
+    vm: LiveTvViewModel,
+    channel: LiveChannel,
+    program: EpgProgram?,
+    now: Long,
+    use24h: Boolean,
+    onClose: () -> Unit,
+    onWatch: (LiveChannel) -> Unit,
+    onChannelMenu: (LiveChannel) -> Unit,
+) {
+    val cantReplayMsg = stringResource(R.string.mui_guide_cant_replay)
+    MuiMenu(
+        title = program?.title ?: channel.name,
+        subtitle = program?.let { "${channel.name} · ${formatClock(it.startMs, use24h)} – ${formatClock(it.stopMs, use24h)}" } ?: channel.name,
+        onClose = onClose,
+        items = buildList {
+            if (program == null || program.isLive(now)) add(MuiItem(stringResource(R.string.mui_watch_now), icon = Icons.Filled.Tv) { onWatch(channel) })
+            if (program != null && vm.canWatchFromStart(channel) && program.startMs < now) {
+                add(MuiItem(stringResource(R.string.mui_watch_from_the_start), icon = Icons.Filled.Replay) {
+                    val ok = if (program.isLive(now)) vm.watchFromStart(channel) else vm.playCatchup(channel, program)
+                    if (ok) onWatch(channel) else { LiveTvNotice.show(cantReplayMsg); onClose() }
+                })
+            }
+            if (program != null && program.stopMs > now) add(MuiItem(stringResource(R.string.mui_record), icon = Icons.Filled.FiberManualRecord) { onClose(); LiveTvNotice.show(vm.scheduler.add(channel, program)) })
+            if (program != null && program.startMs > now) add(MuiItem(stringResource(R.string.mui_remind_me), icon = Icons.Filled.Notifications) { onClose(); vm.toggleReminder(channel, program) })
+            add(MuiItem(stringResource(R.string.mui_channel_options), icon = Icons.Filled.MoreHoriz) { onChannelMenu(channel) })
+        },
+    )
 }
 
 /** What the guide remembers between key presses: the time Up and Down should land on. */

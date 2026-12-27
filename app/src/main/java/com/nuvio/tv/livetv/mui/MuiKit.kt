@@ -1092,10 +1092,12 @@ internal fun MuiShimmer(
     phase: androidx.compose.runtime.State<Float>,
     modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
+    /** False while the placeholder is out of view: it is drawn the same, but doesn't keep the clock running. */
+    active: Boolean = true,
 ) {
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        ShimmerClock.users.intValue++
-        onDispose { ShimmerClock.users.intValue-- }
+    androidx.compose.runtime.DisposableEffect(active) {
+        if (active) ShimmerClock.users.intValue++
+        onDispose { if (active) ShimmerClock.users.intValue-- }
     }
     Box(
         modifier.clip(shape).background(Mui.Card).drawWithContent {

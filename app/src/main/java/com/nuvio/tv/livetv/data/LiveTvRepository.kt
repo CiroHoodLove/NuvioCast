@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.async
@@ -244,8 +245,45 @@ class LiveTvRepository @Inject constructor(
         scope.launch { refreshInternal(forcePlaylists = false, forceEpg = true) }
     }
 
+    /** Like [refreshIfStale], once the remote has been left alone: not while you're still finding your way in. */
+    fun refreshIfStaleWhenIdle() {
+        scope.launch {
+            BackgroundWork.awaitInputIdle(RETURN_IDLE_MS)
+            refreshIfStale()
+        }
+    }
+
     // Automatic updates run at low priority, so the screen and video stay smooth meanwhile.
-    private suspend fun refreshStale() = withContext(BackgroundWork.quietUpdate) { refreshInternal(forcePlaylists = false, forceEpg = false) }
+    private suspend fun refreshStale() = withContext(BackgroundWork.quietUpdate) {
+        // Not started while live TV is on. Waited out here, before the lock, so nothing queues behind it.
+        if (BackgroundWork.liveVideoShowing) {
+            val room = liveHoldRoom()
+            if (room > 0L) LIVE_REPORT.add("Update check waiting while live TV is on")
+            BackgroundWork.awaitNoLiveVideo(room)
+        }
+        refreshInternal(forcePlaylists = false, forceEpg = false)
+    }
+
+    /**
+     * How long an automatic update may still wait for live TV to stop: until a playlist or guide is
+     * a day past its update time. No waiting when the guide is empty or has gaps.
+     */
+    private suspend fun liveHoldRoom(): Long = withContext(Dispatchers.IO) {
+        if (guideHoles || storedGuideEmpty || _channels.value.isEmpty()) return@withContext 0L
+        runCatching {
+            val settings = prefs.currentSettings()
+            val now = System.currentTimeMillis()
+            // Sources that last failed are left out: their old files would stop any waiting for good.
+            val lists = prefs.currentPlaylists().filter { it.liveEnabled && it.lastError == null }
+                .map { playlistFile(it.id) to settings.playlistRefreshHours }
+            val failing = prefs.currentEpgSources().filter { it.lastError != null }.mapTo(HashSet()) { it.id }
+            val guides = collectEpgTargets().filter { it.sourceId !in failing }
+                .map { epgFile(it.fileId) to settings.epgRefreshHours }
+            (lists + guides).filter { it.first.exists() }
+                .minOfOrNull { (file, hours) -> file.lastModified() + (hours.coerceAtLeast(1) + LIVE_HOLD_HOURS) * HOUR - now }
+                ?.coerceAtLeast(0L) ?: 0L
+        }.getOrDefault(0L)
+    }
 
     // ---------------------------------------------------------------- sources CRUD
 
@@ -702,6 +740,8 @@ class LiveTvRepository @Inject constructor(
             var automatic = request.automatic
             var quiet = request.quiet || automatic
             val t0 = System.currentTimeMillis()
+            // Decided before anything is downloaded, so a run started because data is overdue doesn't stop halfway.
+            liveHoldUntil = if (automatic) android.os.SystemClock.elapsedRealtime() + liveHoldRoom() else 0L
             LIVE_REPORT.add(if (automatic) "Update check started" else "Update started")
             runCatching { sweepStrayTempFiles() }.onFailure { Log.w(TAG, "Temp file sweep failed", it) }
             try {
@@ -756,11 +796,39 @@ class LiveTvRepository @Inject constructor(
     /** Manual work wakes an automatic check waiting for playback to finish. */
     private val manualQueued = MutableStateFlow(false)
 
+    /** Until when (elapsed time) the automatic run now under way waits for live TV; see [liveHoldRoom]. */
+    @Volatile private var liveHoldUntil = 0L
+
+    /** Something you did is waiting for the lock: a paused update carries on and lets go of it. */
+    private val lockWanted = MutableStateFlow(0)
+
+    private suspend fun <T> withUserLock(block: suspend () -> T): T {
+        lockWanted.update { it + 1 }
+        try {
+            return mutex.withLock { block() }
+        } finally {
+            lockWanted.update { it - 1 }
+        }
+    }
+
+    /** Holds a running update at its next step while live TV is on. */
+    private suspend fun waitWhileLiveVideo() {
+        val left = liveHoldUntil - android.os.SystemClock.elapsedRealtime()
+        if (left <= 0L || !BackgroundWork.liveVideoShowing || manualQueued.value || lockWanted.value > 0) return
+        LIVE_REPORT.add("Update waiting while live TV is on")
+        // Nothing is being worked on meanwhile, so don't report "loading" (Sports waits for it to end).
+        if (_status.value.loading) _status.value = _status.value.copy(loading = false, message = null)
+        BackgroundWork.awaitNoLiveVideo(left, kotlinx.coroutines.flow.combine(manualQueued, lockWanted) { manual, wanted -> manual || wanted > 0 })
+    }
+
     private suspend fun waitForUpdateWindow(automatic: Boolean) {
-        if (!automatic || !(BackgroundWork.nuvioPlaying.value || BackgroundWork.liveHold.value) || manualQueued.value) return
+        if (!automatic || manualQueued.value) return
+        waitWhileLiveVideo()
+        if (!(BackgroundWork.nuvioPlaying.value || BackgroundWork.liveHold.value) || manualQueued.value) return
         LIVE_REPORT.add("Update check waiting while a channel is playing full screen or Nuvio's player is open")
         kotlinx.coroutines.flow.combine(BackgroundWork.nuvioPlaying, BackgroundWork.liveHold, manualQueued) { playing, hold, manual -> (!playing && !hold) || manual }
             .first { it }
+        waitWhileLiveVideo() // you may have gone from the movie to a channel
     }
 
     /**
@@ -1277,7 +1345,7 @@ class LiveTvRepository @Inject constructor(
             prefs.hiddenEverywhere.collectLatest {
                 delay(2_000) // a few changes in a row are handled together
                 // Once started, finished (a newer change waits its turn instead of cutting it short).
-                withContext(kotlinx.coroutines.NonCancellable) { mutex.withLock { syncHidden() } }
+                withContext(kotlinx.coroutines.NonCancellable) { withUserLock { syncHidden() } }
             }
         }
     }
@@ -1327,6 +1395,7 @@ class LiveTvRepository @Inject constructor(
         compactJob = scope.launch {
             delay(30_000)
             BackgroundWork.awaitIdle()
+            BackgroundWork.awaitNoLiveVideo(LIVE_HOLD_HOURS * HOUR)
             mutex.withLock { withContext(Dispatchers.IO) { guideDb.compact() } }
         }
     }
@@ -2854,6 +2923,7 @@ class LiveTvRepository @Inject constructor(
                 delay(2 * 60_000L)
                 BackgroundWork.awaitIdle()
                 BackgroundWork.awaitNoHeavy()
+                BackgroundWork.awaitNoLiveVideo(LIVE_HOLD_HOURS * HOUR)
                 mutex.withLock {
                     if (!guideSkippedForMemory) return@withLock
                     LIVE_REPORT.add("Guide: trying the guide left out for memory again (try $tries of 3)")
@@ -3604,7 +3674,7 @@ class LiveTvRepository @Inject constructor(
     fun applyEpgChanges(changes: Map<String, EpgAssignment?>) {
         if (changes.isEmpty()) return
         scope.launch {
-            mutex.withLock {
+            withUserLock {
                 val quick = runCatching { applyEpgChangesQuick(changes) }
                     .onFailure { Log.w(TAG, "Quick EPG change failed; full re-match", it) }
                     .getOrDefault(false)
@@ -3773,7 +3843,7 @@ class LiveTvRepository @Inject constructor(
 
     fun rematchEpg() {
         scope.launch {
-            mutex.withLock {
+            withUserLock {
                 setStatus(loading = true, message = statusText(R.string.iptv_repository_status_updating_guide))
                 buildPrograms(prefs.currentSettings(), collectEpgTargets())
                 _status.value = LiveTvStatus(loading = false, loadedOnce = true)
@@ -4882,6 +4952,9 @@ class LiveTvRepository @Inject constructor(
         private const val STALE_CHECK_MS = 30L * 60L * 1000L
         /** Opening Live TV doesn't check again this soon after the last automatic check. */
         private const val RECHECK_GAP_MS = 5L * 60L * 1000L
+        private const val RETURN_IDLE_MS = 5_000L
+        /** Live TV puts automatic updates off until data is this many hours past its update time. */
+        private const val LIVE_HOLD_HOURS = 24L
         /** Extra guide hours read ahead, so the window moves along a few times a day, not constantly. */
         /** The most channels of one group whose listings are loaded for every day ahead. */
         private const val MAX_FULL_RANGE_CHANNELS = 400

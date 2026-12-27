@@ -193,6 +193,7 @@ internal fun MuiLiveTvScreen(
         }
     }
     var channelMenu by remember { mutableStateOf<LiveChannel?>(null) }
+    var guideMenu by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
     var groupMenu by remember { mutableStateOf<ChannelGroup?>(null) }
     var pinFor by remember { mutableStateOf<ChannelGroup?>(null) }
     var toolsOpen by remember { mutableStateOf(false) }
@@ -203,6 +204,7 @@ internal fun MuiLiveTvScreen(
     var focusKey by remember { mutableStateOf<String?>(null) }
     var groupFocusTick by remember { mutableIntStateOf(0) }
     var groupRestoreTick by remember { mutableIntStateOf(0) }
+    var guideRestoreTick by remember { mutableIntStateOf(0) }
     var focusTick by remember { mutableIntStateOf(0) }
     var lastChannel by remember { mutableStateOf<String?>(null) }
     // Kept here (not inside the browse page) so coming back from full screen or from a menu keeps the
@@ -388,7 +390,9 @@ internal fun MuiLiveTvScreen(
                     jumpGroup = jumpGroup, onJumpUsed = { jumpGroup = null },
                     groupFocusTick = groupFocusTick,
                     groupRestoreTick = groupRestoreTick,
+                    guideRestoreTick = guideRestoreTick,
                     focusTick = focusTick,
+                    onGuideMenu = { ch, p -> guideMenu = ch to p },
                     onChannelFocus = { lastChannel = it },
                     onTab = { tab = it },
                     onSearch = { searchOpen = true },
@@ -448,6 +452,14 @@ internal fun MuiLiveTvScreen(
         }
 
         MuiRescale(overlayWidth, baseWidth) {
+        guideMenu?.let { (ch, p) ->
+            MuiGuideProgramMenu(
+                vm = vm, channel = ch, program = p, now = now, use24h = settings.use24HourClock,
+                onClose = { guideMenu = null; guideRestoreTick++ },
+                onWatch = { c -> guideMenu = null; if (pb.channelKey != c.key) vm.preview(c); goFull() },
+                onChannelMenu = { c -> guideMenu = null; channelMenu = c },
+            )
+        }
         channelMenu?.let { ch ->
             MuiChannelOptions(vm, ch, isFavorite = ch.key in user.favorites, channels = ui.channels, groupId = ui.selectedGroupId,
                 onWatchFull = { goFull() },
@@ -526,7 +538,9 @@ private fun MuiBrowse(
     onJumpUsed: () -> Unit,
     groupFocusTick: Int,
     groupRestoreTick: Int,
+    guideRestoreTick: Int,
     focusTick: Int,
+    onGuideMenu: (LiveChannel, EpgProgram?) -> Unit,
     onChannelFocus: (String) -> Unit,
     onTab: (Int) -> Unit,
     onSearch: () -> Unit,
@@ -794,7 +808,9 @@ private fun MuiBrowse(
                 vm = vm, channels = ui.channels, programs = programs, now = now, use24h = use24h,
                 playingKey = playing?.key,
                 groupTitle = groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: "",
+                restoreTick = guideRestoreTick,
                 onWatch = onWatch, onChannelMenu = onChannelMenu,
+                onProgramMenu = onGuideMenu,
             )
             return@Column
         }

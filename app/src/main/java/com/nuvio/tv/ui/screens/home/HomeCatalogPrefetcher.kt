@@ -60,12 +60,14 @@ class HomeCatalogPrefetcher @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val started = AtomicBoolean(false)
 
-    fun startIfNeeded() {
+    /** [beforeLoading] runs once the profile is known, and may hold the prefetch back. */
+    fun startIfNeeded(beforeLoading: suspend (profileId: Int) -> Unit = {}) {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
             runCatching {
                 profileManager.activeProfileReady.first { it }
                 val activeProfileAtStart = profileManager.activeProfileId.value
+                beforeLoading(activeProfileAtStart)
                 val addonsLoaded = withTimeoutOrNull(PREFETCH_ADDONS_TIMEOUT_MS) {
                     addonRepository.installedAddonsLoaded.first { it }
                 } ?: return@launch

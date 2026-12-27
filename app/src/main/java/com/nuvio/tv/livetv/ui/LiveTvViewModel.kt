@@ -364,8 +364,8 @@ class LiveTvViewModel @Inject constructor(
             displayChannels.collectLatest { channelKeyLookup.update(it) }
         }
         repository.ensureLoaded()
-        // Coming back to Live TV after hours in the background: anything due is updated now.
-        repository.refreshIfStale()
+        // Coming back to Live TV after hours in the background: anything due is updated once the remote rests.
+        repository.refreshIfStaleWhenIdle()
         viewModelScope.launch {
             while (true) {
                 // Nothing to keep up to date while a movie or episode plays in Nuvio's player.
@@ -1220,19 +1220,30 @@ class LiveTvViewModel @Inject constructor(
      * groups), loaded first at start-up so the row fills in straight away.
      */
     private val homeRowKeys: kotlinx.coroutines.flow.Flow<List<String>> =
-        combine(displayChannels, userState, settings) { channels, user, s ->
+        combine(
+            displayChannels,
+            // Saving the channel just watched (and its quality or audio track) happens on every
+            // zap: don't rebuild over every channel for it. Recent counts only for a Recent row.
+            combine(userState, settings) { user, s -> user to s }
+                .distinctUntilChanged { (a, sa), (b, sb) ->
+                    sa == sb && if (homeRowGroupId(sa) == ChannelGroup.RECENT) sameForLists(a, b)
+                    else sameForLists(a.copy(recent = emptyList()), b.copy(recent = emptyList()))
+                }
+        ) { channels, (user, s) ->
             if (!s.homeRowEnabled || channels.isEmpty()) emptyList()
             else {
-                val groupId = when (s.homeRowSource) {
-                    "favorites", "" -> ChannelGroup.FAVORITES
-                    "recent" -> ChannelGroup.RECENT
-                    else -> s.homeRowSource
-                }
+                val groupId = homeRowGroupId(s)
                 // Every channel in the group (no limit setting any more), up to a sane maximum.
                 val limit = 200
                 buildUi(channels, user, s, groupId, "", true, exactGroup = true).channels.take(limit).map { it.key }
             }
         }.flowOn(Dispatchers.Default).distinctUntilChanged()
+
+    private fun homeRowGroupId(s: LiveTvSettings): String = when (s.homeRowSource) {
+        "favorites", "" -> ChannelGroup.FAVORITES
+        "recent" -> ChannelGroup.RECENT
+        else -> s.homeRowSource
+    }
 
     init {
         viewModelScope.launch {
@@ -1272,6 +1283,8 @@ class LiveTvViewModel @Inject constructor(
                     // Never while the video is full screen: that's when it needs the box most.
                     LiveTvFullscreen.active.first { !it }
                     com.nuvio.tv.livetv.data.BackgroundWork.awaitIdle()
+                    // Only in a pause between presses, so fetching ahead never competes with moving around.
+                    com.nuvio.tv.livetv.data.BackgroundWork.awaitInputIdle(3_000)
                     val nowMs = System.currentTimeMillis()
                     val p = programs.value[ch.key]?.firstOrNull { nowMs >= it.startMs && nowMs < it.stopMs }
                     if (com.nuvio.tv.livetv.data.LiveTvPosterResolver.isChannelFiller(ch, p)) {

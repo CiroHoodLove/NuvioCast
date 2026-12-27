@@ -2,11 +2,16 @@ package com.nuvio.tv.livetv.data
 
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Keeps Live TV and On Demand's heavy background jobs (playlist, guide and catalog downloads,
@@ -141,6 +146,25 @@ object BackgroundWork {
         if (nuvioPlaying.value || liveHold.value) {
             kotlinx.coroutines.flow.combine(nuvioPlaying, liveHold) { a, b -> !a && !b }.first { it }
         }
+    }
+
+    /** A channel is loaded in the Live TV player: full screen, the guide's preview or Sports. Set by the player. */
+    val liveVideo = MutableStateFlow(false)
+
+    /** Live video is on screen: loaded in the player, with the app in front. */
+    val liveVideoShowing: Boolean get() = liveVideo.value && appResumed.value
+
+    /** Holds automatic work while live video is on screen, for at most [maxMs]. Also ends once [orElse] is true. */
+    suspend fun awaitNoLiveVideo(maxMs: Long, orElse: Flow<Boolean> = flowOf(false)) {
+        if (maxMs <= 0L || !liveVideoShowing) return
+        withTimeoutOrNull(maxMs) {
+            combine(liveVideo, appResumed, orElse) { video, resumed, done -> done || !(video && resumed) }.first { it }
+        }
+    }
+
+    /** Waits until the remote has been left alone for [quietMs]. */
+    suspend fun awaitInputIdle(quietMs: Long) {
+        while (!com.nuvio.tv.refresh.AppHealthGate.isInputIdle(android.os.SystemClock.elapsedRealtime(), quietMs)) delay(500)
     }
 
     /** Waits only for the start-in-full-screen hold (Nuvio's player doesn't hold this work back). */

@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -148,7 +149,8 @@ internal fun MuiPlayingBars(modifier: Modifier = Modifier, color: Color = Mui.Te
     LaunchedEffect(Unit) {
         while (true) withFrameNanos { clock = it }
     }
-    Canvas(modifier.size(size)) {
+    // Its own layer, so each frame re-records these bars alone, not the row or screen around them.
+    Canvas(modifier.size(size).graphicsLayer()) {
         val t = clock / 1_000_000_000f
         val tau = (2.0 * Math.PI).toFloat()
         // Three periods that do not line up, so the bars never move in step.
