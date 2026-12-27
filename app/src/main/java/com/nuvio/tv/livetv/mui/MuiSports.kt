@@ -1245,7 +1245,7 @@ private fun Sections(
                     Spacer(Modifier.height(10.dp))
                     LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                         items(list, key = { it.id }, contentType = { "match_card" }) { ev ->
-                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, pulseAlpha = livePulse) { onOpen(ev) }
+                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, showPreTime = false, pulseAlpha = livePulse) { onOpen(ev) }
                         }
                     }
                 }
@@ -1344,7 +1344,7 @@ private fun MyRows(
                     Spacer(Modifier.height(10.dp))
                     LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                         items(heroes, key = { it.id }) { ev ->
-                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, pulseAlpha = livePulse) { onOpen(ev) }
+                            MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, showPreTime = false, pulseAlpha = livePulse) { onOpen(ev) }
                         }
                     }
                 }
@@ -1361,7 +1361,7 @@ private fun MyRows(
                 }
                 LazyRow(Modifier.glowRoom(), horizontalArrangement = Arrangement.spacedBy(CARD_GAP), contentPadding = ROW_END) {
                     items(ahead, key = { it.id }) { ev ->
-                        MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, pulseAlpha = livePulse) { onOpen(ev) }
+                        MuiMatchCard(ev, now, use24h, hideScores, channelNameOf(matches, ev), Modifier.width(CARD_W), reminded = ev.id in reminders, showScore = true, showPreTime = false, pulseAlpha = livePulse) { onOpen(ev) }
                     }
                 }
             }
@@ -1458,14 +1458,14 @@ internal val CardExpandEasing = androidx.compose.animation.core.CubicBezierEasin
 /** Everything the card picture depends on. Focus is not here, so moving the cursor skips recomposing it. */
 @androidx.compose.runtime.Immutable
 private data class MatchFace(
-    val ev: SportsEvent, val use24h: Boolean, val hideScores: Boolean, val showScore: Boolean,
+    val ev: SportsEvent, val use24h: Boolean, val hideScores: Boolean, val showScore: Boolean, val showPreTime: Boolean,
     val ignorePause: Boolean, val allowArt: Boolean, val reminded: Boolean, val watching: Boolean,
     val width: Dp, val height: Dp,
 )
 
 @Composable
 private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: Boolean) {
-    val (ev, use24h, hideScores, showScore, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight) = face
+    val (ev, use24h, hideScores, showScore, showPreTime, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight) = face
     val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
@@ -1494,13 +1494,14 @@ private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: 
     val centreText = if (showScore && two) {
         when {
             ev.state == GameState.LIVE && ev.hasScore && !hideScores -> "${sides[0].score} – ${sides[1].score}"
-            ev.state == GameState.PRE && ev.hasTime -> startLabel(ev, use24h)
+            ev.state == GameState.PRE && ev.hasTime -> if (showPreTime) startLabel(ev, use24h) else null
             ev.state == GameState.LIVE -> null
             ev.hasScore && !hideScores -> "${sides[0].score} – ${sides[1].score}"
-            ev.hasTime -> startLabel(ev, use24h)
+            ev.hasTime -> if (showPreTime) startLabel(ev, use24h) else null
             else -> null
         }
     } else null
+    val scoreLayout = showScore && (showPreTime || centreText != null || liveMinute != null)
         Box(
             Modifier.fillMaxSize().clip(RoundedCornerShape(CARD_R)).background(Mui.Raised)
                 .let { if (!crests) it.sportsGradient(c1, c2) else it }
@@ -1550,9 +1551,9 @@ private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: 
             }
             if (showImage) Unit
             else if (crests) {
-                val crest = if (showScore) ch * 0.48f else ch * look.crest.toFloat()
-                val spread = if (showScore) 0.34f else look.cgap.toFloat() * 0.5f
-                val crestY = if (showScore) ch * 0.58f else ch * 0.555f
+                val crest = if (scoreLayout) ch * 0.48f else ch * look.crest.toFloat()
+                val spread = if (scoreLayout) 0.34f else look.cgap.toFloat() * 0.5f
+                val crestY = if (scoreLayout) ch * 0.58f else ch * 0.555f
                 val shade = look.halo.toFloat()
                 if (centreText != null || liveMinute != null) {
                     // 6 dp clear of each crest, whatever the text.
@@ -1586,7 +1587,7 @@ private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: 
                         MuiText(sides[0].team.name, size = 20, weight = FontWeight.Bold, maxLines = 1)
                         if (centreText != null) {
                             MuiText(centreText, size = 14, weight = FontWeight.Bold)
-                        } else if (!showScore) {
+                        } else if (!scoreLayout) {
                             MuiText(vsWord, size = 14, color = Color(0xFFE6E8EC))
                         }
                         MuiText(sides[1].team.name, size = 20, weight = FontWeight.Bold, maxLines = 1)
@@ -1641,6 +1642,7 @@ internal fun MuiMatchCard(
     reminded: Boolean = false,
     dateLabel: String? = null,
     showScore: Boolean = false,
+    showPreTime: Boolean = true,
     ignorePause: Boolean = false,
     allowArt: Boolean = true,
     manualFocused: Boolean? = null,
@@ -1671,7 +1673,7 @@ internal fun MuiMatchCard(
         !sameDay -> dayFmt.format(Date(ev.startMs)) + (if (ev.hasTime) " · " + startLabel(ev, use24h) else "")
         else -> startLabel(ev, use24h)
     }
-    val face = MatchFace(ev, use24h, hideScores, showScore, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight)
+    val face = MatchFace(ev, use24h, hideScores, showScore, showPreTime, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight)
     var cardFocused by remember { mutableStateOf(false) }
     val isExpanded = manualFocused ?: cardFocused
     val focusScaleSpec = remember(ModernPrefs.animationsOn) {
@@ -3331,6 +3333,7 @@ internal fun rememberLivePulseAlpha(active: Boolean): State<Float>? =
             label = "livePillPulseAlpha",
         )
     } else null
+    val scoreLayout = showScore && (showPreTime || centreText != null || liveMinute != null)
 
 @Composable
 private fun PlayerCardStatusPill(

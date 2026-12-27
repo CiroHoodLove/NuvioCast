@@ -107,11 +107,11 @@ fun StartupSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Live TV fork: "Nuvio + IPTV" logo (in the theme's colors) and what the app does.
+            // Live TV fork: NuvioCast logo (in the theme's colors) and what the app does.
             BrandWordmark(
                 modifier = Modifier.height(48.dp),
                 contentDescription = com.nuvio.tv.livetv.branding.LiveTvBranding.APP_NAME,
-                drawableOverride = com.nuvio.tv.livetv.branding.LiveTvBranding.iptvWordmark(
+                drawableOverride = com.nuvio.tv.livetv.branding.LiveTvBranding.castWordmark(
                     brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource
                 )
             )

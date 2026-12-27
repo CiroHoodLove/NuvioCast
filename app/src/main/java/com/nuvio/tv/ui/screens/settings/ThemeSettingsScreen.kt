@@ -399,7 +399,6 @@ fun ThemeSettingsContent(
                 viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
                 showAppIconDialog = false
             },
-            onToggleIptv = { viewModel.setIptvBranding(it) }
         )
     }
 

@@ -2914,7 +2914,7 @@ internal fun BackupPhoneDialog(
     val closeFocus = remember { FocusRequester() }
     var handle by remember { mutableStateOf<com.nuvio.tv.livetv.crash.BackupPhoneServer.Handle?>(null) }
     var noNetwork by remember { mutableStateOf(false) }
-    val logoRes = com.nuvio.tv.livetv.branding.LiveTvBranding.iptvWordmark(NuvioTheme.currentTheme.brandWordmarkResource)
+    val logoRes = com.nuvio.tv.livetv.branding.LiveTvBranding.castWordmark(NuvioTheme.currentTheme.brandWordmarkResource)
     val accentArgb = NuvioTheme.colors.Secondary.toArgb()
     val tvName = remember(context) {
         runCatching { android.provider.Settings.Global.getString(context.contentResolver, "device_name") }
@@ -3004,7 +3004,7 @@ internal fun BackupPhoneDialog(
     }
 }
 
-/** The backups saved on this TV (Downloads › Nuvio + IPTV), newest first: pick one to restore. */
+/** The backups saved on this TV (Downloads › NuvioCast), newest first: pick one to restore. */
 @Composable
 internal fun BackupsOnTvDialog(
     viewModel: LiveTvSettingsViewModel,
@@ -3116,7 +3116,7 @@ private fun AddFromPhoneDialog(viewModel: LiveTvSettingsViewModel, onDismiss: ()
     var handle by remember { mutableStateOf<com.nuvio.tv.livetv.crash.AddFromPhoneServer.Handle?>(null) }
     var noNetwork by remember { mutableStateOf(false) }
     var added by remember { mutableStateOf(listOf<String>()) }
-    val logoRes = com.nuvio.tv.livetv.branding.LiveTvBranding.iptvWordmark(NuvioTheme.currentTheme.brandWordmarkResource)
+    val logoRes = com.nuvio.tv.livetv.branding.LiveTvBranding.castWordmark(NuvioTheme.currentTheme.brandWordmarkResource)
     val accentArgb = NuvioTheme.colors.Secondary.toArgb()
     val phoneLocale = context.settingsLocale
     val tvName = remember(context) {

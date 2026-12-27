@@ -17,14 +17,14 @@ import java.util.Locale
  * (playlists with their logins, guides, favorites, groups, settings), for people who don't use
  * either, or to keep a copy of their own. Plain JSON inside, so it opens anywhere.
  *
- * Saved on this TV in Downloads › Nuvio + IPTV, or sent to a phone ([BackupPhoneServer]).
+ * Saved on this TV in Downloads › NuvioCast, or sent to a phone ([BackupPhoneServer]).
  */
 object LiveTvBackupFile {
     const val EXTENSION = "nptv"
     const val MIME = "application/octet-stream"
     private const val FORMAT = "nuvio-plus-iptv-backup"
     private const val VERSION = 1
-    private const val FOLDER = "Nuvio + IPTV"
+    private const val FOLDER = "NuvioCast"
     /** Bigger than any real setup; a file this big isn't one of ours. */
     const val MAX_BYTES = 8 * 1024 * 1024
 
@@ -32,7 +32,7 @@ object LiveTvBackupFile {
     class Backup(val data: JSONObject, val createdAt: Long, val device: String)
 
     fun fileName(now: Long = System.currentTimeMillis()): String =
-        "Nuvio + IPTV backup ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(now))}.$EXTENSION"
+        "NuvioCast backup ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(now))}.$EXTENSION"
 
     /** The file's contents for the setup [data] (from LiveTvPreferences.exportForSync). */
     fun encode(data: JSONObject, now: Long = System.currentTimeMillis()): ByteArray = JSONObject()
@@ -45,7 +45,7 @@ object LiveTvBackupFile {
         .toString()
         .toByteArray(Charsets.UTF_8)
 
-    /** The backup in [bytes], or null when it isn't a Nuvio + IPTV backup (or is from a newer app). */
+    /** The backup in [bytes], or null when it isn't a NuvioCast backup (or is from a newer app). */
     fun decode(bytes: ByteArray): Backup? = runCatching {
         if (bytes.size > MAX_BYTES) return null
         val root = JSONObject(String(bytes, Charsets.UTF_8).trim().removePrefix("﻿"))
@@ -119,7 +119,7 @@ object LiveTvBackupFile {
 
     // ------------------------------------------------------------------ automatic safety copies
 
-    private const val AUTO_PREFIX = "Nuvio + IPTV auto backup "
+    private const val AUTO_PREFIX = "NuvioCast auto backup "
     private const val AUTO_KEEP = 3
 
     /**
@@ -130,7 +130,7 @@ object LiveTvBackupFile {
     fun saveAuto(context: Context, data: JSONObject, now: Long = System.currentTimeMillis()): String? {
         val name = "$AUTO_PREFIX${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(now))}.$EXTENSION"
         val where = saveOnTv(context, encode(data, now), name) ?: return null
-        listOnTv(context).filter { it.name.startsWith(AUTO_PREFIX) }.drop(AUTO_KEEP).forEach { delete(context, it) }
+        listOnTv(context).filter { it.name.startsWith(AUTO_PREFIX) || it.name.startsWith("Nuvio + IPTV auto backup ") }.drop(AUTO_KEEP).forEach { delete(context, it) }
         return where
     }
 
