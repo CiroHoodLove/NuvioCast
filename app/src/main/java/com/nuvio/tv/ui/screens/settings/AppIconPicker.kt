@@ -54,7 +54,8 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 internal fun AppIconPickerDialog(
     state: AppIconSettingsState,
     onSelected: (AppIconOption) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onToggleCast: (Boolean) -> Unit = {}
 ) {
     val selectedFocusRequester = remember { FocusRequester() }
 
@@ -79,6 +80,11 @@ internal fun AppIconPickerDialog(
         contentSpacing = 12.dp
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.nuvio.tv.livetv.branding.CastIconToggle(
+                enabled = state.castBranding,
+                busy = state.pending != null,
+                onToggle = onToggleCast
+            )
             AppIconOption.entries.chunked(3).forEach { options ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -87,6 +93,7 @@ internal fun AppIconPickerDialog(
                     options.forEach { option ->
                         AppIconOptionCard(
                             option = option,
+                            cast = state.castBranding,
                             selected = state.selected == option,
                             enabled = state.pending == null,
                             onClick = { onSelected(option) },
@@ -111,7 +118,8 @@ internal fun AppIconPickerDialog(
 internal fun AppIconChangeConfirmationDialog(
     option: AppIconOption,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onToggleCast: (Boolean) -> Unit = {}
 ) {
     val confirmFocusRequester = remember { FocusRequester() }
 
@@ -164,7 +172,8 @@ private fun AppIconOptionCard(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cast: Boolean = false
 ) {
     val shape = RoundedCornerShape(12.dp)
     Card(
@@ -198,7 +207,7 @@ private fun AppIconOptionCard(
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Image(
-                painter = painterResource(com.nuvio.tv.livetv.branding.CastIconResources.banner(LocalContext.current, option)),
+                painter = painterResource(com.nuvio.tv.livetv.branding.CastIconResources.banner(LocalContext.current, option, cast)),
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -213,7 +222,7 @@ private fun AppIconOptionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    painter = painterResource(com.nuvio.tv.livetv.branding.CastIconResources.icon(LocalContext.current, option)),
+                    painter = painterResource(com.nuvio.tv.livetv.branding.CastIconResources.icon(LocalContext.current, option, cast)),
                     contentDescription = null,
                     modifier = Modifier
                         .size(34.dp)

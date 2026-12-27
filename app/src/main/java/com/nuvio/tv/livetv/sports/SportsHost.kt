@@ -1,5 +1,9 @@
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.livetv.mui.MuiMatchCardBackground
+import com.nuvio.tv.livetv.mui.MuiMatchCardCentreContent
+import com.nuvio.tv.livetv.mui.MuiText
+import com.nuvio.tv.livetv.mui.MuiTheme
 import com.nuvio.tv.livetv.mui.MuiTeamLogo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -54,6 +58,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -246,35 +251,6 @@ fun SportsHost(navController: NavController) {
     }
 }
 
-private val UNKNOWN_TEAM_COLOR = Color(0xFF3A4150)
-private val UNKNOWN_LEAGUE_COLOR = Color(0xFF2A2F3A)
-private val REMINDER_NEUTRAL_LEFT = Color(0xFF2B3548)
-private val REMINDER_NEUTRAL_RIGHT = Color(0xFF3E4E68)
-
-/** Resolves a visible header-band pair: keeps known team colours darkened via [bandColor],
- *  falls back per side to the league colour when a team is unknown, and uses a readable
- *  neutral slate gradient when the league itself has no custom colour. */
-private fun reminderBandColors(
-    leftTeam: TeamInfo,
-    rightTeam: TeamInfo,
-    league: League?,
-): Pair<Color, Color> {
-    val lRaw = teamColor(leftTeam)
-    val rRaw = teamColor(rightTeam)
-    val lgRaw = leagueColor(league)
-    val left = when {
-        lRaw != UNKNOWN_TEAM_COLOR -> bandColor(lRaw)
-        lgRaw != UNKNOWN_LEAGUE_COLOR -> bandColor(lgRaw)
-        else -> REMINDER_NEUTRAL_LEFT
-    }
-    val right = when {
-        rRaw != UNKNOWN_TEAM_COLOR -> bandColor(rRaw)
-        lgRaw != UNKNOWN_LEAGUE_COLOR -> lerp(bandColor(lgRaw), Color(0xFF4A5872), 0.28f)
-        else -> REMINDER_NEUTRAL_RIGHT
-    }
-    return left to right
-}
-
 @Composable
 private fun ReminderDialog(
     ev: SportsEvent,
@@ -330,6 +306,7 @@ private fun ReminderDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
+        MuiTheme {
         Box(
             Modifier
                 .fillMaxSize()
@@ -344,67 +321,55 @@ private fun ReminderDialog(
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
                     .padding(16.dp)
             ) {
-                // Header band: horizontal gradient from home team colour to away team colour
                 if (two) {
-                    val (leftColor, rightColor) = reminderBandColors(sides[0].team, sides[1].team, league)
-                    val midColor = lerp(leftColor, rightColor, 0.5f)
                     val leftRecord = sides[0].record ?: sides[0].team.record
                     val rightRecord = sides[1].record ?: sides[1].team.record
+                    val ch = 144.dp
+                    val density = LocalDensity.current
+                    val bigSp = with(density) { (ch * 0.23f).toSp() }.value.toInt()
+                    val smallSp = with(density) { (ch * 0.10f).toSp() }.value.toInt().coerceAtLeast(11)
+                    val kickoffLabel = if (ev.hasTime) startLabel(ev, use24h) else null
 
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(144.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.horizontalGradient(listOf(leftColor, midColor, rightColor)))
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                            .height(ch)
+                            .clip(RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
+                        MuiMatchCardBackground(ev, Modifier.matchParentSize())
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
                                 Modifier.weight(1f),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                MuiTeamLogo(sides[0].team, 62.dp, ignorePause = true)
-                                Spacer(Modifier.height(8.dp))
-                                LiveText(
-                                    sides[0].team.name,
-                                    color = Color.White,
-                                    size = 15.sp,
-                                    weight = FontWeight.Bold,
-                                    
-                                )
+                                MuiTeamLogo(sides[0].team, 76.dp, halo = true, ignorePause = true)
                                 if (leftRecord != null) {
                                     Spacer(Modifier.height(1.dp))
-                                    LiveText(leftRecord, color = Color.White.copy(alpha = 0.72f), size = 12.sp, weight = FontWeight.Normal)
+                                    MuiText(leftRecord, size = 12, color = Color.White.copy(alpha = 0.72f), maxLines = 1)
                                 }
                             }
-                            LiveText(
-                                "vs",
-                                color = Color.White.copy(alpha = 0.92f),
-                                size = 16.sp,
-                                weight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 8.dp)
-                            )
+                            if (kickoffLabel != null) {
+                                MuiMatchCardCentreContent(
+                                    centreText = kickoffLabel,
+                                    liveMinute = null,
+                                    lane = 112.dp,
+                                    bigSp = bigSp,
+                                    smallSp = smallSp,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                )
+                            }
                             Column(
                                 Modifier.weight(1f),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                MuiTeamLogo(sides[1].team, 62.dp, ignorePause = true)
-                                Spacer(Modifier.height(8.dp))
-                                LiveText(
-                                    sides[1].team.name,
-                                    color = Color.White,
-                                    size = 15.sp,
-                                    weight = FontWeight.Bold,
-                                    
-                                )
+                                MuiTeamLogo(sides[1].team, 76.dp, halo = true, ignorePause = true)
                                 if (rightRecord != null) {
                                     Spacer(Modifier.height(1.dp))
-                                    LiveText(rightRecord, color = Color.White.copy(alpha = 0.72f), size = 12.sp, weight = FontWeight.Normal)
+                                    MuiText(rightRecord, size = 12, color = Color.White.copy(alpha = 0.72f), maxLines = 1)
                                 }
                             }
                         }
@@ -431,28 +396,16 @@ private fun ReminderDialog(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        LiveText(countdownLabel, color = Color.White, size = 13.sp, weight = FontWeight.SemiBold)
+                        MuiText(countdownLabel, size = 13, color = Color.White, maxLines = 1)
                     }
                     Spacer(Modifier.width(12.dp))
-                    LiveText(
-                        league?.name ?: "",
-                        color = SportsLook.Dim,
-                        size = 13.sp,
-                        weight = FontWeight.Normal,
-                        
-                    )
+                    MuiText(league?.name ?: "", size = 13, color = SportsLook.Dim, maxLines = 1)
                 }
 
                 Spacer(Modifier.height(10.dp))
 
                 // Event title line
-                LiveText(
-                    titleText,
-                    color = Color.White,
-                    size = 21.sp,
-                    weight = FontWeight.Bold,
-                    
-                )
+                MuiText(titleText, size = 21, color = Color.White, maxLines = 1)
 
                 // Preserve existing auto-switch notice
                 if (switchingTo != null && switchAt != null) {
@@ -516,6 +469,7 @@ private fun ReminderDialog(
         }
     }
 
+    }
     LaunchedEffect(ev.id) { delay(80); runCatching { openReq.requestFocus() } }
 }
 

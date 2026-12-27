@@ -15,7 +15,8 @@ import javax.inject.Singleton
 data class AppIconSettingsState(
     val selected: AppIconOption = AppIconOption.ORIGINAL,
     val pending: AppIconOption? = null,
-    val changeFailed: Boolean = false
+    val changeFailed: Boolean = false,
+    val castBranding: Boolean = true
 )
 
 @Singleton
@@ -41,29 +42,40 @@ class AppIconManager @Inject constructor(
         AppIconOption.GRAPHITE to "com.nuvio.tv.livetv.branding.CastIconGraphite"
     )
     private val brandingPrefs = context.getSharedPreferences("livetv_app_icon", Context.MODE_PRIVATE)
+    private fun castBranding() = brandingPrefs.getBoolean("cast_branding", true)
     private fun allClasses() = launcherClasses.values + castClasses.values
-    private fun classFor(option: AppIconOption) = castClasses.getValue(option)
+    private fun classFor(option: AppIconOption, cast: Boolean) =
+        (if (cast) castClasses else launcherClasses).getValue(option)
 
     private val _state = MutableStateFlow(AppIconSettingsState())
     val state: StateFlow<AppIconSettingsState> = _state.asStateFlow()
 
     init {
         normalizeLauncherEntries()
-        _state.value = AppIconSettingsState(selected = currentOption())
+        _state.value = AppIconSettingsState(selected = currentOption(), castBranding = castBranding())
     }
 
     /**
      * Exactly one launcher entry enabled: the chosen color, with or without "+ IPTV". Also moves
      * people who picked a color before this existed onto the matching "+ IPTV" version.
      */
+    fun setCastBranding(enabled: Boolean): Boolean {
+        val current = _state.value
+        if (current.pending != null || current.castBranding == enabled) return false
+        brandingPrefs.edit().putBoolean("cast_branding", enabled).apply()
+        val changed = activate(current.selected, enabled)
+        _state.value = if (changed) current.copy(castBranding = enabled, changeFailed = false)
+        else current.copy(changeFailed = true)
+        return changed
+    }
+
     private fun normalizeLauncherEntries() {
         val pm = context.packageManager
         val enabled = allClasses().filter { isEnabled(pm, it) }
         val option = currentOption()
-        val wanted = classFor(option)
-        if (brandingPrefs.contains("iptv_branding")) brandingPrefs.edit().remove("iptv_branding").apply()
+        val wanted = classFor(option, castBranding())
         if (enabled == listOf(wanted)) return
-        activate(option)
+        activate(option, castBranding())
     }
 
     private fun isEnabled(pm: PackageManager, className: String): Boolean {
@@ -79,10 +91,10 @@ class AppIconManager @Inject constructor(
         if (current.pending != null || current.selected == option) return false
 
         _state.value = current.copy(pending = option, changeFailed = false)
-        val changed = activate(option)
+        val changed = activate(option, current.castBranding)
         _state.value = if (changed) {
             brandingPrefs.edit().putString("color", option.name).apply()
-            AppIconSettingsState(selected = option)
+            AppIconSettingsState(selected = option, castBranding = current.castBranding)
         } else {
             current.copy(changeFailed = true)
         }
@@ -131,8 +143,8 @@ class AppIconManager @Inject constructor(
         )
     }
 
-    private fun activate(option: AppIconOption): Boolean {
-        val selectedClass = classFor(option)
+    private fun activate(option: AppIconOption, cast: Boolean = castBranding()): Boolean {
+        val selectedClass = classFor(option, cast)
         val packageManager = context.packageManager
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

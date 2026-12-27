@@ -1464,17 +1464,62 @@ private data class MatchFace(
 )
 
 @Composable
+internal fun rememberMatchCardColors(ev: SportsEvent): Pair<Color, Color> {
+    val league = SportsCatalog.league(ev.leagueId)
+    val sport = league?.sport ?: Sport.OTHER
+    val sides = ev.ordered(sport)
+    val official = officialLeagueColor(league)
+    val crests = sides.size == 2 && sport != Sport.TENNIS
+    val c1 = if (crests) rememberTeamPaint(sides[0].team) else official
+    val c2 = if (crests) rememberTeamPaint(sides[1].team) else companion(official)
+    return c1 to c2
+}
+
+@Composable
+internal fun MuiMatchCardBackground(ev: SportsEvent, modifier: Modifier = Modifier) {
+    val league = SportsCatalog.league(ev.leagueId)
+    val sport = league?.sport ?: Sport.OTHER
+    val sides = ev.ordered(sport)
+    val crests = sides.size == 2 && sport != Sport.TENNIS
+    val (c1, c2) = rememberMatchCardColors(ev)
+    val style = CardStyles.current
+    Box(modifier.background(Mui.Raised).let { if (!crests) it.sportsGradient(c1, c2) else it }) {
+        if (crests) MatchCardArt(style, c1, c2, sides[0].team, sides[1].team, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+internal fun MuiMatchCardCentreContent(
+    centreText: String?,
+    liveMinute: String?,
+    lane: Dp,
+    bigSp: Int,
+    smallSp: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.softTextShade(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (centreText != null) {
+            val clock = CLOCK_WITH_SUFFIX.matchEntire(centreText)
+            val main = clock?.groupValues?.get(1) ?: centreText.replace(" – ", "\u2009–\u2009")
+            Box(Modifier.shrinkToWidth(lane)) { MuiText(main, size = bigSp, weight = FontWeight.Black, maxLines = 1) }
+            if (clock != null) MuiText(clock.groupValues[2], size = smallSp, weight = FontWeight.Bold, maxLines = 1)
+        }
+        if (liveMinute != null) Box(Modifier.shrinkToWidth(lane)) {
+            MuiText(liveMinute, size = smallSp, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC), maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: Boolean) {
     val (ev, use24h, hideScores, showScore, showPreTime, ignorePause, allowArt, reminded, watching, cardWidth, cardHeight) = face
     val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
     val two = sides.size == 2
-    val official = officialLeagueColor(league)
     // Tennis players have no crests (the feed gives a flag at best): the card is drawn as the tournament's, with both names.
     val crests = two && sport != Sport.TENNIS
-    val c1 = if (crests) rememberTeamPaint(sides[0].team) else official
-    val c2 = if (crests) rememberTeamPaint(sides[1].team) else companion(official)
+    val (c1, c2) = rememberMatchCardColors(ev)
     val logo = rememberLeagueLogo(league)
     val vsWord = stringResource(R.string.mui_sports_vs)
     // A real poster or fanart from TheSportsDB for events that have no crests to draw; until it is known (or when there is none) the drawn card stays.
@@ -1565,18 +1610,7 @@ private fun MatchCardFace(face: MatchFace, pulseAlpha: State<Float>?, meshGlow: 
                         Modifier.align(Alignment.TopCenter).offset(y = crestY - ch * 0.21f).width(lane).height(ch * 0.42f),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(Modifier.softTextShade(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (centreText != null) {
-                                // "1:30 AM" reads as a big 1:30 with a small AM under it, so it needn't be shrunk.
-                                val clock = CLOCK_WITH_SUFFIX.matchEntire(centreText)
-                                val main = clock?.groupValues?.get(1) ?: centreText.replace(" – ", "\u2009–\u2009")
-                                Box(Modifier.shrinkToWidth(lane)) { MuiText(main, size = bigSp, weight = FontWeight.Black, maxLines = 1) }
-                                if (clock != null) MuiText(clock.groupValues[2], size = smallSp, weight = FontWeight.Bold, maxLines = 1)
-                            }
-                            if (liveMinute != null) Box(Modifier.shrinkToWidth(lane)) {
-                                MuiText(liveMinute, size = smallSp, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC), maxLines = 1)
-                            }
-                        }
+                        MuiMatchCardCentreContent(centreText, liveMinute, lane, bigSp, smallSp)
                     }
                 }
                 Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f - spread) - crest / 2f, y = crestY - crest / 2f)) { MuiTeamLogo(sides[0].team, crest, halo = true, haloAlpha = shade, ignorePause = ignorePause) }

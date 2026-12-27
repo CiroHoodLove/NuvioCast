@@ -153,6 +153,8 @@ class ThemeSettingsViewModel @Inject constructor(
 
     fun selectAppIcon(option: AppIconOption): Boolean = appIconManager.select(option)
 
+    fun setCastBranding(enabled: Boolean): Boolean = appIconManager.setCastBranding(enabled)
+
     /** Live TV fork: "+ IPTV" on the app icon on or off. */
 
     private fun selectTheme(theme: AppTheme) {

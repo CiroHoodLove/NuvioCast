@@ -399,6 +399,10 @@ fun ThemeSettingsContent(
                 viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
                 showAppIconDialog = false
             },
+            onToggleCast = { enabled ->
+                viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
+                viewModel.setCastBranding(enabled)
+            }
         )
     }
 
