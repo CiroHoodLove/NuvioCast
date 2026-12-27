@@ -1371,6 +1371,84 @@ private fun MyRows(
     }
 }
 
+@Composable
+private fun MuiMatchesShimmer() {
+    val shimmer = rememberShimmerPhase()
+    val titleWidths = listOf(168.dp, 212.dp)
+    LazyColumn(
+        Modifier.fillMaxSize().glowRoom(),
+        userScrollEnabled = false,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = GLOW_ROOM, top = 8.dp, bottom = 60.dp),
+    ) {
+        items(2, key = { "matches-shimmer:$it" }) { row ->
+            Column {
+                Box(Modifier.padding(start = 4.dp).height(30.dp), contentAlignment = Alignment.CenterStart) {
+                    MuiShimmer(shimmer, Modifier.size(width = titleWidths[row], height = 20.dp), RoundedCornerShape(50))
+                }
+                Spacer(Modifier.height(10.dp))
+                LazyRow(
+                    Modifier.glowRoom(),
+                    userScrollEnabled = false,
+                    horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
+                    contentPadding = ROW_END,
+                ) {
+                    items(5, key = { "card-shimmer:$row:$it" }) {
+                        MatchCardSkeleton(shimmer, Modifier.width(CARD_W))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchCardSkeleton(shimmer: State<Float>, modifier: Modifier = Modifier) {
+    val markSize = CARD_H * 0.19f
+    val crestSize = CARD_H * 0.48f
+    val spread = 0.34f
+    val crestY = CARD_H * 0.58f
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(CARD_H)) {
+            MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(CARD_R))
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .offset(y = CARD_H * 0.17f - markSize / 2f)
+                    .size(markSize)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+            Box(
+                Modifier.align(Alignment.TopStart)
+                    .offset(x = CARD_W * (0.5f - spread) - crestSize / 2f, y = crestY - crestSize / 2f)
+                    .size(crestSize)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+            Box(
+                Modifier.align(Alignment.TopStart)
+                    .offset(x = CARD_W * (0.5f + spread) - crestSize / 2f, y = crestY - crestSize / 2f)
+                    .size(crestSize)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .offset(y = crestY - 12.dp)
+                    .size(width = 56.dp, height = 24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.10f))
+            )
+        }
+        Box(Modifier.padding(top = 10.dp).height(24.dp), contentAlignment = Alignment.Center) {
+            MuiShimmer(shimmer, Modifier.size(width = CARD_W * 0.68f, height = 16.dp), RoundedCornerShape(50))
+        }
+        Box(Modifier.padding(top = 2.dp).height(19.dp), contentAlignment = Alignment.Center) {
+            MuiShimmer(shimmer, Modifier.size(width = CARD_W * 0.36f, height = 12.dp), RoundedCornerShape(50))
+        }
+    }
+}
+
 private val CLOCK_WITH_SUFFIX = Regex("(\\d{1,2}:\\d{2})[\\s\u00a0\u202f]*([^\\d\\s\u00a0\u202f]{1,5})")
 
 /** Same ease for the focused card and the neighbours that make room for it. */
