@@ -3218,19 +3218,31 @@ class SportsRepository @Inject constructor(
     /** Saves which channels were matched to which games, to show right away next time. */
     private suspend fun saveMatches() = withContext(Dispatchers.IO) { matchSaveLock.withLock { writeMatches() } }
 
+    // Written as it goes, so the whole list is never also held as a JSON tree and one long string.
+    // To a temporary file first: a save cut short leaves last time's file in place.
     private fun writeMatches() {
-        val arr = org.json.JSONArray()
-        for ((id, list) in _matches.value) {
-            val o = org.json.JSONObject().put("id", id)
-            val items = org.json.JSONArray()
-            list.forEach { m ->
-                items.put(org.json.JSONObject().put("k", m.channel.key).put("s", m.score).put("h", m.how)
-                    .put("q", m.quality ?: org.json.JSONObject.NULL).put("c", m.catchup)
-                    .put("gt", m.program?.title ?: m.cachedGuideTitle))
+        val file = File(dir, "matches.json")
+        val part = File(dir, "matches.json.part")
+        android.util.JsonWriter(part.bufferedWriter()).use { out ->
+            out.beginArray()
+            for ((id, list) in _matches.value) {
+                out.beginObject().name("id").value(id).name("m").beginArray()
+                for (m in list) {
+                    out.beginObject()
+                        .name("k").value(m.channel.key)
+                        .name("s").value(m.score.toLong())
+                        .name("h").value(m.how)
+                        .name("q").value(m.quality)
+                        .name("c").value(m.catchup)
+                    val title = m.program?.title ?: m.cachedGuideTitle
+                    if (title != null) out.name("gt").value(title)
+                    out.endObject()
+                }
+                out.endArray().endObject()
             }
-            arr.put(o.put("m", items))
+            out.endArray()
         }
-        File(dir, "matches.json").writeText(arr.toString())
+        if (!part.renameTo(file)) throw java.io.IOException("Could not replace ${file.name}")
     }
 
     private fun restoreMatches(text: String, all: List<LiveChannel>) {

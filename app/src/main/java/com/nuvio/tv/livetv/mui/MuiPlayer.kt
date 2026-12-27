@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,6 +127,7 @@ import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.livetv.ui.titleMarks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 private enum class MuiPanel { NONE, CHANNELS, AUDIO, QUALITY }
@@ -342,14 +344,17 @@ internal fun MuiPlayer(
     )
 
     val holdBar = anyPanel || sportsExpanded
-    LaunchedEffect(barTick, holdBar) {
-        barVisible = true
-        if (!holdBar) {
-            delay(4_500)
-            barVisible = false
-            option = -1
-            scrubFocused = false
-            scrubPreviewMs = null
+    // The count of presses is watched from inside the effect: reading it here recomposed the whole player on each one.
+    LaunchedEffect(holdBar) {
+        snapshotFlow { barTick }.collectLatest {
+            barVisible = true
+            if (!holdBar) {
+                delay(4_500)
+                barVisible = false
+                option = -1
+                scrubFocused = false
+                scrubPreviewMs = null
+            }
         }
     }
     LaunchedEffect(anyPanel, menuOpen) {

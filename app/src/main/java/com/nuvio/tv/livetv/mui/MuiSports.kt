@@ -252,8 +252,6 @@ internal fun MuiSportsScreen(
     val loading by vm.loading.collectAsStateWithLifecycle()
     val problem by vm.problem.collectAsStateWithLifecycle()
     val raw by vm.pageData.collectAsStateWithLifecycle()
-    // Smart-pinned leagues (a followed team's competitions), for the league menu and bubbles.
-    val smartIds = remember(known, follows) { SportsRows.smartPins(known, follows).keys }
 
     var day by rememberSaveable { mutableIntStateOf(0) }
     if (day < 0) day = 0
@@ -326,7 +324,6 @@ internal fun MuiSportsScreen(
     val chip = chipSaved ?: if (follows.isEmpty) CHIP_ALL else CHIP_MINE
     val query = SportsPageQuery(day, chip, sportPick, null, leaguePick)
     LaunchedEffect(query) { vm.setPageQuery(query) }
-    val data = sportsPageFor(query, raw)
 
     DisposableEffect(Unit) {
         vm.repo.setViewing(true)
@@ -334,14 +331,17 @@ internal fun MuiSportsScreen(
     }
     // A game opened from another page (the Calendar, a reminder): its drawer opens straight away.
     var origin by remember { mutableStateOf<SportsLaunch.Origin?>(null) }
-    LaunchedEffect(known, events) {
-        // Only take the open request once the game is actually loaded: taking it first
-        // would lose it while the list is still empty and the drawer would never open.
-        val id = SportsLaunch.peekOpenEvent() ?: return@LaunchedEffect
-        val found = known.firstOrNull { it.id == id } ?: events.firstOrNull { it.id == id } ?: return@LaunchedEffect
-        SportsLaunch.takeOpenEvent()
-        origin = SportsLaunch.takeOpenFrom()
-        drawer = found
+    // Watched from inside the effect, so a score update doesn't recompose the whole page for it.
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { known to events }.collect { (games, listed) ->
+            // Only take the open request once the game is actually loaded: taking it first
+            // would lose it while the list is still empty and the drawer would never open.
+            val id = SportsLaunch.peekOpenEvent() ?: return@collect
+            val found = games.firstOrNull { it.id == id } ?: listed.firstOrNull { it.id == id } ?: return@collect
+            SportsLaunch.takeOpenEvent()
+            origin = SportsLaunch.takeOpenFrom()
+            drawer = found
+        }
     }
     BackHandler(enabled = origin != null && drawer == null) { origin?.let { onReturnTo(it.route) } }
 
@@ -359,7 +359,6 @@ internal fun MuiSportsScreen(
     val sportsInBar = remember(sportsActive, sportOrder, sportHidden) {
         sportsActive.filter { it.name !in sportHidden }.sortedBy { sp -> sportOrder.indexOf(sp.name).let { i -> if (i < 0) 999 else i } }
     }
-    val dayRange = remember(day, now / 3_600_000L) { vm.repo.dayStart(day) to vm.repo.dayStart(day + 1) }
     // All Events: how many leagues show (and how many are hidden), as on the classic page.
     val leagueCounts = remember(settings, follows) {
         val mine = vm.repo.followedLeagueIds(follows)
@@ -448,7 +447,9 @@ internal fun MuiSportsScreen(
                 else -> {
                     if (chip != CHIP_MINE) DayPills(vm.repo, day) { day = it }
 
-                    val d = data
+                    // The page's lists, the minute and the day are read here, not at the top of the screen.
+                    val d = sportsPageFor(query, raw)
+                    val dayRange = remember(day, now / 3_600_000L) { vm.repo.dayStart(day) to vm.repo.dayStart(day + 1) }
                     when {
                         d == null -> if (loading) MuiMatchesShimmer() else Note(problem ?: stringResource(R.string.mui_loading))
                         chip == CHIP_MINE -> MyRows(d, follows, matches, now, use24h, settings.hideScores, onOpen = { drawer = it }, onFollow = {
@@ -543,6 +544,8 @@ internal fun MuiSportsScreen(
         )
     }
     moveLeague?.let { lg ->
+        // Smart-pinned leagues (a followed team's competitions), worked out only while this menu is open.
+        val smartIds = remember(known, follows) { SportsRows.smartPins(known, follows).keys }
         val ids = SportsRows.rowKeys(follows, smartIds).filter { it.startsWith("l:") }.map { it.drop(2) }
         val i = ids.indexOf(lg.id)
         val pinned = lg.id in follows.pins

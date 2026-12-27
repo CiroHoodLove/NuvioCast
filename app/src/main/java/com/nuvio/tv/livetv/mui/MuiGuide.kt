@@ -139,10 +139,14 @@ internal fun MuiGuide(
     val shimmer = rememberShimmerPhase()
     // The detail picture follows the selection only once it rests; text stays instant.
     var settledSel by remember { mutableStateOf<Pair<LiveChannel, EpgProgram?>?>(null) }
-    LaunchedEffect(selected) {
-        if (selected?.first?.key != widenedKey) widenedKey = null
-        delay(200)
-        settledSel = selected
+    // Watched from inside the effect, and read below only by the detail card: moving the cursor
+    // then doesn't recompose the whole guide.
+    LaunchedEffect(Unit) {
+        snapshotFlow { selected }.collectLatest { sel ->
+            if (sel?.first?.key != widenedKey) widenedKey = null
+            delay(200)
+            settledSel = sel
+        }
     }
     val showPictures by com.nuvio.tv.livetv.data.PerformanceModeController.showPictures.collectAsState()
 
@@ -205,32 +209,7 @@ internal fun MuiGuide(
     val nameWPx = with(density) { nameW.toPx() }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().onSizeChanged { wPx = it.width }) {
-            // ---- ruler (the red chip is now); the line below it runs down through every row
-            val nowX = ppm * (((now - windowStart) / 60_000f)).toInt()
-            Row(Modifier.fillMaxWidth().height(44.dp)) {
-                Box(Modifier.width(nameW).fillMaxHeight(), contentAlignment = Alignment.BottomStart) {
-                    MuiText(dateLabel, size = 15, color = Mui.Dim, weight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-                }
-                Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
-                    Box(Modifier.width(totalW).fillMaxHeight()) {
-                        var t = windowStart
-                        while (t < windowEnd) {
-                            val x = ppm * ((t - windowStart) / 60_000L).toInt()
-                            if (kotlin.math.abs((x - nowX).value) > 40f) {
-                                MuiText(
-                                    formatClock(t, use24h), size = 15, color = Mui.Dim, weight = FontWeight.SemiBold,
-                                    modifier = Modifier.align(Alignment.BottomStart).offset(x = x - 22.dp).padding(bottom = 10.dp),
-                                )
-                            }
-                            t += HALF_HOUR
-                        }
-                        Box(
-                            Modifier.align(Alignment.BottomStart).offset(x = nowX - 28.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp))
-                                .background(Mui.Live).padding(horizontal = 10.dp, vertical = 2.dp)
-                        ) { MuiText(formatClock(now, use24h), size = 15, weight = FontWeight.Bold, color = Color.White) }
-                    }
-                }
-            }
+            GuideRuler(dateLabel, nameW, ppm, totalW, hScroll, windowStart, windowEnd, now, use24h)
 
             // ---- rows. Up and Down land on the show at the same time in the next channel (not on whichever
             // cell happens to be nearest), the list keeps the row you are on in the middle, and Left and Right
@@ -400,75 +379,11 @@ internal fun MuiGuide(
 
             // ---- detail card for the show you are on
             Spacer(Modifier.height(14.dp))
-            val sel = selected
-            Row(
-                Modifier.fillMaxWidth().height(112.dp).muiCard().padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (sel != null) {
-                    val p = sel.second
-                    val settledP = when {
-                        settledSel?.first?.key == sel.first.key && settledSel?.second?.startMs == p?.startMs -> p
-                        KeyRepeatState.repeating -> settledSel?.second
-                        else -> null
-                    }
-                    val hasPicture = showPictures && !settledP?.icon.isNullOrBlank()
-                    val picturePending = showPictures && settledP == null && !p?.icon.isNullOrBlank()
-                    // The show's picture on a tile of its own; with no picture the channel's own tile stands alone
-                    // (the logo already is a rounded tile, so it is not put inside a second box).
-                    Box(
-                        Modifier.size(width = 149.dp, height = 84.dp)
-                            .then(if (hasPicture) Modifier.clip(RoundedCornerShape(10.dp)).background(Mui.Raised) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (hasPicture) {
-                            val picCtx = androidx.compose.ui.platform.LocalContext.current
-                            val picPx = with(LocalDensity.current) { 149.dp.roundToPx() }
-                            val picModel = remember(settledP?.icon, picPx) {
-                                coil3.request.ImageRequest.Builder(picCtx).data(settledP?.icon).size(width = picPx, height = picPx * 84 / 149).build()
-                            }
-                            // No subcomposition: the placeholder is drawn over the picture while it loads.
-                            var picLoading by remember(picModel) { mutableStateOf(false) }
-                            coil3.compose.AsyncImage(
-                                model = picModel, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                                onState = { picLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
-                            )
-                            if (picLoading) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
-                        }
-                        else if (picturePending) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
-                        else MuiLogo(sel.first.logo, 84.dp, name = sel.first.name)
-                    }
-                    Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (p != null && p.isLive(now)) {
-                                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Mui.LiveBg).padding(horizontal = 9.dp, vertical = 2.dp)) {
-                                    MuiText(stringResource(R.string.mui_guide_now_badge), size = 13, weight = FontWeight.Bold, color = Mui.Live)
-                                }
-                                Spacer(Modifier.width(10.dp))
-                            }
-                            MuiText(
-                                if (p != null) "${formatClock(p.startMs, use24h)} – ${formatClock(p.stopMs, use24h)} · " + listOfNotNull(p.category, sel.first.name).joinToString(" · ")
-                                else sel.first.name,
-                                size = 14, color = Mui.Dim,
-                            )
-                        }
-                        MuiText(p?.title ?: stringResource(R.string.mui_livetv_no_guide_channel), size = 22, weight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
-                        if (!p?.description.isNullOrBlank()) MuiText(p?.description ?: "", size = 14, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    MuiPill(stringResource(R.string.mui_watch), selected = true, vector = Icons.Filled.Tv, height = 42.dp, onClick = {
-                        if (p == null || p.isLive(now)) onWatch(sel.first) else openMenu(sel.first, p)
-                    })
-                    if (p != null && p.stopMs > now) {
-                        Spacer(Modifier.width(10.dp))
-                        MuiPill(stringResource(R.string.mui_record), selected = false, vector = Icons.Filled.RadioButtonUnchecked, height = 42.dp, off = Color.Transparent, onClick = { LiveTvNotice.show(vm.scheduler.add(sel.first, p)) })
-                    }
-                } else {
-                    MuiText(stringResource(R.string.mui_move_over_a_show_to_see_it_here), size = 17, color = Mui.Dim, modifier = Modifier.padding(start = 8.dp))
-                }
-            }
+            GuideDetailCard(
+                vm = vm, selected = { selected }, settled = { settledSel }, now = now, use24h = use24h,
+                showPictures = showPictures, shimmer = shimmer, onWatch = onWatch,
+                onMenu = { c, show -> openMenu(c, show) },
+            )
         }
     }
 }
@@ -506,6 +421,131 @@ internal fun MuiGuideProgramMenu(
             add(MuiItem(stringResource(R.string.mui_channel_options), icon = Icons.Filled.MoreHoriz) { onChannelMenu(channel) })
         },
     )
+}
+
+/** The time ruler (the red chip is now). Its own composable, so it is redone only when something it shows changes. */
+@Composable
+private fun GuideRuler(
+    dateLabel: String,
+    nameW: androidx.compose.ui.unit.Dp,
+    ppm: androidx.compose.ui.unit.Dp,
+    totalW: androidx.compose.ui.unit.Dp,
+    hScroll: androidx.compose.foundation.ScrollState,
+    windowStart: Long,
+    windowEnd: Long,
+    now: Long,
+    use24h: Boolean,
+) {
+    val nowX = ppm * (((now - windowStart) / 60_000f)).toInt()
+    Row(Modifier.fillMaxWidth().height(44.dp)) {
+        Box(Modifier.width(nameW).fillMaxHeight(), contentAlignment = Alignment.BottomStart) {
+            MuiText(dateLabel, size = 15, color = Mui.Dim, weight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+        }
+        Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
+            Box(Modifier.width(totalW).fillMaxHeight()) {
+                var t = windowStart
+                while (t < windowEnd) {
+                    val x = ppm * ((t - windowStart) / 60_000L).toInt()
+                    if (kotlin.math.abs((x - nowX).value) > 40f) {
+                        MuiText(
+                            formatClock(t, use24h), size = 15, color = Mui.Dim, weight = FontWeight.SemiBold,
+                            modifier = Modifier.align(Alignment.BottomStart).offset(x = x - 22.dp).padding(bottom = 10.dp),
+                        )
+                    }
+                    t += HALF_HOUR
+                }
+                Box(
+                    Modifier.align(Alignment.BottomStart).offset(x = nowX - 28.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Mui.Live).padding(horizontal = 10.dp, vertical = 2.dp)
+                ) { MuiText(formatClock(now, use24h), size = 15, weight = FontWeight.Bold, color = Color.White) }
+            }
+        }
+    }
+}
+
+/** The show you are on. Reads the selection itself, so a cursor move recomposes this card and not the guide. */
+@Composable
+private fun GuideDetailCard(
+    vm: LiveTvViewModel,
+    selected: () -> Pair<LiveChannel, EpgProgram?>?,
+    settled: () -> Pair<LiveChannel, EpgProgram?>?,
+    now: Long,
+    use24h: Boolean,
+    showPictures: Boolean,
+    shimmer: androidx.compose.runtime.State<Float>,
+    onWatch: (LiveChannel) -> Unit,
+    onMenu: (LiveChannel, EpgProgram?) -> Unit,
+) {
+    val sel = selected()
+    val settledSel = settled()
+    Row(
+        Modifier.fillMaxWidth().height(112.dp).muiCard().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (sel != null) {
+            val p = sel.second
+            val settledP = when {
+                settledSel?.first?.key == sel.first.key && settledSel?.second?.startMs == p?.startMs -> p
+                KeyRepeatState.repeating -> settledSel?.second
+                else -> null
+            }
+            val hasPicture = showPictures && !settledP?.icon.isNullOrBlank()
+            val picturePending = showPictures && settledP == null && !p?.icon.isNullOrBlank()
+            // The show's picture on a tile of its own; with no picture the channel's own tile stands alone
+            // (the logo already is a rounded tile, so it is not put inside a second box).
+            Box(
+                Modifier.size(width = 149.dp, height = 84.dp)
+                    .then(if (hasPicture) Modifier.clip(RoundedCornerShape(10.dp)).background(Mui.Raised) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (hasPicture) {
+                    val picCtx = androidx.compose.ui.platform.LocalContext.current
+                    val picPx = with(LocalDensity.current) { 149.dp.roundToPx() }
+                    val picModel = remember(settledP?.icon, picPx) {
+                        coil3.request.ImageRequest.Builder(picCtx).data(settledP?.icon).size(width = picPx, height = picPx * 84 / 149).build()
+                    }
+                    // No subcomposition: the placeholder is drawn over the picture while it loads.
+                    var picLoading by remember(picModel) { mutableStateOf(false) }
+                    coil3.compose.AsyncImage(
+                        model = picModel, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        onState = { picLoading = it is coil3.compose.AsyncImagePainter.State.Loading },
+                    )
+                    if (picLoading) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
+                }
+                else if (picturePending) MuiShimmer(shimmer, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
+                else MuiLogo(sel.first.logo, 84.dp, name = sel.first.name)
+            }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (p != null && p.isLive(now)) {
+                        Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Mui.LiveBg).padding(horizontal = 9.dp, vertical = 2.dp)) {
+                            MuiText(stringResource(R.string.mui_guide_now_badge), size = 13, weight = FontWeight.Bold, color = Mui.Live)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    MuiText(
+                        if (p != null) "${formatClock(p.startMs, use24h)} – ${formatClock(p.stopMs, use24h)} · " + listOfNotNull(p.category, sel.first.name).joinToString(" · ")
+                        else sel.first.name,
+                        size = 14, color = Mui.Dim,
+                    )
+                }
+                MuiText(p?.title ?: stringResource(R.string.mui_livetv_no_guide_channel), size = 22, weight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
+                if (!p?.description.isNullOrBlank()) MuiText(p?.description ?: "", size = 14, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            MuiPill(stringResource(R.string.mui_watch), selected = true, vector = Icons.Filled.Tv, height = 42.dp, onClick = {
+                if (p == null || p.isLive(now)) onWatch(sel.first) else onMenu(sel.first, p)
+            })
+            if (p != null && p.stopMs > now) {
+                Spacer(Modifier.width(10.dp))
+                MuiPill(stringResource(R.string.mui_record), selected = false, vector = Icons.Filled.RadioButtonUnchecked, height = 42.dp, off = Color.Transparent, onClick = { LiveTvNotice.show(vm.scheduler.add(sel.first, p)) })
+            }
+        } else {
+            MuiText(stringResource(R.string.mui_move_over_a_show_to_see_it_here), size = 17, color = Mui.Dim, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
 }
 
 /** What the guide remembers between key presses: the time Up and Down should land on. */
