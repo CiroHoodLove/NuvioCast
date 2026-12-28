@@ -5,6 +5,7 @@ package com.nuvio.tv.livetv.mui
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +94,11 @@ internal fun MuiGuide(
     playingKey: String?,
     groupTitle: String,
     restoreTick: Int = 0,
+    showChannelNames: Boolean = true,
+    twoLineChannelNames: Boolean = false,
+    markPlayingChannel: Boolean = false,
+    showProgramTimes: Boolean = false,
+    showNowLine: Boolean = true,
     onWatch: (LiveChannel) -> Unit,
     onChannelMenu: (LiveChannel) -> Unit,
     onProgramMenu: (LiveChannel, EpgProgram?) -> Unit = { _, _ -> },
@@ -103,7 +109,7 @@ internal fun MuiGuide(
     var wPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val density = LocalDensity.current
     val wDp = with(density) { wPx.toDp() }
-    val nameW = if (wDp > 0.dp) (wDp * 0.24f).coerceIn(185.dp, 300.dp) else NAME_W
+    val nameW = if (!showChannelNames) 124.dp else if (wDp > 0.dp) (wDp * 0.24f).coerceIn(185.dp, 300.dp) else NAME_W
     val ppm = if (wDp > 0.dp) ((wDp - nameW) / 195f).coerceIn(3.4.dp, 6.5.dp) else PPM
     val windowStart = remember(now / HALF_HOUR) { (now - 45 * 60_000L) / HALF_HOUR * HALF_HOUR }
     val windowEnd = windowStart + 12 * 60 * 60_000L
@@ -281,20 +287,39 @@ internal fun MuiGuide(
                     items(channels, key = { it.key }) { ch ->
                         val list = programs[ch.key].orEmpty()
                         val rowSel by remember(ch.key) { androidx.compose.runtime.derivedStateOf { selected?.first?.key == ch.key } }
+                        val isPlaying = markPlayingChannel && ch.key == playingKey
                         Row(Modifier.fillMaxWidth().height(ROW_H)) {
                             Row(
                                 Modifier.width(nameW).fillMaxHeight().padding(vertical = 2.dp).padding(end = 12.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     // The channel of the show you are on is marked, so the eye can follow the row.
-                                    .background(if (rowSel) Mui.Card else Color.Transparent)
+                                    .background(
+                                        when {
+                                            rowSel -> Mui.Card
+                                            isPlaying -> Mui.accent.copy(alpha = 0.16f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .then(
+                                        if (isPlaying) Modifier.border(1.dp, Mui.accent.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                        else Modifier
+                                    )
                                     .padding(start = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 MuiLogo(ch.logo, 42.dp, name = ch.name)
                                 Spacer(Modifier.width(13.dp))
                                 Column(Modifier.weight(1f)) {
-                                    MuiText(ch.name, size = 17, weight = FontWeight.Bold, color = if (rowSel) Mui.Text else Mui.Text.copy(alpha = 0.86f))
-                                    MuiText("${ch.number}", size = 15, color = Mui.Dim)
+                                    if (showChannelNames) {
+                                        MuiText(
+                                            ch.name,
+                                            size = if (twoLineChannelNames) 14 else 17,
+                                            weight = FontWeight.Bold,
+                                            color = if (rowSel) Mui.Text else Mui.Text.copy(alpha = 0.86f),
+                                            maxLines = if (twoLineChannelNames) 2 else 1,
+                                        )
+                                    }
+                                    MuiText("${ch.number}", size = if (showChannelNames && twoLineChannelNames) 12 else 15, color = Mui.Dim)
                                 }
                             }
                             GuideEdgeScroll {
@@ -346,8 +371,13 @@ internal fun MuiGuide(
                                                 }
                                             } else {
                                             val live = p.isLive(now)
+                                            val timeLabel = if (showProgramTimes) {
+                                                remember(p.startMs, p.stopMs, use24h) {
+                                                    "${formatClock(p.startMs, use24h)} – ${formatClock(p.stopMs, use24h)}"
+                                                }
+                                            } else null
                                             GuideCell(
-                                                x = x, w = w, title = p.title, live = live, past = p.stopMs <= now,
+                                                x = x, w = w, title = p.title, timeLabel = timeLabel, live = live, past = p.stopMs <= now,
                                                 progress = if (live) p.progress(now) else 0f,
                                                 requester = reqFor(cellKey(ch, p)), scrollPx = { scrollBucket * 4 },
                                                 onFocus = {
@@ -369,10 +399,12 @@ internal fun MuiGuide(
                 }
                 }
                 // The red line for now: one line over all rows (and their cells), drawn from the scroll position.
-                Canvas(Modifier.fillMaxSize()) {
-                    val x = nameWPx + (now - windowStart) / 60_000f * ppmPx - hScroll.value
-                    if (x >= nameWPx && x <= size.width) {
-                        drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                if (showNowLine) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val x = nameWPx + (now - windowStart) / 60_000f * ppmPx - hScroll.value
+                        if (x >= nameWPx && x <= size.width) {
+                            drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                        }
                     }
                 }
             }
@@ -596,6 +628,7 @@ private fun GuideCell(
     x: androidx.compose.ui.unit.Dp,
     w: androidx.compose.ui.unit.Dp,
     title: String,
+    timeLabel: String? = null,
     live: Boolean,
     past: Boolean,
     progress: Float,
@@ -633,21 +666,37 @@ private fun GuideCell(
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            MuiText(
-                title, size = 17, weight = FontWeight.SemiBold,
-                color = if (past && !focused) Mui.Dim else Mui.Text,
-                // A show that began before the part you are looking at keeps its title in view: the title
-                // slides along with the left edge instead of scrolling away with the cell.
-                modifier = Modifier.layout { measurable, constraints ->
-                    val cellX = x.roundToPx()
-                    val room = (constraints.maxWidth - 72.dp.roundToPx()).coerceAtLeast(0)
-                    val shift = (scrollPx() - cellX).coerceIn(0, room)
-                    val placeable = measurable.measure(
-                        constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - shift).coerceAtLeast(0)),
+            // A show that began before the part you are looking at keeps its title in view: the title
+            // slides along with the left edge instead of scrolling away with the cell.
+            val shiftModifier = Modifier.layout { measurable, constraints ->
+                val cellX = x.roundToPx()
+                val room = (constraints.maxWidth - 72.dp.roundToPx()).coerceAtLeast(0)
+                val shift = (scrollPx() - cellX).coerceIn(0, room)
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - shift).coerceAtLeast(0)),
+                )
+                layout(placeable.width + shift, placeable.height) { placeable.placeRelative(shift, 0) }
+            }
+            if (timeLabel == null) {
+                MuiText(
+                    title, size = 17, weight = FontWeight.SemiBold,
+                    color = if (past && !focused) Mui.Dim else Mui.Text,
+                    modifier = shiftModifier,
+                )
+            } else {
+                Column(modifier = shiftModifier) {
+                    MuiText(
+                        title, size = 15, weight = FontWeight.SemiBold,
+                        color = if (past && !focused) Mui.Dim else Mui.Text,
+                        maxLines = 1,
                     )
-                    layout(placeable.width + shift, placeable.height) { placeable.placeRelative(shift, 0) }
-                },
-            )
+                    MuiText(
+                        timeLabel, size = 12,
+                        color = Mui.Dim,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

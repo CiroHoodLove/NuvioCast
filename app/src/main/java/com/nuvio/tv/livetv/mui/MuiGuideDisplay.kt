@@ -26,9 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.nuvio.tv.livetv.ui.BarPart
 import com.nuvio.tv.livetv.ui.GuideBackdrops
-import com.nuvio.tv.livetv.ui.GuideInfoPart
 import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import kotlinx.coroutines.delay
 
@@ -67,15 +65,8 @@ private fun Heading(text: String) {
 @Composable
 internal fun MuiGuideDisplayPanel(vm: LiveTvViewModel, onClose: () -> Unit) {
     val settings by vm.settings.collectAsState()
-    val hidden = BarPart.parse(settings.guideInfoHidden)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
-    fun flip(key: String) = vm.updateSettings {
-        val cur = BarPart.parse(it.guideInfoHidden)
-        it.copy(guideInfoHidden = BarPart.join(if (key in cur) cur - key else cur + key))
-    }
-    @Composable
-    fun part(m: Modifier, key: String, title: String, note: String? = null) = SwitchTile(title, note, key !in hidden, m) { flip(key) }
     @Composable
     fun two(a: @Composable (Modifier) -> Unit, b: @Composable (Modifier) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -84,23 +75,11 @@ internal fun MuiGuideDisplayPanel(vm: LiveTvViewModel, onClose: () -> Unit) {
     }
     MuiSidePanel(title = "Guide display", subtitle = "The guide changes as you go", onClose = onClose, width = 600.dp) {
         Heading("Info panel")
-        two({ m -> SwitchTile("Show info panel", "Off hides all of it", settings.showProgramDetails, m, requester = first) { vm.updateSettings { it.copy(showProgramDetails = !it.showProgramDetails) } } },
-            { m -> SwitchTile("Poster", "Off: channel logo", settings.showPosters, m) { vm.updateSettings { it.copy(showPosters = !it.showPosters) } } })
-        two({ m -> part(m, GuideInfoPart.CHANNEL, "Channel name & logo") }, { m -> part(m, GuideInfoPart.TAGS, "Tags", "Live, catch-up") })
-        two({ m -> part(m, GuideInfoPart.TITLE, "Show title") }, { m -> part(m, GuideInfoPart.TIME, "Start – end time") })
-        two({ m -> part(m, GuideInfoPart.LEFT, "Time left") },
+        two({ m -> SwitchTile("Poster", "Off: channel logo", settings.showPosters, m, requester = first) { vm.updateSettings { it.copy(showPosters = !it.showPosters) } } },
             { m -> SwitchTile("Episode number", null, settings.showEpisodeNumbers, m) { vm.updateSettings { it.copy(showEpisodeNumbers = !it.showEpisodeNumbers) } } })
-        two({ m -> part(m, GuideInfoPart.CATEGORY, "Category") },
-            { m -> SwitchTile("Playlist name", null, settings.showPlaylistInInfo, m) { vm.updateSettings { it.copy(showPlaylistInInfo = !it.showPlaylistInInfo) } } })
-        two({ m -> part(m, GuideInfoPart.PROGRESS, "Progress bar") }, { m -> part(m, GuideInfoPart.DESCRIPTION, "Description") })
         Heading("Layout")
         two({ m -> SwitchTile("Preview window", "Small live video", settings.showPreview, m) { vm.updateSettings { it.copy(showPreview = !it.showPreview) } } },
-            { m -> SwitchTile("Smaller top", "More channels fit", settings.smallHeader, m) { vm.updateSettings { it.copy(smallHeader = !it.smallHeader) } } })
-        val dark = when (settings.guideInfoBackground) { "darker" -> "Darker"; "solid" -> "Solid"; else -> "Standard" }
-        two({ m -> SwitchTile("24-hour clock", null, settings.use24HourClock, m) { vm.updateSettings { it.copy(use24HourClock = !it.use24HourClock) } } },
-            { m -> SwitchTile("Guide darkness", dark, settings.guideInfoBackground != "standard", m) {
-                vm.updateSettings { it.copy(guideInfoBackground = when (it.guideInfoBackground) { "standard" -> "darker"; "darker" -> "solid"; else -> "standard" }) }
-            } })
+            { m -> SwitchTile("24-hour clock", null, settings.use24HourClock, m) { vm.updateSettings { it.copy(use24HourClock = !it.use24HourClock) } } })
         SwitchTile("Background color", GuideBackdrops.label(settings.guideBackdrop), settings.guideBackdrop != "auto", Modifier.fillMaxWidth()) {
             vm.updateSettings { it.copy(guideBackdrop = GuideBackdrops.next(it.guideBackdrop)) }
         }

@@ -240,8 +240,8 @@ internal fun MuiLiveTvScreen(
     var previewRect by remember { mutableStateOf<Rect?>(null) }
     var rootPos by remember { mutableStateOf(Offset.Zero) }
 
-    fun goFull() {
-        if (playing == null && pb.channelKey == null) return
+    fun goFull(force: Boolean = false) {
+        if (!force && playing == null && pb.channelKey == null) return
         vm.markFullscreenOpened()
         full = true
     }
@@ -384,6 +384,11 @@ internal fun MuiLiveTvScreen(
                     guessQuality = settings.showQualityBadges,
                     followKey = channelMenu?.key,
                     followGroup = groupMenu?.id,
+                    showChannelNames = settings.showChannelNames,
+                    twoLineChannelNames = settings.twoLineChannelNames,
+                    markPlayingChannel = settings.markPlayingChannel,
+                    showProgramTimes = settings.showProgramTimes,
+                    showNowLine = settings.showNowLine,
                     channelState = channelState, groupState = groupState, reserveNavPill = reserveNavPill,
                     keepPosition = keepListPosition,
                     focusKey = focusKey, onFocusKeyUsed = { focusKey = null },
@@ -399,10 +404,18 @@ internal fun MuiLiveTvScreen(
                     onTools = { toolsOpen = true },
                     onFocusRestored = { focusKey = null },
                     onPickGroup = { g ->
-                        if (g.locked) pinFor = g else { vm.selectGroup(g.id); jumpGroup = g.id }
+                        if (g.locked) pinFor = g
+                        else {
+                            vm.selectGroup(g.id)
+                            if (settings.browseByChannelName) jumpGroup = g.id
+                        }
                     },
                     onGroupMenu = { groupMenu = it },
-                    onChannelOk = { ch -> if (pb.channelKey == ch.key) goFull() else vm.preview(ch) },
+                    onChannelOk = { ch ->
+                        if (pb.channelKey == ch.key) goFull()
+                        else if (settings.openFullscreenOnSelect) { vm.preview(ch); goFull(force = true) }
+                        else vm.preview(ch)
+                    },
                     onChannelMenu = { channelMenu = it },
                     onWatch = { ch -> if (pb.channelKey != ch.key) vm.preview(ch); goFull() },
                     onMounted = {
@@ -474,7 +487,7 @@ internal fun MuiLiveTvScreen(
                 title = stringResource(com.nuvio.tv.R.string.mui_livetv_enter_pin), subtitle = g.title, confirmLabel = stringResource(com.nuvio.tv.R.string.mui_livetv_unlock),
                 wrongCount = pinWrong,
                 onDone = { pin ->
-                    if (vm.unlockGroup(g, pin)) { vm.selectGroup(g.id); jumpGroup = g.id; pinFor = null }
+                    if (vm.unlockGroup(g, pin)) { vm.selectGroup(g.id); if (settings.browseByChannelName) jumpGroup = g.id; pinFor = null }
                     else pinWrong++
                 },
                 onClose = { pinFor = null },
@@ -526,6 +539,11 @@ private fun MuiBrowse(
     followKey: String? = null,
     /** The category whose options drawer is open: while it is moved the category list follows it. */
     followGroup: String? = null,
+    showChannelNames: Boolean = true,
+    twoLineChannelNames: Boolean = false,
+    markPlayingChannel: Boolean = false,
+    showProgramTimes: Boolean = false,
+    showNowLine: Boolean = true,
     tab: Int,
     channelState: LazyListState,
     groupState: LazyListState,
@@ -809,6 +827,11 @@ private fun MuiBrowse(
                 playingKey = playing?.key,
                 groupTitle = groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: "",
                 restoreTick = guideRestoreTick,
+                showChannelNames = showChannelNames,
+                twoLineChannelNames = twoLineChannelNames,
+                markPlayingChannel = markPlayingChannel,
+                showProgramTimes = showProgramTimes,
+                showNowLine = showNowLine,
                 onWatch = onWatch, onChannelMenu = onChannelMenu,
                 onProgramMenu = onGuideMenu,
             )

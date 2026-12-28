@@ -84,7 +84,6 @@ import com.nuvio.tv.livetv.model.OpenGroup
 import com.nuvio.tv.livetv.ui.LiveTvSettingsViewModel
 import com.nuvio.tv.livetv.ui.TextInputDialog
 import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.livetv.model.effectiveGuideSize
 import com.nuvio.tv.ui.screens.collection.NuvioTextField
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.brandWordmarkResource
@@ -928,141 +927,16 @@ internal fun LiveTvSettingsContent(
                     )
                     SubHeading(context.getString(R.string.iptv_settings_top_of_the_guide))
                     SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_info_panel),
-                        context.getString(R.string.iptv_settings_the_panel_with_the_highlighted_show_s_poster),
-                        s.showProgramDetails,
-                        { update { it.copy(showProgramDetails = !it.showProgramDetails) } }
-                    )
-                    SettingsToggleRow(
                         context.getString(R.string.iptv_settings_show_preview_window),
                         context.getString(R.string.iptv_settings_the_small_video_of_the_highlighted_channel_in),
                         s.showPreview,
                         { update { it.copy(showPreview = !it.showPreview) } }
                     )
                     SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_smaller_info_panel_preview),
-                        context.getString(R.string.iptv_settings_shrinks_the_top_of_the_guide_to_about),
-                        s.smallHeader,
-                        { update { it.copy(smallHeader = !it.smallHeader) } }
-                    )
-                    SettingsActionRow(
-                        title = context.getString(R.string.iptv_settings_guide_darkness),
-                        subtitle = context.getString(R.string.iptv_settings_how_dark_the_info_panel_at_the_top),
-                        value = when (s.guideInfoBackground) { "darker" -> context.getString(R.string.iptv_settings_standard); "solid" -> context.getString(R.string.iptv_settings_darkest); else -> context.getString(R.string.iptv_settings_lightest) },
-                        onClick = {
-                            update {
-                                it.copy(guideInfoBackground = when (it.guideInfoBackground) { "standard" -> "darker"; "darker" -> "solid"; else -> "standard" })
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
                         context.getString(R.string.iptv_settings_show_posters),
                         context.getString(R.string.iptv_settings_posters_for_what_s_on_from_your_addons),
                         s.showPosters,
                         { update { it.copy(showPosters = !it.showPosters) } }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_playlist_name_in_info_panel),
-                        context.getString(R.string.iptv_settings_which_playlist_the_highlighted_channel_comes_from),
-                        s.showPlaylistInInfo,
-                        { update { it.copy(showPlaylistInInfo = !it.showPlaylistInInfo) } }
-                    )
-                    SubHeading(context.getString(R.string.iptv_settings_info_panel_parts))
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_channel_name_logo),
-                        context.getString(R.string.iptv_settings_the_channel_line_at_the_top_of_the),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.CHANNEL !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.CHANNEL
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_live_catch_up_tags),
-                        context.getString(R.string.iptv_settings_the_small_tags_beside_the_channel_name),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.TAGS !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.TAGS
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_title),
-                        context.getString(R.string.iptv_settings_the_big_show_title),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.TITLE !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.TITLE
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_start_end_time),
-                        context.getString(R.string.iptv_settings_like_8_00_pm_9_00_pm),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.TIME !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.TIME
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_time_left),
-                        context.getString(R.string.iptv_settings_like_25_min_left),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.LEFT !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.LEFT
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_category),
-                        context.getString(R.string.iptv_settings_like_drama_or_sports),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.CATEGORY !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.CATEGORY
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_progress_bar),
-                        context.getString(R.string.iptv_settings_how_far_into_the_show_you_are),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.PROGRESS !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.PROGRESS
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
-                    )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_description),
-                        context.getString(R.string.iptv_settings_the_text_about_the_show),
-                        com.nuvio.tv.livetv.ui.GuideInfoPart.DESCRIPTION !in com.nuvio.tv.livetv.ui.BarPart.parse(s.guideInfoHidden),
-                        {
-                            update {
-                                val cur = com.nuvio.tv.livetv.ui.BarPart.parse(it.guideInfoHidden)
-                                val key = com.nuvio.tv.livetv.ui.GuideInfoPart.DESCRIPTION
-                                it.copy(guideInfoHidden = com.nuvio.tv.livetv.ui.BarPart.join(if (key in cur) cur - key else cur + key))
-                            }
-                        }
                     )
                     SubHeading(context.getString(R.string.iptv_settings_channel_rows))
                     SettingsToggleRow(
@@ -1096,30 +970,6 @@ internal fun LiveTvSettingsContent(
                         context.getString(R.string.iptv_settings_a_red_outline_around_the_channel_you_re),
                         s.markPlayingChannel,
                         { update { it.copy(markPlayingChannel = !it.markPlayingChannel) } }
-                    )
-                    var pickingGuideSize by remember { mutableStateOf(false) }
-                    val guideSizes = listOf(
-                        Triple("COMPACT", context.getString(R.string.iptv_settings_compact), context.getString(R.string.iptv_settings_slimmer_rows_slightly_smaller_text_about_two_more)),
-                        Triple("STANDARD", context.getString(R.string.iptv_settings_standard), context.getString(R.string.iptv_settings_the_usual_size)),
-                        Triple("LARGE", context.getString(R.string.iptv_settings_large), context.getString(R.string.iptv_settings_bigger_text_and_rows_about_three_fewer_channels)),
-                        Triple("XLARGE", context.getString(R.string.iptv_settings_extra_large), context.getString(R.string.iptv_settings_the_biggest_text_and_rows_about_five_fewer))
-                    )
-                    val currentSize = s.effectiveGuideSize
-                    SettingsActionRow(
-                        title = context.getString(R.string.iptv_settings_guide_size),
-                        subtitle = context.getString(R.string.iptv_settings_how_big_the_text_and_rows_in_the),
-                        value = guideSizes.firstOrNull { it.first == currentSize }?.second ?: context.getString(R.string.iptv_settings_standard),
-                        onClick = { pickingGuideSize = true }
-                    )
-                    if (pickingGuideSize) ActionListDialog(
-                        title = context.getString(R.string.iptv_settings_guide_size),
-                        actions = guideSizes.map { (key, label, _) ->
-                            (if (key == currentSize) "$label  ✓" else label) to {
-                                pickingGuideSize = false
-                                update { it.copy(guideSize = key, compactRows = key == "COMPACT") }
-                            }
-                        },
-                        onDismiss = { pickingGuideSize = false }
                     )
                     SettingsToggleRow(
                         context.getString(R.string.iptv_settings_show_times_in_the_guide),

@@ -201,9 +201,6 @@ data class SportsSettings(
     /** A card when the game you're watching full screen scores (OK on it: the live table). */
     val goalPopups: Boolean = true,
     val bestChannelFirst: Boolean = true,
-    /** Only set once someone picks a mode, so it syncs only then (the phone starts on Play immediately). */
-    val gameAutoplayChoice: SportsAutoplayMode? = null,
-    val gameAutoplayChecks: Int = SportsAutoplay.DEFAULT_CHECKS,
     val remindMyTeams: Boolean = true,
     /** Minutes before the start (0 = at the start). */
     val remindMinutes: Int = 15,
@@ -212,8 +209,6 @@ data class SportsSettings(
     val scoringAlerts: Boolean = false,
     /** Leave out games none of your channels show (games of teams you follow always show). */
     val onlyOnMyChannels: Boolean = false,
-    /** The video window on the Sports page (games play there; off: the full-width layout). */
-    val videoWindow: Boolean = true,
     /** The look of the match cards: "gradient" (the default), "split", "ghost" or "studio". */
     val cardDesign: String = "gradient",
     /** Which logo source is tried first: "auto", "tsdb", "footballlogos", "sdv" or "espn". The others stay fallbacks. */
@@ -247,9 +242,6 @@ data class SportsSettings(
     /** Allow an automatic channel check while another stream is open. */
     val checkChannelsDuringPlayback: Boolean = false
 ) {
-    /** What OK on a live game does on this TV: Off until a mode is picked. */
-    val gameAutoplay: SportsAutoplayMode get() = gameAutoplayChoice ?: SportsAutoplayMode.OFF
-
     fun toJson(): String = JSONObject()
         .put("showInSidebar", showInSidebar)
         .put("region", region)
@@ -260,7 +252,6 @@ data class SportsSettings(
         .put("pinnedScores", pinnedScores)
         .put("goalPopups", goalPopups)
         .put("bestChannelFirst", bestChannelFirst)
-        .apply { gameAutoplayChoice?.let { put("gameAutoplay", it.name) } }.put("gameAutoplayChecks", gameAutoplayChecks)
         .put("autoCheckChannels", autoCheckChannels)
         .put("checkChannelsDuringPlayback", checkChannelsDuringPlayback)
         .put("remindMyTeams", remindMyTeams)
@@ -268,7 +259,6 @@ data class SportsSettings(
         .put("autoSwitch", autoSwitch)
         .put("scoringAlerts", scoringAlerts)
         .put("onlyMyChannels", onlyOnMyChannels)
-        .put("videoWindow", videoWindow)
         .put("cardDesign", cardDesign)
         .put("logoProvider", logoProvider)
         .put("hiddenLeagues", JSONArray(hiddenLeagues.toList()))
@@ -301,8 +291,6 @@ data class SportsSettings(
                     pinnedScores = o.optBoolean("pinnedScores", d.pinnedScores),
                     goalPopups = o.optBoolean("goalPopups", d.goalPopups),
                     bestChannelFirst = o.optBoolean("bestChannelFirst", d.bestChannelFirst),
-                    gameAutoplayChoice = SportsAutoplayMode.entries.firstOrNull { it.name == o.optString("gameAutoplay") },
-                    gameAutoplayChecks = SportsAutoplay.checkCount(o.optInt("gameAutoplayChecks", d.gameAutoplayChecks)),
                     autoCheckChannels = o.optBoolean("autoCheckChannels", d.autoCheckChannels),
                     checkChannelsDuringPlayback = o.optBoolean("checkChannelsDuringPlayback", d.checkChannelsDuringPlayback),
                     remindMyTeams = o.optBoolean("remindMyTeams", d.remindMyTeams),
@@ -311,7 +299,6 @@ data class SportsSettings(
                     scoringAlerts = o.optBoolean("scoringAlerts", d.scoringAlerts),
                     // Saved under a new name: the old one was on for everyone by default, so it starts off.
                     onlyOnMyChannels = o.optBoolean("onlyMyChannels", d.onlyOnMyChannels),
-                    videoWindow = o.optBoolean("videoWindow", d.videoWindow),
                     cardDesign = o.optString("cardDesign", d.cardDesign).ifBlank { d.cardDesign },
                     logoProvider = o.optString("logoProvider", d.logoProvider).ifBlank { d.logoProvider },
                     hiddenLeagues = o.optJSONArray("hiddenLeagues").strings().toSet(),

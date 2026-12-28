@@ -103,16 +103,13 @@ class LiveTvPreferences @Inject internal constructor(
         val showNames = booleanPreferencesKey("show_channel_names")
         val twoLineNames = booleanPreferencesKey("two_line_channel_names")
         val showNumbers = booleanPreferencesKey("show_channel_numbers")
-        val markPlaying = booleanPreferencesKey("mark_playing_channel")
+        val markPlaying = booleanPreferencesKey("mark_playing_channel_v2")
         val showLogos = booleanPreferencesKey("show_channel_logos")
         val showPreview = booleanPreferencesKey("show_preview")
-        val showDetails = booleanPreferencesKey("show_program_details")
         val showFavGroup = booleanPreferencesKey("show_favorites_group")
         val showRecentGroup = booleanPreferencesKey("show_recent_group")
-        val compactRows = booleanPreferencesKey("compact_rows")
         val showProgramTimes = booleanPreferencesKey("show_program_times")
         val showEpisodeNumbers = booleanPreferencesKey("show_episode_numbers")
-        val guideSize = stringPreferencesKey("guide_size")
         val epgOffset = intPreferencesKey("epg_offset_minutes")
         val reverseZap = booleanPreferencesKey("reverse_zap")
         val zapMode = stringPreferencesKey("zap_mode")
@@ -142,7 +139,6 @@ class LiveTvPreferences @Inject internal constructor(
         val showAllGroup = booleanPreferencesKey("show_all_group")
         val resumeInPreview = booleanPreferencesKey("resume_in_preview")
         val showGroupCounts = booleanPreferencesKey("show_group_counts")
-        val smallHeader = booleanPreferencesKey("small_header")
         val aspectMode = stringPreferencesKey("aspect_mode")
         val groupDuplicateChannels = booleanPreferencesKey("group_duplicate_channels")
         val guideFilterLanguage = stringPreferencesKey("guide_filter_language")
@@ -215,7 +211,6 @@ class LiveTvPreferences @Inject internal constructor(
         val cleanVodGroupNames = booleanPreferencesKey("clean_vod_group_names")
         val developerTools = booleanPreferencesKey("developer_tools")
         val browseByChannelName = booleanPreferencesKey("browse_by_channel_name")
-        val showPlaylistInInfo = booleanPreferencesKey("show_playlist_in_info")
         val showNowLine = booleanPreferencesKey("show_now_line")
         val modernInterface = booleanPreferencesKey("modern_interface")
         val modernMotion = stringPreferencesKey("modern_motion")
@@ -270,7 +265,6 @@ class LiveTvPreferences @Inject internal constructor(
         val clockOpacity = intPreferencesKey("clock_opacity")
         val clockBackground = booleanPreferencesKey("clock_background")
         val panelBackground = stringPreferencesKey("panel_background")
-        val guideInfoBackground = stringPreferencesKey("guide_info_background")
         val guideBackdrop = stringPreferencesKey("guide_backdrop")
         val recentInPanel = booleanPreferencesKey("recent_in_panel")
         val panelRow = stringPreferencesKey("panel_row")
@@ -284,7 +278,6 @@ class LiveTvPreferences @Inject internal constructor(
         val simpleLiveTv = booleanPreferencesKey("simple_live_tv")
         val channelSurf = booleanPreferencesKey("channel_surf")
         val barHidden = stringPreferencesKey("bar_hidden")
-        val guideInfoHidden = stringPreferencesKey("guide_info_hidden")
         val launcherRows = stringPreferencesKey("launcher_rows")
         val lockedGroups = stringSetPreferencesKey("locked_groups")
         val favoriteGroups = stringSetPreferencesKey("favorite_groups")
@@ -774,13 +767,10 @@ class LiveTvPreferences @Inject internal constructor(
             markPlayingChannel = p[Keys.markPlaying] ?: d.markPlayingChannel,
             showChannelLogos = p[Keys.showLogos] ?: d.showChannelLogos,
             showPreview = p[Keys.showPreview] ?: d.showPreview,
-            showProgramDetails = p[Keys.showDetails] ?: d.showProgramDetails,
             showFavoritesGroup = p[Keys.showFavGroup] ?: d.showFavoritesGroup,
             showRecentGroup = p[Keys.showRecentGroup] ?: d.showRecentGroup,
-            compactRows = p[Keys.compactRows] ?: d.compactRows,
             showProgramTimes = p[Keys.showProgramTimes] ?: d.showProgramTimes,
             showEpisodeNumbers = p[Keys.showEpisodeNumbers] ?: d.showEpisodeNumbers,
-            guideSize = p[Keys.guideSize] ?: d.guideSize,
             epgOffsetMinutes = p[Keys.epgOffset] ?: d.epgOffsetMinutes,
             reverseZap = p[Keys.reverseZap] ?: d.reverseZap,
             zapMode = p[Keys.zapMode]?.let { runCatching { ZapMode.valueOf(it) }.getOrNull() } ?: d.zapMode,
@@ -812,7 +802,6 @@ class LiveTvPreferences @Inject internal constructor(
             showAllChannelsGroup = p[Keys.showAllGroup] ?: d.showAllChannelsGroup,
             resumeLastInPreview = p[Keys.resumeInPreview] ?: d.resumeLastInPreview,
             showGroupCounts = p[Keys.showGroupCounts] ?: d.showGroupCounts,
-            smallHeader = p[Keys.smallHeader] ?: d.smallHeader,
             aspectMode = p[Keys.aspectMode] ?: d.aspectMode,
             groupDuplicateChannels = p[Keys.groupDuplicateChannels] ?: d.groupDuplicateChannels,
             guideFilterLanguage = p[Keys.guideFilterLanguage] ?: d.guideFilterLanguage,
@@ -869,7 +858,6 @@ class LiveTvPreferences @Inject internal constructor(
             cleanVodGroupNames = p[Keys.cleanVodGroupNames] ?: d.cleanVodGroupNames,
             developerTools = p[Keys.developerTools] ?: d.developerTools,
             browseByChannelName = p[Keys.browseByChannelName] ?: d.browseByChannelName,
-            showPlaylistInInfo = p[Keys.showPlaylistInInfo] ?: d.showPlaylistInInfo,
             showNowLine = p[Keys.showNowLine] ?: d.showNowLine,
             modernInterface = p[Keys.modernInterface] ?: d.modernInterface,
             modernMotion = p[Keys.modernMotion] ?: d.modernMotion,
@@ -923,7 +911,6 @@ class LiveTvPreferences @Inject internal constructor(
             clockOpacity = p[Keys.clockOpacity] ?: d.clockOpacity,
             clockBackground = p[Keys.clockBackground] ?: d.clockBackground,
             panelBackground = p[Keys.panelBackground] ?: d.panelBackground,
-            guideInfoBackground = p[Keys.guideInfoBackground] ?: d.guideInfoBackground,
             guideBackdrop = p[Keys.guideBackdrop] ?: d.guideBackdrop,
             recentInPanel = p[Keys.recentInPanel] ?: d.recentInPanel,
             // Before the choice existed it was an on / off switch for Recent.
@@ -938,7 +925,6 @@ class LiveTvPreferences @Inject internal constructor(
             simpleLiveTv = p[Keys.simpleLiveTv] ?: d.simpleLiveTv,
             channelSurf = p[Keys.channelSurf] ?: d.channelSurf,
             barHidden = p[Keys.barHidden] ?: d.barHidden,
-            guideInfoHidden = p[Keys.guideInfoHidden] ?: d.guideInfoHidden,
             launcherRows = p[Keys.launcherRows] ?: d.launcherRows,
             showImportProgress = p[Keys.showImportProgress] ?: d.showImportProgress
         )
@@ -1205,13 +1191,10 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.markPlaying] = s.markPlayingChannel
         p[Keys.showLogos] = s.showChannelLogos
         p[Keys.showPreview] = s.showPreview
-        p[Keys.showDetails] = s.showProgramDetails
         p[Keys.showFavGroup] = s.showFavoritesGroup
         p[Keys.showRecentGroup] = s.showRecentGroup
-        p[Keys.compactRows] = s.compactRows
         p[Keys.showProgramTimes] = s.showProgramTimes
         p[Keys.showEpisodeNumbers] = s.showEpisodeNumbers
-        p[Keys.guideSize] = s.guideSize
         p[Keys.epgOffset] = s.epgOffsetMinutes
         p[Keys.reverseZap] = s.reverseZap
         p[Keys.zapMode] = s.zapMode.name
@@ -1241,7 +1224,6 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.showAllGroup] = s.showAllChannelsGroup
         p[Keys.resumeInPreview] = s.resumeLastInPreview
         p[Keys.showGroupCounts] = s.showGroupCounts
-        p[Keys.smallHeader] = s.smallHeader
         p[Keys.aspectMode] = s.aspectMode
         p[Keys.groupDuplicateChannels] = s.groupDuplicateChannels
         p[Keys.guideFilterLanguage] = s.guideFilterLanguage
@@ -1297,7 +1279,6 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.cleanVodGroupNames] = s.cleanVodGroupNames
         p[Keys.developerTools] = s.developerTools
         p[Keys.browseByChannelName] = s.browseByChannelName
-        p[Keys.showPlaylistInInfo] = s.showPlaylistInInfo
         p[Keys.showNowLine] = s.showNowLine
         p[Keys.modernInterface] = s.modernInterface
         p[Keys.modernMotion] = s.modernMotion
@@ -1349,7 +1330,6 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.clockOpacity] = s.clockOpacity
         p[Keys.clockBackground] = s.clockBackground
         p[Keys.panelBackground] = s.panelBackground
-        p[Keys.guideInfoBackground] = s.guideInfoBackground
         p[Keys.guideBackdrop] = s.guideBackdrop
         p[Keys.recentInPanel] = s.recentInPanel
         p[Keys.panelRow] = s.panelRow
@@ -1363,7 +1343,6 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.simpleLiveTv] = s.simpleLiveTv
         p[Keys.channelSurf] = s.channelSurf
         p[Keys.barHidden] = s.barHidden
-        p[Keys.guideInfoHidden] = s.guideInfoHidden
         p[Keys.launcherRows] = s.launcherRows
         p[Keys.showImportProgress] = s.showImportProgress
     }

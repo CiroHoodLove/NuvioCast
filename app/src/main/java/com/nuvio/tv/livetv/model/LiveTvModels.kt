@@ -515,19 +515,15 @@ data class LiveTvSettings(
     val twoLineChannelNames: Boolean = false,
     val showChannelNumbers: Boolean = true,
     /** A red outline around the channel you're watching, in the guide's channel list. */
-    val markPlayingChannel: Boolean = true,
+    val markPlayingChannel: Boolean = false,
     val showChannelLogos: Boolean = true,
     val showPreview: Boolean = true,
-    val showProgramDetails: Boolean = true,
     val showFavoritesGroup: Boolean = true,
     val showRecentGroup: Boolean = true,
-    val compactRows: Boolean = false,
     /** Each show's start and end time under its title in the guide (taller rows). */
     val showProgramTimes: Boolean = false,
     /** Episode numbers ("S2 E5") in the guide, show info and the player's banner. */
     val showEpisodeNumbers: Boolean = true,
-    /** Guide Size: COMPACT, STANDARD, LARGE or XLARGE (blank = from the old Slimmer Rows switch). */
-    val guideSize: String = "",
     /**
      * The old Guide Time Shift for every guide. No longer offered: on loading it's moved onto
      * each playlist's built-in guide and each guide source (see LiveTvPreferences.moveTimeShiftsToSources),
@@ -579,8 +575,6 @@ data class LiveTvSettings(
     val resumeLastInPreview: Boolean = true,
     /** Show how many channels each group has in the guide's group list. */
     val showGroupCounts: Boolean = true,
-    /** Smaller info panel and preview at the top of the guide, so more channels fit. */
-    val smallHeader: Boolean = false,
     /** Full-screen picture size, using Nuvio's own modes (Fit, Crop, Stretch, Cinema Zoom, …). */
     val aspectMode: String = "ORIGINAL",
     /** Show one preferred feed per station in the guide and channel overlay. */
@@ -702,9 +696,7 @@ data class LiveTvSettings(
     /** Hidden developer tools (Test poster lookup). Turned on with a secret word. */
     val developerTools: Boolean = false,
     /** Satellite-box style: picking a group lands on the channel names (OK plays, Right opens the schedule). */
-    val browseByChannelName: Boolean = false,
-    /** Show which playlist the highlighted channel comes from in the info panel. */
-    val showPlaylistInInfo: Boolean = true,
+    val browseByChannelName: Boolean = true,
     /** The vertical line marking the current time in the guide. */
     val showNowLine: Boolean = true,
     /** Modern Interface: the flat charcoal look (neutral grays, rounder cards) in the guide and the Sports hub. */
@@ -795,8 +787,6 @@ data class LiveTvSettings(
     val clockBackground: Boolean = true,
     /** How dark the info panel's background is: "standard", "darker" or "solid". */
     val panelBackground: String = "darker",
-    /** How dark the info panel above the guide and the guide's bars are (the play bar has its own, [panelBackground]). */
-    val guideInfoBackground: String = "darker",
     /** The backdrop behind the guide, Sports hub and On Demand: "auto" (match the theme, the default), "onyx", or an app icon color: "original", "arctic", "emerald", "rose", "copper", "graphite". */
     val guideBackdrop: String = "auto",
     /** The row of recently watched channels at the bottom of the full info panel (OK). */
@@ -826,8 +816,6 @@ data class LiveTvSettings(
     val channelSurf: Boolean = false,
     /** Parts of the full-screen bar switched off (⚙ → Play bar layout), comma separated. */
     val barHidden: String = "",
-    /** Parts of the guide's info panel that are switched off (see GuideInfoPart), comma separated. */
-    val guideInfoHidden: String = "",
     /** Rows on the launcher home screen: "sports", "favorites", "recent" (comma separated; empty = none). */
     val launcherRows: String = "",
     /** Passive progress banners for playlist, TV guide and On Demand imports. */
@@ -1321,10 +1309,6 @@ object ReportShortener {
         return if (out.length > limit) out.take(limit - 3) + "..." else out
     }
 }
-
-/** Guide Size, with the old "Slimmer Rows" switch standing in until a size is picked. */
-val LiveTvSettings.effectiveGuideSize: String
-    get() = guideSize.ifBlank { if (compactRows) "COMPACT" else "STANDARD" }
 
 /** Match Frame Rate is on (either way). */
 val LiveTvSettings.matchFrameRate: Boolean get() = frameRateMode != "OFF"

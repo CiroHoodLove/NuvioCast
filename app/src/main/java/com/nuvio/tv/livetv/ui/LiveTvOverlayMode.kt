@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import com.nuvio.tv.livetv.model.effectiveGuideSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,17 +84,9 @@ internal fun LiveTvOverlayMode(
     onClose: () -> Unit,
     onFindInNuvio: (EpgProgram, LiveChannel) -> Unit
 ) {
-    // Guide Size (Settings → Live TV) sets the size of overlay mode too: text, icons and rows.
-    val sizeSettings by viewModel.settings.collectAsStateWithLifecycle()
-    val (textScale, rowScale) = when (sizeSettings.effectiveGuideSize) {
-        "COMPACT" -> 0.93f to 0.85f
-        "LARGE" -> 1.2f to 1.2f
-        "XLARGE" -> 1.4f to 1.4f
-        else -> 1f to 1f
-    }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalOverlayScale provides if (simpleControls) textScale.coerceAtLeast(1.2f) else textScale,
-        LocalOverlayRowScale provides if (simpleControls) rowScale.coerceAtLeast(1.2f) else rowScale
+        LocalOverlayScale provides if (simpleControls) 1.2f else 1f,
+        LocalOverlayRowScale provides if (simpleControls) 1.2f else 1f
     ) {
         OverlayModeContent(viewModel, onClose, onFindInNuvio, autoClose = !simpleControls)
     }
@@ -1153,16 +1144,9 @@ internal fun LiveTvBackupFlyout(
     /** What a game channel's guide says about the game ([EpgProgram]: what's on it now), for its row. */
     gameGuide: (LiveChannel, EpgProgram?) -> com.nuvio.tv.livetv.sports.GuideLine? = { _, _ -> null }
 ) {
-    val sizeSettings by viewModel.settings.collectAsStateWithLifecycle()
-    val (textScale, rowScale) = when (sizeSettings.effectiveGuideSize) {
-        "COMPACT" -> 0.93f to 0.85f
-        "LARGE" -> 1.2f to 1.2f
-        "XLARGE" -> 1.4f to 1.4f
-        else -> 1f to 1f
-    }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalOverlayScale provides textScale,
-        LocalOverlayRowScale provides rowScale
+        LocalOverlayScale provides 1f,
+        LocalOverlayRowScale provides 1f
     ) {
         BackupFlyoutContent(viewModel, channels, gameTitle, gameChannels, playingKey, onPick, onClose, modifier, onLongPress, menuOpen, gameGuide)
     }

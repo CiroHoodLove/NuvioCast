@@ -120,7 +120,6 @@ import com.nuvio.tv.livetv.model.subTitle
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.model.OpenGroup
-import com.nuvio.tv.livetv.model.effectiveGuideSize
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.hazeEffect
@@ -311,21 +310,10 @@ internal const val LONG_PRESS_MS = 550L
 
 /** How tall each channel row is: compact or normal, taller when show times are shown. */
 private fun guideRowHeight(s: LiveTvSettings): Dp {
-    val h = when (s.effectiveGuideSize) {
-        "COMPACT" -> if (s.showProgramTimes) 44.dp else 32.dp
-        "LARGE" -> if (s.showProgramTimes) 64.dp else 47.dp
-        "XLARGE" -> if (s.showProgramTimes) 76.dp else 56.dp
-        else -> if (s.showProgramTimes) 52.dp else 38.dp
-    }
+    val h = if (s.showProgramTimes) 52.dp else 38.dp
     // Two-line channel names need room for two lines of the name.
     if (!s.twoLineChannelNames || !s.showChannelNames) return h
-    val twoLineMin = when (s.effectiveGuideSize) {
-        "COMPACT" -> 40.dp
-        "LARGE" -> 50.dp
-        "XLARGE" -> 58.dp
-        else -> 44.dp
-    }
-    return maxOf(h, twoLineMin)
+    return maxOf(h, 44.dp)
 }
 
 /** Guide Size: how much bigger (or smaller) the guide's text is than Standard. */

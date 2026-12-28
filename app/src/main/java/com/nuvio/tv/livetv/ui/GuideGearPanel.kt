@@ -112,14 +112,6 @@ internal fun GuideGearPanel(
                 LiveText("The guide changes as you go", size = 11.sp, color = Color.White.copy(alpha = 0.55f))
             }
             Spacer(Modifier.height(6.dp))
-            val hidden = BarPart.parse(settings.guideInfoHidden)
-            fun flip(key: String) = onChange {
-                val cur = BarPart.parse(it.guideInfoHidden)
-                it.copy(guideInfoHidden = BarPart.join(if (key in cur) cur - key else cur + key))
-            }
-            @Composable
-            fun part(modifier: Modifier, key: String, title: String, note: String? = null) =
-                toggle(modifier, title, note, key !in hidden) { flip(key) }
             @Composable
             fun heading(text: String) = LiveText(
                 text.uppercase(), size = 10.sp, weight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f),
@@ -128,60 +120,20 @@ internal fun GuideGearPanel(
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 heading("Info panel")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    toggle(Modifier.weight(1f).focusRequester(first), "Show info panel", "Off hides all of it", settings.showProgramDetails) {
-                        onChange { it.copy(showProgramDetails = !it.showProgramDetails) }
-                    }
-                    toggle(Modifier.weight(1f), "Poster", "Off: channel logo", settings.showPosters) {
+                    toggle(Modifier.weight(1f).focusRequester(first), "Poster", "Off: channel logo", settings.showPosters) {
                         onChange { it.copy(showPosters = !it.showPosters) }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    part(Modifier.weight(1f), GuideInfoPart.CHANNEL, "Channel name & logo")
-                    part(Modifier.weight(1f), GuideInfoPart.TAGS, "Tags", "Live, catch-up")
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    part(Modifier.weight(1f), GuideInfoPart.TITLE, "Show title")
-                    part(Modifier.weight(1f), GuideInfoPart.TIME, "Start – end time")
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    part(Modifier.weight(1f), GuideInfoPart.LEFT, "Time left")
                     toggle(Modifier.weight(1f), "Episode number", null, settings.showEpisodeNumbers) {
                         onChange { it.copy(showEpisodeNumbers = !it.showEpisodeNumbers) }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    part(Modifier.weight(1f), GuideInfoPart.CATEGORY, "Category")
-                    toggle(Modifier.weight(1f), "Playlist name", null, settings.showPlaylistInInfo) {
-                        onChange { it.copy(showPlaylistInInfo = !it.showPlaylistInInfo) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    part(Modifier.weight(1f), GuideInfoPart.PROGRESS, "Progress bar")
-                    part(Modifier.weight(1f), GuideInfoPart.DESCRIPTION, "Description")
                 }
                 heading("Layout")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     toggle(Modifier.weight(1f), "Preview window", "Small live video", settings.showPreview) {
                         onChange { it.copy(showPreview = !it.showPreview) }
                     }
-                    toggle(Modifier.weight(1f), "Smaller top", "More channels fit", settings.smallHeader) {
-                        onChange { it.copy(smallHeader = !it.smallHeader) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     toggle(Modifier.weight(1f), "24-hour clock", null, settings.use24HourClock) {
                         onChange { it.copy(use24HourClock = !it.use24HourClock) }
-                    }
-                    GearRow(Modifier.weight(1f), onClick = {
-                        onChange { it.copy(guideInfoBackground = when (it.guideInfoBackground) { "standard" -> "darker"; "darker" -> "solid"; else -> "standard" }) }
-                    }) { focused ->
-                        Column(Modifier.weight(1f)) {
-                            LiveText("Guide darkness", size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused))
-                        }
-                        LiveText(
-                            when (settings.guideInfoBackground) { "darker" -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_settings_standard); "solid" -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_settings_darkest); else -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_settings_lightest) },
-                            size = 12.sp, color = gearText(focused, dim = true)
-                        )
                     }
                 }
                 GearRow(Modifier.fillMaxWidth(), onClick = {
