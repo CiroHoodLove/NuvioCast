@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.logging.bodySnippetForLog
@@ -295,9 +296,15 @@ class AccountViewModel @Inject constructor(
                 )
             }
             Log.d(TAG, "QR_LOGIN[$traceId] start_device_login_session call begin")
+            val loginDeviceName = if (BuildConfig.IS_IPTV_ONLY) {
+                val model = Build.MODEL?.trim().orEmpty()
+                if (model.isNotEmpty()) "Mistral TV ($model)" else "Mistral TV"
+            } else {
+                Build.MODEL
+            }
             authManager.startDeviceLoginSession(
                 deviceNonce = nonce,
-                deviceName = Build.MODEL,
+                deviceName = loginDeviceName,
                 deviceType = "tv",
                 redirectBaseUrl = serverConfiguration.deviceLoginWebBaseUrl.orEmpty(),
                 legacyRedirectBaseUrl = serverConfiguration.tvLoginWebBaseUrl.orEmpty(),

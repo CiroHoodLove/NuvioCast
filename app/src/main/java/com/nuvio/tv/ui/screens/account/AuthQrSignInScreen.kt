@@ -698,7 +698,8 @@ private fun AuthTermsAcknowledgement() {
             text = stringResource(R.string.auth_qr_terms_link),
             modifier = Modifier
                 .clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nuvio.tv/terms")))
+                    val termsUrl = if (BuildConfig.IS_IPTV_ONLY) BuildConfig.MISTRAL_TERMS_URL else "https://nuvio.tv/terms"
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(termsUrl)))
                 }
                 .semantics { role = Role.Button },
             style = MaterialTheme.typography.bodyMedium.copy(

@@ -166,7 +166,7 @@ class TvSharedSettingsSync @Inject constructor(
     private fun playbackChoices(data: JSONObject): JSONObject {
         val choices = JSONObject()
         data.optJSONObject(wire(DNS, "choice"))?.let { choices.put("dns", it.get("v")) }
-        if (data.has(USENET_WIRE)) data.getJSONObject(USENET_WIRE).let { entry ->
+        if (!BuildConfig.IS_IPTV_ONLY && data.has(USENET_WIRE)) data.getJSONObject(USENET_WIRE).let { entry ->
             require(entry.get("t") == "str" && entry.get("v") is String)
             choices.put("usenet", JSONObject(entry.getString("v")))
         }

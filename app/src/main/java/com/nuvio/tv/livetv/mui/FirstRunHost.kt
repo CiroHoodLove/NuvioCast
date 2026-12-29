@@ -110,6 +110,7 @@ private const val PHONE_CONNECT_TIMEOUT_MS = 5 * 60_000L
 private const val GUIDE_FOUND_MIN_MS = 1_000L
 private const val ENTRY_SHIMMER_MAX_MS = 10_000L
 private const val PROGRESS_THROTTLE_MS = 1_000L
+private val CHANNEL_COUNT_REGEX = Regex("(\\d[\\d,]*)")
 
 private fun animationsEnabled(context: android.content.Context): Boolean {
     if (!ModernPrefs.animationsOn) return false
@@ -226,7 +227,7 @@ internal fun FirstRunHost(
 
         if (status.loading || !importSawLoading) {
             val count = newPl?.channelCount?.takeIf { it > 0 }
-                ?: status.message?.let { Regex("(\\d[\\d,]*)").find(it)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() }
+                ?: status.message?.let { CHANNEL_COUNT_REGEX.find(it)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() }
                 ?: uiState.channelsFound
             val msg = status.message.orEmpty().lowercase(Locale.US)
             val guideStage = when {
@@ -529,9 +530,9 @@ internal fun FirstRunHost(
             .muiHoldLeftStopsAtEdge()
     ) {
         if (uiState.step != FirstRunStep.EntryShimmer) {
-            StepBadges(
+            FirstRunStepBadgesSlot(
                 step = uiState.step,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 28.dp)
+                modifier = Modifier.align(Alignment.TopStart)
             )
         }
 
@@ -739,6 +740,24 @@ private fun FirstRunEnter(motionOn: Boolean, content: @Composable () -> Unit) {
                 translationY = rise * density
             }
     ) { content() }
+}
+
+@Composable
+private fun FirstRunStepBadgesSlot(
+    step: FirstRunStep,
+    modifier: Modifier = Modifier
+) {
+    val startPad = if (BuildConfig.IS_IPTV_ONLY) {
+        val remainingPillPx = (NavChrome.pillEndPx.intValue - NavChrome.sidebarInsetPx.intValue).coerceAtLeast(0)
+        if (remainingPillPx > 0) maxOf(28.dp, with(LocalDensity.current) { remainingPillPx.toDp() } + 12.dp)
+        else 28.dp
+    } else {
+        28.dp
+    }
+    StepBadges(
+        step = step,
+        modifier = modifier.padding(start = startPad, top = 28.dp)
+    )
 }
 
 /** Two non-focusable step badges at top-left (28,28): 36 high, 16 side padding, 14 text, 18 icons, 8 gap. */

@@ -2313,7 +2313,7 @@ class LiveTvPreferences @Inject internal constructor(
         val observers = mutableListOf<AutoCloseable>()
         try {
             observers += com.nuvio.vpn.android.VpnPlaybackProtection.observeBackupChanges { externalChanges.trySend(Unit) }
-            observers += usenetBackup.observeChanges { externalChanges.trySend(Unit) }
+            if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) observers += usenetBackup.observeChanges { externalChanges.trySend(Unit) }
             observers += playbackBackup.observeChanges { externalChanges.trySend(Unit) }
             launch { com.nuvio.tv.settings.sharing.SharingPolicy.state.drop(1).collect { externalChanges.trySend(Unit) } }
             launch { sharingNative.changes.drop(1).collect { externalChanges.trySend(Unit) } }
@@ -2453,7 +2453,7 @@ class LiveTvPreferences @Inject internal constructor(
 
     suspend fun exportForSync(): JSONObject {
         val sharingStamp=com.nuvio.tv.settings.sharing.SharingTransactions.snapshot()
-        migrateLegacyUsenet()
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) migrateLegacyUsenet()
         val p = rawStore.data.first()
         val out = JSONObject()
         p.asMap().forEach { (key, value) ->
@@ -2461,6 +2461,7 @@ class LiveTvPreferences @Inject internal constructor(
             if (DeviceSettingsBackup.isRecordingOptimization(name)) return@forEach
             val wire = DeviceSettingsBackup.wireName(name)
             if (wire == null && (name in SYNC_EXCLUDED || isExternalBackupKey(name))) return@forEach
+            if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && name.replace(PROFILE_SUFFIX, "") in IPTV_EXPORT_EXCLUDED_BASE) return@forEach
             val entry = when (value) {
                 is Boolean -> JSONObject().put("t", "b").put("v", value)
                 is Int -> JSONObject().put("t", "i").put("v", value)
@@ -2482,7 +2483,7 @@ class LiveTvPreferences @Inject internal constructor(
         val vpn = com.nuvio.vpn.android.VpnBackup.prepareExport(context, p[vpnKey])
         if (p[vpnKey] != null) rawStore.edit { it.remove(vpnKey) }
         out.put(com.nuvio.vpn.android.VpnBackup.KEY, JSONObject().put("t", "str").put("v", vpn))
-        usenetBackup.exportInto(out)
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) usenetBackup.exportInto(out)
         playbackBackup.exportInto(out)
         sharedSettings.exportInto(out)
         preferenceSettings.exportInto(out)
@@ -2540,7 +2541,7 @@ class LiveTvPreferences @Inject internal constructor(
         // A backup carries assignments, but cannot prove which physical keys this TV has.
         val restoredRemote = device?.getJSONObject("liveTv")?.optJSONObject(RemoteControlCodec.KEY)
             ?.getString("v")?.let(RemoteControlCodec::forRestoredDevice)
-        usenetBackup.validate(data)
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) usenetBackup.validate(data)
         playbackBackup.validate(data)
         sharedSettings.validate(data)
         preferenceSettings.validate(data)
@@ -2592,7 +2593,7 @@ class LiveTvPreferences @Inject internal constructor(
     fun syncHasSources(data: JSONObject?): Boolean {
         if (data == null) return false
         fun raw(key: String) = data.optJSONObject(key)?.optString("v")
-        return UsenetBackup.hasSources(data) ||
+        return (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && UsenetBackup.hasSources(data)) ||
             runCatching { (JSONObject(raw(com.nuvio.vpn.android.VpnBackup.KEY).orEmpty()).optJSONArray("profiles")?.length() ?: 0) > 0 }.getOrDefault(false) ||
             runCatching { decodePlaylists(raw(Keys.playlists.name)).isNotEmpty() }.getOrDefault(false) ||
             runCatching { decodeEpgs(raw(Keys.epgs.name)).isNotEmpty() }.getOrDefault(false)
@@ -2605,16 +2606,16 @@ class LiveTvPreferences @Inject internal constructor(
 
         // Filter before portable adapters inspect aliases, as well as before DataStore writes.
         val data = DeviceSettingsBackup.withoutRecordingOptimization(incoming, stripDeviceSnapshot = true)
-        usenetBackup.validate(data)
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) usenetBackup.validate(data)
         playbackBackup.validate(data)
         sharedSettings.validate(data)
         preferenceSettings.validate(data)
         DeviceSettingsBackup.validateLiveChoices(data)
-        migrateLegacyUsenet()
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) migrateLegacyUsenet()
         data.optJSONObject(com.nuvio.vpn.android.VpnBackup.KEY)?.optString("v")?.let {
             com.nuvio.vpn.android.VpnBackup.restoreSetup(context, it)
         }
-        usenetBackup.restoreFrom(data)
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) usenetBackup.restoreFrom(data)
         playbackBackup.restoreFrom(data)
         sharedSettings.restoreFrom(data)
         preferenceSettings.restoreFrom(data)
@@ -2624,10 +2625,13 @@ class LiveTvPreferences @Inject internal constructor(
             val localPlaylists = decodePlaylists(p[Keys.playlists]).associateBy { it.id }
             val localEpgs = decodeEpgs(p[Keys.epgs]).associateBy { it.id }
             // Remove synced keys the other TV doesn't have, then write everything it does.
-            p.asMap().keys.filter { !DeviceSettingsBackup.isRecordingOptimization(it.name) &&
-                (isExternalBackupKey(it.name) || (it.name !in SYNC_EXCLUDED && !data.has(it.name))) }.forEach {
-                @Suppress("UNCHECKED_CAST")
-                p.remove(it as Preferences.Key<Any>)
+            // In iptv, imports are strictly non-destructive: absent keys never wipe local keys.
+            if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                p.asMap().keys.filter { !DeviceSettingsBackup.isRecordingOptimization(it.name) &&
+                    (isExternalBackupKey(it.name) || (it.name !in SYNC_EXCLUDED && !data.has(it.name))) }.forEach {
+                    @Suppress("UNCHECKED_CAST")
+                    p.remove(it as Preferences.Key<Any>)
+                }
             }
             data.keys().forEach { wire ->
                 val nativeName = DeviceSettingsBackup.localName(wire)
@@ -2848,6 +2852,20 @@ class LiveTvPreferences @Inject internal constructor(
         private val SYNC_EXCLUDED_BASE = setOf(
             "last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "detect_recording_commercials", "recording_optimization",
             "audio_passthrough", "buffer_size", "adaptive_live_buffer", "match_frame_rate", "frame_rate_mode", "aspect_mode", "remote_buttons_v1"
+        )
+        /** Core-only keys and dead recent_groups that Mistral never exports over NuvioCast's copy. */
+        private val IPTV_EXPORT_EXCLUDED_BASE = setOf(
+            "recent_groups",
+            "show_in_sidebar", "guide_search_live", "guide_search_catalog", "guide_search_ondemand",
+            "vod_search_live", "vod_search_catalog", "vod_search_ondemand", "launcher_card_shape",
+            "side_menu_line", "calendar_upcoming_row", "calendar_new_episode_cards", "calendar_hide_spoilers",
+            "calendar_country", "calendar_skip_news_talk", "calendar_ok_action",
+            "on_demand_in_streams", "on_demand_streams_position", "on_demand_auto_play",
+            "on_demand_addon_posters", "search_order", "search_preview", "search_results_view",
+            "show_posters", "home_row_playlist_names", "home_row_enabled", "home_row_hidden_profiles",
+            "home_row_above_cw", "home_row_source", "home_row_title", "home_row_sort", "home_row_limit",
+            "home_row_hide_placeholders", "home_row_opens_guide", "home_row_show_next", "home_row_compact",
+            "home_live_rows"
         )
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
         /** A playlist id (they are random UUIDs). */

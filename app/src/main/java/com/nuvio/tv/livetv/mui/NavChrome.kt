@@ -14,4 +14,6 @@ object NavChrome {
     val pillBottomPx = mutableIntStateOf(0)
     /** Vertical centre of the pill in real pixels from the window's top; 0 when there is no pill. */
     val pillCenterYPx = mutableIntStateOf(0)
+    /** Current expanded sidebar horizontal inset in real pixels (iptv only); 0 when collapsed. */
+    val sidebarInsetPx = mutableIntStateOf(0)
 }

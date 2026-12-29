@@ -106,6 +106,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -763,10 +764,14 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             val mainUiPrefs by key(activeProfileId, startupSession) {
                 mainUiPrefsFlow.collectAsState(initial = MainUiPrefs(hasChosenLayout = null))
             }
-            val installedAddons by key(activeProfileId, startupSession) {
-                remember(addonRepository) {
-                    addonRepository.getInstalledAddons()
-                }.collectAsState(initial = null)
+            val installedAddons by if (BuildConfig.IS_IPTV_ONLY) {
+                remember { mutableStateOf<List<com.nuvio.tv.domain.model.Addon>?>(emptyList()) }
+            } else {
+                key(activeProfileId, startupSession) {
+                    remember(addonRepository) {
+                        addonRepository.getInstalledAddons()
+                    }.collectAsState(initial = null)
+                }
             }
             val discoverLocation = mainUiPrefs.discoverLocation
             val hideCalendar = mainUiPrefs.hideCalendar
@@ -870,14 +875,20 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     )
                 }
                 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-                val libraryMembershipLookup = remember {
-                    val noLibraryMembership = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false }
-                    layoutPreferenceDataStore.showLibraryBadge
-                        .distinctUntilChanged()
-                        .flatMapLatest { showLibraryBadge ->
-                            if (showLibraryBadge) libraryRepository.membershipLookup else flowOf(noLibraryMembership)
-                        }
-                }.collectAsState(initial = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false })
+                val libraryMembershipLookup = if (BuildConfig.IS_IPTV_ONLY) {
+                    remember {
+                        mutableStateOf(com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false })
+                    }
+                } else {
+                    remember {
+                        val noLibraryMembership = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false }
+                        layoutPreferenceDataStore.showLibraryBadge
+                            .distinctUntilChanged()
+                            .flatMapLatest { showLibraryBadge ->
+                                if (showLibraryBadge) libraryRepository.membershipLookup else flowOf(noLibraryMembership)
+                            }
+                    }.collectAsState(initial = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false })
+                }
                 CompositionLocalProvider(
                     com.nuvio.tv.ui.components.LocalLibraryMembershipLookup provides libraryMembershipLookup,
                     LocalDensity provides clampedFontScaleDensity,
@@ -1062,7 +1073,12 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
                     val modernSidebarBlurEnabled =
-                        mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                        mainUiPrefs.modernSidebarBlurPref &&
+                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                            (!BuildConfig.IS_IPTV_ONLY || (
+                                !com.nuvio.tv.livetv.data.DevicePerformancePrefs.isLowHeap(context) &&
+                                    !com.nuvio.tv.livetv.data.PerformanceModeController.prioritized
+                                ))
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
                     // Live TV fork: "Open the App On": that page is the first screen, in place of
@@ -1124,6 +1140,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     // the internal onPlaybackEnded path uses. Collected from the root composable
                     // so it survives StreamScreen's self-pop and a process kill (metadata is
                     // recovered from disk and the event replayed).
+                    if (!BuildConfig.IS_IPTV_ONLY)
                     LaunchedEffect(navController) {
                         externalPlaybackTracker.autoPlayNext.collect { next ->
                             if (!externalPlaybackTracker.claimAutoPlayNextNavigation(next)) {
@@ -1602,17 +1619,23 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                 }
                             }
 
-                            val autoNextOverlay by externalPlaybackTracker.autoNextOverlay.collectAsState()
-                            autoNextOverlay?.let { ov ->
-                                com.nuvio.tv.ui.screens.player.LoadingOverlay(
-                                    visible = true,
-                                    backdropUrl = ov.backdrop,
-                                    logoUrl = ov.logo,
-                                    title = ov.title,
-                                    message = ov.message ?: stringResource(R.string.external_auto_next_loading),
-                                    progress = ov.progress,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                            val autoNextOverlay by if (BuildConfig.IS_IPTV_ONLY) {
+                                remember { mutableStateOf(null) }
+                            } else {
+                                externalPlaybackTracker.autoNextOverlay.collectAsState()
+                            }
+                            if (!BuildConfig.IS_IPTV_ONLY) {
+                                autoNextOverlay?.let { ov ->
+                                    com.nuvio.tv.ui.screens.player.LoadingOverlay(
+                                        visible = true,
+                                        backdropUrl = ov.backdrop,
+                                        logoUrl = ov.logo,
+                                        title = ov.title,
+                                        message = ov.message ?: stringResource(R.string.external_auto_next_loading),
+                                        progress = ov.progress,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
 
                             // Live TV fork: not over a channel that's playing (the guide's preview or
@@ -1620,7 +1643,11 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             val liveTvPlaying by com.nuvio.tv.livetv.player.LiveWatching.active.collectAsState()
                             // Watching counts as activity: the idle wait starts over when it stops.
                             LaunchedEffect(liveTvPlaying) { ambientIdleController.onInteraction() }
-                            val isTrailerPlaying by trailerPlayerPool.isTrailerPlaying.collectAsState()
+                            val isTrailerPlaying by if (BuildConfig.IS_IPTV_ONLY) {
+                                remember { mutableStateOf(false) }
+                            } else {
+                                trailerPlayerPool.isTrailerPlaying.collectAsState()
+                            }
                             LaunchedEffect(isTrailerPlaying) {
                                 if (!isTrailerPlaying) ambientIdleController.onInteraction()
                             }
@@ -1683,8 +1710,19 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             // It used to write every slow frame to the system log, which cost a little on each
             // one and nobody could see; that's kept for debug builds only.
             val states = frameData.states
-            val screen = states.firstOrNull { it.key == "LiveTv" }?.value
-                ?: states.firstOrNull { it.key == "Screen" }?.value
+            val screen = if (BuildConfig.IS_IPTV_ONLY) {
+                var liveTv: String? = null
+                var route: String? = null
+                for (i in 0 until states.size) {
+                    val st = states[i]
+                    if (st.key == "LiveTv") { liveTv = st.value; break }
+                    if (st.key == "Screen" && route == null) route = st.value
+                }
+                liveTv ?: route
+            } else {
+                states.firstOrNull { it.key == "LiveTv" }?.value
+                    ?: states.firstOrNull { it.key == "Screen" }?.value
+            }
             com.nuvio.tv.livetv.model.LiveSmoothness.frame(screen, frameData.isJank)
             if (frameData.isJank && BuildConfig.IS_DEBUG_BUILD) {
                 Log.w(
@@ -2592,6 +2630,13 @@ private fun ModernSidebarScaffold(
     val sidebarBlocksContentKeys by remember { derivedStateOf { sidebarExpandProgress > 0.2f } }
     val sidebarShowExpandedPanel by remember { derivedStateOf { sidebarExpandProgress > 0.01f } }
     val sidebarShowCollapsedPill by remember { derivedStateOf { sidebarExpandProgress < 0.98f } }
+    if (BuildConfig.IS_IPTV_ONLY) {
+        androidx.compose.runtime.DisposableEffect(showSidebar) {
+            onDispose {
+                if (!showSidebar) com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = 0
+            }
+        }
+    }
 
     val sidebarIconScale = 1f
     val sidebarBloomScale = 1f
@@ -2675,6 +2720,27 @@ private fun ModernSidebarScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (BuildConfig.IS_IPTV_ONLY && showSidebar) {
+                        Modifier.layout { measurable, constraints ->
+                            val insetPx = (openSidebarWidth.toPx() * sidebarExpandProgress).roundToInt().coerceAtLeast(0)
+                            if (com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue != insetPx) {
+                                com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = insetPx
+                            }
+                            val childConstraints = if (constraints.hasBoundedWidth) {
+                                constraints.copy(
+                                    minWidth = (constraints.minWidth - insetPx).coerceAtLeast(0),
+                                    maxWidth = (constraints.maxWidth - insetPx).coerceAtLeast(0)
+                                )
+                            } else constraints
+                            val placeable = measurable.measure(childConstraints)
+                            val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width + insetPx
+                            layout(width, placeable.height) {
+                                placeable.placeRelative(insetPx, 0)
+                            }
+                        }
+                    } else Modifier
+                )
                 .then(
                     // Recording the whole screen for the blur is only needed while something that
                     // blurs can be on screen: the pill, or the open panel when the pill is off.
@@ -2913,6 +2979,7 @@ private fun ModernSidebarScaffold(
                     iconOnly = isFloatingPillIconOnly && !keepFloatingPillExpanded,
                     blurEnabled = modernSidebarBlurEnabled,
                     hazeState = if (modernSidebarBlurEnabled) sidebarHazeState else null,
+                    keepPillMeasure = BuildConfig.IS_IPTV_ONLY && (isSidebarExpanded || sidebarShowExpandedPanel),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset {
@@ -2948,6 +3015,7 @@ private fun CollapsedSidebarPill(
     iconOnly: Boolean,
     blurEnabled: Boolean,
     hazeState: HazeState? = null,
+    keepPillMeasure: Boolean = false,
     modifier: Modifier = Modifier,
     onExpand: () -> Unit
 ) {
@@ -2964,13 +3032,17 @@ private fun CollapsedSidebarPill(
             Color(0xFF1C1C1E).copy(alpha = alpha)
         ))
     }
+    val pillSolidColor = remember(blurEnabled) {
+        Color(0xFF1C1C1E).copy(alpha = if (blurEnabled) 0.65f else 0.96f)
+    }
 
     // Live TV fork: the redesigned Live TV / Sports top bars start after the pill, so they need its real edge.
     val pillRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val latestKeepPillMeasure by androidx.compose.runtime.rememberUpdatedState(keepPillMeasure)
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             // Hidden for full screen: keep the measurements, so the screen under it doesn't shift when it returns.
-            if (!com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.value && !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending) {
+            if (!latestKeepPillMeasure && !com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.value && !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending) {
                 com.nuvio.tv.livetv.mui.NavChrome.pillEndPx.intValue = 0
                 com.nuvio.tv.livetv.mui.NavChrome.pillBottomPx.intValue = 0
                 com.nuvio.tv.livetv.mui.NavChrome.pillCenterYPx.intValue = 0
@@ -3011,7 +3083,10 @@ private fun CollapsedSidebarPill(
                         Modifier
                     }
                 )
-                .background(brush = pillBackgroundBrush, shape = pillShape)
+                .then(
+                    if (BuildConfig.IS_IPTV_ONLY) Modifier.background(color = pillSolidColor, shape = pillShape)
+                    else Modifier.background(brush = pillBackgroundBrush, shape = pillShape)
+                )
         ) {
             Row(
                 modifier = Modifier

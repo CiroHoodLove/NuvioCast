@@ -135,6 +135,7 @@ class LiveTvCloudSync @Inject constructor(
         // Portable setup or native VPN backup changed. Per-TV history/status never gets here.
         scope.launch {
             prefs.changes.drop(1).debounce(8_000).collect {
+                if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) com.nuvio.tv.livetv.data.BackgroundWork.awaitLiveHold()
                 if (!applying && isOn()) syncIfChanged()
             }
         }

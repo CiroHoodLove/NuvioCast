@@ -127,6 +127,15 @@ internal fun ModernSidebarBlurPanel(
             baseColor.copy(alpha = alpha)
         ))
     }
+    val panelSolidColor = remember(blurEnabled, isAmoledBlack) {
+        val baseColor = if (isAmoledBlack) Color.Black else Color(0xFF161618)
+        val alpha = when {
+            blurEnabled -> 0.65f
+            isAmoledBlack -> 1f
+            else -> 0.97f
+        }
+        baseColor.copy(alpha = alpha)
+    }
     val panelBorderColor = remember(isAmoledBlack, blurEnabled, borderBase) {
         if (!blurEnabled && isAmoledBlack) borderBase.copy(alpha = 0.9f) else Color.Transparent
     }
@@ -144,7 +153,10 @@ internal fun ModernSidebarBlurPanel(
             }
             .clip(panelShape)
             .then(expandedPanelBlurModifier)
-            .background(brush = panelBackgroundBrush, shape = panelShape)
+            .then(
+                if (BuildConfig.IS_IPTV_ONLY) Modifier.background(color = panelSolidColor, shape = panelShape)
+                else Modifier.background(brush = panelBackgroundBrush, shape = panelShape)
+            )
             .then(
                 if (panelBorderColor != Color.Transparent) {
                     Modifier.border(width = NuvioStrokes.tokens.hairline, color = panelBorderColor, shape = panelShape)

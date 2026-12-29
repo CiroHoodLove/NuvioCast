@@ -910,7 +910,10 @@ private fun MuiBrowse(
                             // The ends of the list are ends: Up on the first and Down on the last channel do nothing
                             // instead of jumping to the tabs or to some category.
                             modifier = Modifier.focusProperties {
-                                if (i == 0) up = FocusRequester.Cancel
+                                if (i == 0) {
+                                    up = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) (if (tab == 1) tabReq1 else tabReq0)
+                                    else FocusRequester.Cancel
+                                }
                                 if (i == ui.channels.lastIndex) down = FocusRequester.Cancel
                             },
                             onOk = { onChannelOk(ch) }, onLong = { onChannelMenu(ch) },
@@ -1139,8 +1142,21 @@ private fun PreviewInfo(
             return@Column
         }
         val list = programs[playing.key]
-        val cur = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
-        val next = list?.firstOrNull { it.startMs >= now && it !== cur }
+        val cur: EpgProgram?
+        val next: EpgProgram?
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            val minuteBucket = now / 60_000L
+            val pair = remember(list, minuteBucket) {
+                val c = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
+                val n = list?.firstOrNull { it.startMs >= now && it !== c }
+                c to n
+            }
+            cur = pair.first
+            next = pair.second
+        } else {
+            cur = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
+            next = list?.firstOrNull { it.startMs >= now && it !== cur }
+        }
         if (cur == null && next == null) {
             // No guide: the empty state sits at the left, straight under the picture.
             Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {

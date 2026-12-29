@@ -69,8 +69,8 @@ class ServerConfigurationStore @Inject constructor(
         ),
         isCustom = false,
         fallbackBackendUrl = BuildConfig.SUPABASE_FALLBACK_URL.trim().trimEnd('/').takeIf { it.isNotBlank() },
-        tvLoginWebBaseUrl = BuildConfig.TV_LOGIN_WEB_BASE_URL,
-        deviceLoginWebBaseUrl = BuildConfig.DEVICE_LOGIN_WEB_BASE_URL,
+        tvLoginWebBaseUrl = if (BuildConfig.IS_IPTV_ONLY) BuildConfig.MISTRAL_TV_LOGIN_WEB_BASE_URL else BuildConfig.TV_LOGIN_WEB_BASE_URL,
+        deviceLoginWebBaseUrl = if (BuildConfig.IS_IPTV_ONLY) BuildConfig.MISTRAL_DEVICE_LOGIN_WEB_BASE_URL else BuildConfig.DEVICE_LOGIN_WEB_BASE_URL,
         // Live TV fork: builds made without an avatar address (ours) left every profile picture
         // blank, since the catalog only gives each picture's path. The avatars live on the same
         // server as the accounts, so use that, as custom servers already do.

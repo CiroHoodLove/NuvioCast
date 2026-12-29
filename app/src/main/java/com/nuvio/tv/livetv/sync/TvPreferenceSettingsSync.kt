@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import com.nuvio.tv.BuildConfig
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -63,7 +64,9 @@ class TvPreferenceSettingsSync internal constructor(
     private data class Source(
         val feature: String, val profileId: Int?, val store: DataStore<Preferences>,
     ) {
-        val fields = TvSettingsFields.forFeature(feature)
+        val fields = TvSettingsFields.forFeature(feature).let { all ->
+            if (BuildConfig.IS_IPTV_ONLY) all.filterKeys { it !in TvSettingsFields.iptvExcludedKeys } else all
+        }
         fun wire(key: String) = TvSettingsFields.wire(feature, profileId, key)
         fun snapshot(prefs: Preferences): Map<String, Any> = prefs.asMap().entries
             .filter { (key, _) -> key.name in fields }
@@ -71,8 +74,8 @@ class TvPreferenceSettingsSync internal constructor(
     }
 
     private fun sources(ids: List<Int>) = buildList {
-        global.forEach { (feature, store) -> add(Source(feature, null, store)) }
-        for (id in ids) for (feature in TvSettingsFields.profileFeatures) {
+        global.forEach { (feature, store) -> if (!BuildConfig.IS_IPTV_ONLY || feature !in TvSettingsFields.iptvExcludedGlobalFeatures) add(Source(feature, null, store)) }
+        for (id in ids) for (feature in TvSettingsFields.profileFeatures) if (!BuildConfig.IS_IPTV_ONLY || feature !in TvSettingsFields.iptvExcludedProfileFeatures) {
             if (!factory.isProfileDeleted(id)) add(Source(feature, id, factory.get(id, feature)))
         }
     }
@@ -97,8 +100,12 @@ class TvPreferenceSettingsSync internal constructor(
         // the saved copy. A device that has never seen the slot leaves its saved choices alone.
         for (id in 2..ProfileManager.MAX_PROFILES) {
             if (factory.isProfileDeleted(id)) {
-                for (feature in TvSettingsFields.profileFeatures) for (name in TvSettingsFields.forFeature(feature).keys) {
+                for (feature in TvSettingsFields.profileFeatures) {
+                    if (BuildConfig.IS_IPTV_ONLY && feature in TvSettingsFields.iptvExcludedProfileFeatures) continue
+                    for (name in TvSettingsFields.forFeature(feature).keys) {
+                        if (BuildConfig.IS_IPTV_ONLY && name in TvSettingsFields.iptvExcludedKeys) continue
                     data.put(TvSettingsFields.wire(feature, id, name), TvSettingsFields.resetEntry())
+                    }
                 }
             }
         }
@@ -180,6 +187,9 @@ internal object TvSettingsFields {
         "diagnostic_preferences" to fields(booleans = "account_tab_enabled sync_code_features_enabled"),
         "sentry" to fields(booleans = "enabled"),
     )
+    val iptvExcludedProfileFeatures = setOf("layout_settings", "plugin_settings", "library_preferences", "discover_selection")
+    val iptvExcludedGlobalFeatures = setOf("torrent")
+    val iptvExcludedKeys = setOf("sync_code_features_enabled", "external_player_send_skip_segments")
     val profileFeatures: Set<String> get() = perProfile.keys
     fun forFeature(feature: String): Map<String, String> = perProfile[feature] ?: global.getValue(feature)
     fun wire(feature: String, profileId: Int?, name: String): String {

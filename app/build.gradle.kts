@@ -170,6 +170,9 @@ android {
         )
         buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
         buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
+        buildConfigField("String", "MISTRAL_TV_LOGIN_WEB_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "MISTRAL_TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")))
+        buildConfigField("String", "MISTRAL_DEVICE_LOGIN_WEB_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "MISTRAL_DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")))
+        buildConfigField("String", "MISTRAL_TERMS_URL", buildConfigString(resolveProperty(devProperties, localProperties, "MISTRAL_TERMS_URL", "https://nuvio.tv/terms")))
         buildConfigField("boolean", "DOVI_NATIVE_ENABLED", enableDoviNative.toString())
         buildConfigField("boolean", "DOVI_EXTRACTOR_HOOK_READY", doviExtractorHookReady.toString())
         // libnuvioseekthumb (seek thumbnails) is always built; dovi_bridge only when enabled.
@@ -241,6 +244,10 @@ android {
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED", "false")
             buildConfigField("String", "GITHUB_REPO", "\"Mistral-Releases\"")
+            // Switch these once Mistral's own web login page is hosted and allowlisted by Supabase.
+            buildConfigField("String", "MISTRAL_TV_LOGIN_WEB_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "MISTRAL_TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")))
+            buildConfigField("String", "MISTRAL_DEVICE_LOGIN_WEB_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "MISTRAL_DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")))
+            buildConfigField("String", "MISTRAL_TERMS_URL", buildConfigString(resolveProperty(devProperties, localProperties, "MISTRAL_TERMS_URL", "https://nuvio.tv/terms")))
         }
     }
 
