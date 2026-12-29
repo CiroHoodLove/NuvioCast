@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Om du byter till %1$s stängs Mistral. Du kan behöva starta om enheten för att den nya TV-bannern ska visas. Välj OK för att fortsätta.</string>
+</resources>

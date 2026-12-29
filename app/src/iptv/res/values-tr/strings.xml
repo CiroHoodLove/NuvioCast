@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">%1$s stiline geçmek Mistral\'yu kapatır. TV afişinin güncellenmesi için cihazın yeniden başlatılması gerekebilir. Devam etmek için Tamam\'ı seçin.</string>
+</resources>

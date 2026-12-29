@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">عند التبديل إلى %1$s سيُغلق Mistral. وقد يحتاج بانر التلفاز إلى إعادة تشغيل الجهاز قبل تحديثه. اضغط زر موافق للمتابعة.</string>
+</resources>

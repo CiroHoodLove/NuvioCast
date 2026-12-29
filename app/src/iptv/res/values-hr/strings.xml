@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Promjena na %1$s zatvorit će Mistral. TV baner možda će zahtijevati ponovno pokretanje uređaja da se ažurira. Odaberi OK za nastavak.</string>
+</resources>

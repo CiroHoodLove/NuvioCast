@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">%1$sに変更するとNuvioが閉じます。TVバナーの更新にはデバイスの再起動が必要な場合があります。続けるにはOKを選択してください。</string>
+</resources>

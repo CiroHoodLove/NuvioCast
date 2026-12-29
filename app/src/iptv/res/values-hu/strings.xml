@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Az új ikon (%1$s) kiválasztásakor a Mistral bezárul. A TV-banner frissítéséhez szükség lehet az eszköz újraindítására. A folytatáshoz válaszd az OK gombot.</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Pritaikius stilių „%1$s“, „Mistral“ bus uždaryta. Kad televizoriaus reklamjuostė atsinaujintų, gali reikėti iš naujo paleisti įrenginį. Pasirinkite OK, kad tęstumėte.</string>
+</resources>

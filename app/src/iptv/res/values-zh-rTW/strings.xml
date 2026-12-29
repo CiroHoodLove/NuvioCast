@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">切換到 %1$s 將關閉 Mistral。電視橫幅可能需要重新啟動裝置才能更新。選擇「確定」以繼續。</string>
+</resources>

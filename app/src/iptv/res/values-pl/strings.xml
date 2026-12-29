@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Zmiana na %1$s zamknie Mistral. Baner TV może wymagać restartu urządzenia. Wybierz OK, aby kontynuować.</string>
+</resources>

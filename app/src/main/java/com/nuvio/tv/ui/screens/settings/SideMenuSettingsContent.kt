@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.livetv.calendar.CalendarEntryPoint
 import com.nuvio.tv.livetv.calendar.SideMenuPages
 import com.nuvio.tv.domain.model.DiscoverLocation
@@ -47,6 +48,17 @@ import kotlinx.coroutines.launch
 
 /** One page's row in Menu & Features: a switch, or a choice when [value] is set. */
 private data class PageRow(val title: String, val subtitle: String, val on: Boolean, val value: String? = null, val onClick: () -> Unit)
+
+private val IPTV_SIDE_MENU_PAGES = setOf(
+    SideMenuPages.LIVE_TV,
+    SideMenuPages.RECORDINGS,
+    SideMenuPages.SPORTS,
+    SideMenuPages.ON_DEMAND,
+    SideMenuPages.DOWNLOADS,
+    SideMenuPages.CALENDAR
+)
+
+private val IPTV_START_KEYS = setOf("LIVE_TV", "ON_DEMAND", "SPORTS", "CALENDAR")
 
 /**
  * Settings → Menu & Features: the one place that decides which pages are in the app (each
@@ -72,15 +84,22 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
     var dialog by remember { mutableStateOf<String?>(null) }
 
     val order = SideMenuPages.order(s.sideMenuOrder)
+    val visibleOrder = remember(order) {
+        if (BuildConfig.IS_IPTV_ONLY) order.filter { it in IPTV_SIDE_MENU_PAGES } else order
+    }
     val hidden = SideMenuPages.hidden(s.sideMenuHidden)
     val startRoute = com.nuvio.tv.livetv.startup.StartPage.routeFor(s, sportsSettings.showInSidebar)
     fun move(id: String, by: Int) {
+        val visIdx = visibleOrder.indexOf(id)
+        val targetVisIdx = visIdx + by
+        if (visIdx < 0 || targetVisIdx !in visibleOrder.indices) return
+        val targetId = visibleOrder[targetVisIdx]
         val list = order.toMutableList()
         val i = list.indexOf(id)
-        val j = i + by
-        if (i < 0 || j !in list.indices) return
-        list.removeAt(i)
-        list.add(j, id)
+        val j = list.indexOf(targetId)
+        if (i < 0 || j < 0) return
+        list[i] = targetId
+        list[j] = id
         update { it.copy(sideMenuOrder = list.joinToString(",")) }
     }
     fun setHidden(id: String, off: Boolean) = update {
@@ -120,8 +139,13 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 value = when (mode) { "OFF" -> "Off"; "ALWAYS" -> "Always in the menu"; else -> "Automatic" }
             ) { dialog = "calendar" }
         }
-        SideMenuPages.LIVE_TV -> PageRow("Live TV", "The guide, Recordings, the Live TV row on Home and channels in Search", s.showInSidebar) {
-            update { it.copy(showInSidebar = !it.showInSidebar) }
+        SideMenuPages.LIVE_TV -> if (BuildConfig.IS_IPTV_ONLY) {
+            // Never write synced showInSidebar in iptv; keep row non-toggleable so order stays editable.
+            PageRow("Live TV", "Always in the menu", true, value = "On") {}
+        } else {
+            PageRow("Live TV", "The guide, Recordings, the Live TV row on Home and channels in Search", s.showInSidebar) {
+                update { it.copy(showInSidebar = !it.showInSidebar) }
+            }
         }
         SideMenuPages.SPORTS -> PageRow("Sports", "The Sports page, game reminders and scores on the info bar", sportsSettings.showInSidebar) {
             sports.updateSettings { it.copy(showInSidebar = !it.showInSidebar) }
@@ -148,23 +172,46 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
         ) { update { it.copy(recordingsInSidebar = !it.recordingsInSidebar) } }
         SideMenuPages.DOWNLOADS -> PageRow(
             "Downloads",
-            if (id !in hidden) "In the menu once anything is downloaded. Always in On Demand and Library too"
-            else "Off the menu only: downloads still work, and Downloads is always in On Demand and Library",
+            if (BuildConfig.IS_IPTV_ONLY) {
+                if (id !in hidden) "In the menu once anything is downloaded. Always in On Demand too"
+                else "Off the menu only: downloads still work, and Downloads is always in On Demand"
+            } else {
+                if (id !in hidden) "In the menu once anything is downloaded. Always in On Demand and Library too"
+                else "Off the menu only: downloads still work, and Downloads is always in On Demand and Library"
+            },
             id !in hidden
         ) { setHidden(id, id !in hidden) }
         else -> PageRow(id, "", true) {}
     }
 
-    val startChoices = buildList {
-        add("HOME" to "Home")
-        if (s.showInSidebar) add("LIVE_TV" to "Live TV")
-        if (sportsSettings.showInSidebar) add("SPORTS" to "Sports")
-        if (s.onDemandEnabled && s.onDemandInSidebar && onDemandHas) add("ON_DEMAND" to "On Demand")
-        if (SideMenuPages.CALENDAR !in hidden) add("CALENDAR" to "Calendar")
-        if (SideMenuPages.LIBRARY !in hidden) add("LIBRARY" to "Library")
-        if (SideMenuPages.SEARCH !in hidden) add("SEARCH" to "Search")
+    val startChoices = if (BuildConfig.IS_IPTV_ONLY) {
+        buildList {
+            add("LIVE_TV" to "Live TV")
+            if (sportsSettings.showInSidebar) add("SPORTS" to "Sports")
+            if (s.onDemandEnabled && s.onDemandInSidebar && onDemandHas) add("ON_DEMAND" to "On Demand")
+            if (SideMenuPages.CALENDAR !in hidden) add("CALENDAR" to "Calendar")
+        }
+    } else {
+        buildList {
+            add("HOME" to "Home")
+            if (s.showInSidebar) add("LIVE_TV" to "Live TV")
+            if (sportsSettings.showInSidebar) add("SPORTS" to "Sports")
+            if (s.onDemandEnabled && s.onDemandInSidebar && onDemandHas) add("ON_DEMAND" to "On Demand")
+            if (SideMenuPages.CALENDAR !in hidden) add("CALENDAR" to "Calendar")
+            if (SideMenuPages.LIBRARY !in hidden) add("LIBRARY" to "Library")
+            if (SideMenuPages.SEARCH !in hidden) add("SEARCH" to "Search")
+        }
     }
-    val startLabel = if (startRoute == null) "Home" else startChoices.firstOrNull { it.first == s.openOn }?.second ?: "Home"
+    val effectiveOpenOn = if (BuildConfig.IS_IPTV_ONLY) {
+        startChoices.firstOrNull { it.first == s.openOn }?.first ?: "LIVE_TV"
+    } else {
+        if (startRoute == null) "HOME" else s.openOn
+    }
+    val startLabel = if (BuildConfig.IS_IPTV_ONLY) {
+        startChoices.firstOrNull { it.first == effectiveOpenOn }?.second ?: "Live TV"
+    } else {
+        if (startRoute == null) "Home" else startChoices.firstOrNull { it.first == s.openOn }?.second ?: "Home"
+    }
 
     val first = initialFocusRequester ?: remember { FocusRequester() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
@@ -191,7 +238,7 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             }
             item(key = "pages") {
                 SettingsGroupCard(title = "Pages", subtitle = "OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom.") {
-                    order.forEachIndexed { index, id ->
+                    visibleOrder.forEachIndexed { index, id ->
                         val r = rowFor(id)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (r.value != null) {
@@ -212,19 +259,21 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                                 )
                             }
                             ArrowButton(up = true, enabled = index > 0) { move(id, -1) }
-                            ArrowButton(up = false, enabled = index < order.lastIndex) { move(id, 1) }
+                            ArrowButton(up = false, enabled = index < visibleOrder.lastIndex) { move(id, 1) }
                         }
                     }
                 }
             }
             item(key = "look") {
                 SettingsGroupCard(title = "How the Menu Looks") {
-                    SettingsToggleRow(
-                        title = "Line Above Live TV",
-                        subtitle = "The thin line between Nuvio's pages and the Live TV pages. Off: the pages sit a little closer together.",
-                        checked = s.sideMenuLine,
-                        onToggle = { update { it.copy(sideMenuLine = !it.sideMenuLine) } }
-                    )
+                    if (!BuildConfig.IS_IPTV_ONLY) {
+                        SettingsToggleRow(
+                            title = "Line Above Live TV",
+                            subtitle = "The thin line between Nuvio's pages and the Live TV pages. Off: the pages sit a little closer together.",
+                            checked = s.sideMenuLine,
+                            onToggle = { update { it.copy(sideMenuLine = !it.sideMenuLine) } }
+                        )
+                    }
                     SettingsToggleRow(
                         title = "Shrink the Menu to Fit",
                         subtitle = "When there are more pages than fit on screen, the menu gets a little smaller so everything shows without scrolling. Off: the menu scrolls.",
@@ -237,7 +286,11 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 SettingsGroupCard {
                     SettingsActionRow(
                         title = "Put Back the Usual Order",
-                        subtitle = "Home, Discover, Search, Library, Calendar, Live TV, Sports, On Demand, Recordings",
+                        subtitle = if (BuildConfig.IS_IPTV_ONLY) {
+                            "Calendar, Live TV, Sports, On Demand, Recordings, Downloads"
+                        } else {
+                            "Home, Discover, Search, Library, Calendar, Live TV, Sports, On Demand, Recordings"
+                        },
                         onClick = {
                             update { it.copy(sideMenuOrder = "") }
                             LiveTvNotice.show("Menu order put back")
@@ -252,18 +305,25 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
         "start" -> SettingsSingleChoiceDialog(
             title = "Open the App On",
             options = startChoices.map { SettingsPickerOption(it.first, it.second) },
-            selectedValue = if (startRoute == null) "HOME" else s.openOn,
+            selectedValue = effectiveOpenOn,
             onOptionSelected = { v ->
-                update {
-                    // Back to Home: Home goes back in the menu too.
-                    if (v == "HOME") it.copy(openOn = v, sideMenuHidden = (SideMenuPages.hidden(it.sideMenuHidden) - SideMenuPages.HOME).joinToString(","))
-                    else it.copy(openOn = v)
+                if (BuildConfig.IS_IPTV_ONLY) {
+                    // Only ever write a valid Mistral start page; never touch sideMenuHidden.
+                    if (v in IPTV_START_KEYS && v != s.openOn) {
+                        update { it.copy(openOn = v) }
+                    }
+                } else {
+                    update {
+                        // Back to Home: Home goes back in the menu too.
+                        if (v == "HOME") it.copy(openOn = v, sideMenuHidden = (SideMenuPages.hidden(it.sideMenuHidden) - SideMenuPages.HOME).joinToString(","))
+                        else it.copy(openOn = v)
+                    }
                 }
                 dialog = null
             },
             onDismiss = { dialog = null }
         )
-        "discover" -> SettingsSingleChoiceDialog(
+        "discover" -> if (!BuildConfig.IS_IPTV_ONLY) SettingsSingleChoiceDialog(
             title = "Discover",
             options = listOf(
                 SettingsPickerOption(DiscoverLocation.IN_SIDEBAR, "In the menu", "Its own page in the side menu"),

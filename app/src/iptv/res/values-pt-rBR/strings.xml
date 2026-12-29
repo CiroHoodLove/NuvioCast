@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Ao mudar para %1$s o Mistral será fechado. O banner da TV pode precisar que você reinicie o aparelho para atualizar. Selecione OK para continuar.</string>
+</resources>

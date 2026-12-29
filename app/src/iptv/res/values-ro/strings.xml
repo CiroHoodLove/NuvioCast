@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">Schimbarea la %1$s va închide Mistral. Bannerul TV poate necesita repornirea dispozitivului pentru a se actualiza. Selectează OK pentru a continua.</string>
+</resources>

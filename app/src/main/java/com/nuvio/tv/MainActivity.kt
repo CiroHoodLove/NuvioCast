@@ -998,7 +998,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     } else {
 
                     val layoutChosen = mainUiPrefs.hasChosenLayout
-                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
+                    val prefsLoading = layoutChosen == null ||
+                        !mainUiPrefs.experienceModeLoaded ||
+                        (!BuildConfig.IS_IPTV_ONLY && installedAddons == null)
                     if (!prefsLoading) {
                     val effectiveExperienceMode = mainUiPrefs.experienceMode
                         ?: if (layoutChosen) ExperienceMode.ADVANCED else null
@@ -1081,6 +1083,19 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val actualRoute = navBackStackEntry?.destination?.route
                     val currentRoute = optimisticRoute ?: actualRoute
                     startupDestination = startupDestinationForRoute(actualRoute ?: startDestination)
+
+                    // Refresh v2 G1: Home is never composed in iptv (or in full when openOn != Home).
+                    // Open the gate and bootstrap scheduling after two rendered frames of Content.
+                    LaunchedEffect(startupDestination) {
+                        if ((BuildConfig.IS_IPTV_ONLY || openOnRoute != null) &&
+                            startupDestination == StartupDestination.Content
+                        ) {
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            com.nuvio.tv.refresh.AppHealthGate.onFirstFrame(android.os.SystemClock.elapsedRealtime())
+                            com.nuvio.tv.refresh.RefreshScheduler.bootstrapAsync(this@MainActivity.applicationContext)
+                        }
+                    }
 
                     LaunchedEffect(actualRoute) {
                         optimisticRoute = null
@@ -1450,7 +1465,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             pages.order(sideMenuOrder).forEach { id ->
                                 val item = page(id) ?: return@forEach
                                 // The thin line goes above the first of Live TV's pages (not when it's first).
-                                val line = sideMenuLine && !lineDone && id in pages.LIVE_FAMILY && isNotEmpty()
+                                val line = !BuildConfig.IS_IPTV_ONLY && sideMenuLine && !lineDone && id in pages.LIVE_FAMILY && isNotEmpty()
                                 if (id in pages.LIVE_FAMILY) lineDone = true
                                 add(if (line) item.copy(sectionStart = true) else item)
                             }

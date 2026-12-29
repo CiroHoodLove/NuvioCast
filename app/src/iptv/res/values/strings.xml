@@ -4,4 +4,6 @@
     <string name="appearance_app_icon_original">Black</string>
     <string name="appearance_app_icon_graphite">Purple</string>
     <string name="appearance_app_icon_confirmation_message">Changing to %1$s will close Mistral. The TV banner may require a device restart before it updates. Select OK to continue.</string>
+    <string name="first_run_welcome">Welcome to Mistral</string>
+    <string name="auth_notice_nuvio_logged_out">Signed out of your account. Please sign in again to keep syncing.</string>
 </resources>

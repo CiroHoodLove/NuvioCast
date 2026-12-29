@@ -73,12 +73,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.stalker.StalkerConfig
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.livetv.crash.AddFromPhoneServer
@@ -87,6 +89,8 @@ import com.nuvio.tv.livetv.data.GuideUploads
 import com.nuvio.tv.livetv.modern.ModernPrefs
 import com.nuvio.tv.livetv.ui.KeepScreenAwake
 import com.nuvio.tv.livetv.ui.LiveTvSettingsViewModel
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.brandWordmarkResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -606,15 +610,22 @@ internal fun FirstRunHost(
                                 }
                             }
                         )
-                        FirstRunSource.ADDON -> AddonListStep(
-                            settingsViewModel = settingsViewModel,
-                            onCancel = { machine.onBack(); sync() },
-                            onPick = { choice ->
-                                beginImport(FirstRunSource.ADDON, choice.listName, mapOf("name" to choice.listName), "") {
-                                    settingsViewModel.addAddonList(choice)
-                                }
+                        FirstRunSource.ADDON -> if (BuildConfig.IS_IPTV_ONLY) {
+                            LaunchedEffect(Unit) {
+                                machine.onBack()
+                                sync()
                             }
-                        )
+                        } else {
+                            AddonListStep(
+                                settingsViewModel = settingsViewModel,
+                                onCancel = { machine.onBack(); sync() },
+                                onPick = { choice ->
+                                    beginImport(FirstRunSource.ADDON, choice.listName, mapOf("name" to choice.listName), "") {
+                                        settingsViewModel.addAddonList(choice)
+                                    }
+                                }
+                            )
+                        }
                         FirstRunSource.PHONE -> Unit
                     }
                     FirstRunStep.FromPhone -> FromPhoneStep(
@@ -793,11 +804,23 @@ private fun WelcomeStep(onGetStarted: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Box(
-                Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(FirstRunCard),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Tv, null, tint = Mui.accent, modifier = Modifier.size(40.dp))
+            if (BuildConfig.IS_IPTV_ONLY) {
+                Image(
+                    painter = painterResource(NuvioTheme.currentTheme.brandWordmarkResource),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .height(96.dp)
+                        .widthIn(max = 260.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                )
+            } else {
+                Box(
+                    Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(FirstRunCard),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Tv, null, tint = Mui.accent, modifier = Modifier.size(40.dp))
+                }
             }
             MuiText(stringResource(R.string.first_run_welcome), size = 38, strong = true, color = Mui.Text)
             MuiText(stringResource(R.string.first_run_welcome_line), size = 15, color = FirstRunMuted)
@@ -819,18 +842,21 @@ private fun SourceChoiceStep(
 ) {
     val fromPhoneLabel = stringResource(R.string.first_run_from_phone)
     val tiles = remember(fromPhoneLabel) {
-        listOf(
-            Triple(FirstRunSource.M3U, "M3U", Icons.AutoMirrored.Filled.PlaylistPlay),
-            Triple(FirstRunSource.XTREAM, "Xtream", Icons.Filled.Cloud),
-            Triple(FirstRunSource.STALKER, "Stalker", Icons.Filled.Router),
-            Triple(FirstRunSource.ADDON, "Addon", Icons.Filled.Extension),
-            Triple(FirstRunSource.PHONE, fromPhoneLabel, Icons.Filled.PhoneAndroid)
-        )
+        buildList {
+            add(Triple(FirstRunSource.M3U, "M3U", Icons.AutoMirrored.Filled.PlaylistPlay))
+            add(Triple(FirstRunSource.XTREAM, "Xtream", Icons.Filled.Cloud))
+            add(Triple(FirstRunSource.STALKER, "Stalker", Icons.Filled.Router))
+            if (!BuildConfig.IS_IPTV_ONLY) {
+                add(Triple(FirstRunSource.ADDON, "Addon", Icons.Filled.Extension))
+            }
+            add(Triple(FirstRunSource.PHONE, fromPhoneLabel, Icons.Filled.PhoneAndroid))
+        }
     }
-    val reqs = remember { tiles.associate { it.first to FocusRequester() } }
-    LaunchedEffect(initialSource) {
+    val reqs = remember(tiles) { tiles.associate { it.first to FocusRequester() } }
+    LaunchedEffect(initialSource, tiles) {
         withFrameNanos { }
-        runCatching { reqs.getValue(initialSource).requestFocus() }
+        val target = if (initialSource in reqs) initialSource else tiles.first().first
+        runCatching { reqs.getValue(target).requestFocus() }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(

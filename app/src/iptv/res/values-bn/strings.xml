@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_confirmation_message">%1$s-এ পরিবর্তন করলে Mistral বন্ধ হয়ে যাবে। টিভি ব্যানার আপডেট হওয়ার আগে ডিভাইসটি রিস্টার্ট করার প্রয়োজন হতে পারে। চালিয়ে যেতে OK সিলেক্ট করুন।</string>
+</resources>
