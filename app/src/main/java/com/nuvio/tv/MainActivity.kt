@@ -2031,7 +2031,6 @@ private fun LegacySidebarScaffold(
         drawerContent = { drawerValue ->
             if (showSidebar) {
                 val drawerWidth = if (drawerValue == DrawerValue.Open) openDrawerWidth else closedDrawerWidth
-                val drawerBody: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -2125,9 +2124,9 @@ private fun LegacySidebarScaffold(
                     }
 
                     // Live TV fork: every page in one menu. Slimmer items, a thin line between
-                    // Nuvio's pages and the Live TV pages, and Settings kept at the bottom. In iptv,
-                    // items are vertically centred between the logo and Settings (top-aligned
-                    // scrolling if they overflow); full keeps them top-aligned below the logo.
+                    // Nuvio's pages and the Live TV pages, Settings kept at the bottom, and the
+                    // list starts below the logo (scrolling if it ever doesn't fit) instead of
+                    // being centred, which grew up into the logo as pages were added.
                     val renderItem: @Composable (DrawerItem) -> Unit = { item ->
                         key(item.route) {
                             Column {
@@ -2181,7 +2180,8 @@ private fun LegacySidebarScaffold(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .fillMaxSize()
-                            .padding(top = 92.dp, bottom = 8.dp)
+                            // Mistral: items sit a bit lower than the original top spot.
+                            .padding(top = if (BuildConfig.IS_IPTV_ONLY) 116.dp else 92.dp, bottom = 8.dp)
                     ) {
                         // Shrinks a little to fit when the pages don't (Settings → Menu & Features).
                         val fitMenu = com.nuvio.tv.livetv.ui.LocalSideMenuFit.current
@@ -2196,8 +2196,7 @@ private fun LegacySidebarScaffold(
                                     .fillMaxSize()
                                     .verticalScroll(androidx.compose.foundation.rememberScrollState())
                                     // Room for the highlighted item, which grows a little.
-                                    .padding(vertical = 4.dp),
-                                verticalArrangement = if (BuildConfig.IS_IPTV_ONLY) Arrangement.Center else Arrangement.Top
+                                    .padding(vertical = 4.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -2217,22 +2216,8 @@ private fun LegacySidebarScaffold(
                             drawerItems.filter { it.pinnedBottom }.forEach { renderItem(it) }
                         }
                     }
-                }
-                }
-                if (BuildConfig.IS_IPTV_ONLY) {
-                    val bgColor = NuvioTheme.colors.Background
-                    val edgeFadeBrush = remember(bgColor, isRtl) {
-                        if (isRtl) Brush.horizontalGradient(0f to Color.Transparent, 0.3f to bgColor.copy(alpha=0.25f), 0.65f to bgColor.copy(alpha=0.65f), 1f to bgColor)
-                        else Brush.horizontalGradient(0f to bgColor, 0.35f to bgColor.copy(alpha=0.65f), 0.7f to bgColor.copy(alpha=0.25f), 1f to Color.Transparent)
-                    }
-                    Box(modifier = Modifier.fillMaxHeight()) {
-                        if (drawerValue == DrawerValue.Open) {
-                            Box(modifier = Modifier.fillMaxHeight().padding(start = drawerWidth).width(64.dp).background(brush = edgeFadeBrush))
-                        }
-                        drawerBody()
-                    }
-                } else drawerBody()
             }
+        }
         }
     ) {
         // Applied per root destination (not on the NavHost container) so it only changes
