@@ -669,6 +669,8 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.moshi)
     implementation(libs.okhttp)
+    add("iptvImplementation", "com.squareup.okhttp3:okhttp:5.3.2")
+    add("iptvImplementation", "com.squareup.okhttp3:logging-interceptor:5.3.2")
     // Bounded-time matching for native stream profile rules.
     implementation(libs.re2j)
     implementation(libs.okhttp.logging)
