@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_original">Noir</string>
+    <string name="appearance_app_icon_graphite">Violet</string>
+    <string name="appearance_app_icon_confirmation_message">Passer à %1$s fermera Mistral. La bannière TV peut nécessiter un redémarrage de l’appareil pour être mise à jour. Sélectionnez OK pour continuer.</string>
 </resources>

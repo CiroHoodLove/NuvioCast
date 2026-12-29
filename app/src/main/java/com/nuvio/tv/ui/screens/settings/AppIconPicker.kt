@@ -43,6 +43,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.launcher.AppIconSettingsState
@@ -57,6 +58,8 @@ internal fun AppIconPickerDialog(
     onDismiss: () -> Unit,
     onToggleCast: (Boolean) -> Unit = {}
 ) {
+    val showCastToggle = !BuildConfig.IS_IPTV_ONLY
+    val effectiveCast = showCastToggle && state.castBranding
     val selectedFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(state.selected) {
@@ -73,27 +76,29 @@ internal fun AppIconPickerDialog(
                 R.string.appearance_app_icon_picker_subtitle
             }
         ),
-        width = 760.dp,
+        width = 640.dp,
         suppressFirstKeyUp = false,
         usePlatformDefaultWidth = false,
-        contentPadding = 18.dp,
-        contentSpacing = 12.dp
+        contentPadding = 14.dp,
+        contentSpacing = 8.dp
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            com.nuvio.tv.livetv.branding.CastIconToggle(
-                enabled = state.castBranding,
-                busy = state.pending != null,
-                onToggle = onToggleCast
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showCastToggle) {
+                com.nuvio.tv.livetv.branding.CastIconToggle(
+                    enabled = state.castBranding,
+                    busy = state.pending != null,
+                    onToggle = onToggleCast
+                )
+            }
             AppIconOption.entries.chunked(3).forEach { options ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     options.forEach { option ->
                         AppIconOptionCard(
                             option = option,
-                            cast = state.castBranding,
+                            cast = effectiveCast,
                             selected = state.selected == option,
                             enabled = state.pending == null,
                             onClick = { onSelected(option) },
@@ -205,9 +210,19 @@ private fun AppIconOptionCard(
         shape = CardDefaults.shape(shape),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        val bannerRes = if (BuildConfig.IS_IPTV_ONLY) {
+            option.bannerResource
+        } else {
+            com.nuvio.tv.livetv.branding.CastIconResources.banner(LocalContext.current, option, cast)
+        }
+        val iconRes = if (BuildConfig.IS_IPTV_ONLY) {
+            option.iconResource
+        } else {
+            com.nuvio.tv.livetv.branding.CastIconResources.icon(LocalContext.current, option, cast)
+        }
+        Column(modifier = Modifier.padding(6.dp)) {
             Image(
-                painter = painterResource(com.nuvio.tv.livetv.branding.CastIconResources.banner(LocalContext.current, option, cast)),
+                painter = painterResource(bannerRes),
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -218,14 +233,14 @@ private fun AppIconOptionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    painter = painterResource(com.nuvio.tv.livetv.branding.CastIconResources.icon(LocalContext.current, option, cast)),
+                    painter = painterResource(iconRes),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(26.dp)
                         .clip(RoundedCornerShape(7.dp)),
                     contentScale = ContentScale.Fit
                 )

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mistral</string>
+    <string name="appearance_app_icon_original">Black</string>
+    <string name="appearance_app_icon_graphite">Purple</string>
+    <string name="appearance_app_icon_confirmation_message">Changing to %1$s will close Mistral. The TV banner may require a device restart before it updates. Select OK to continue.</string>
 </resources>

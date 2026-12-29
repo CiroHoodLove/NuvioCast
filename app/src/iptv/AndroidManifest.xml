@@ -83,23 +83,6 @@
                 <data android:pathPattern=".*\\..*\\..*\\.zip" />
             </intent-filter>
         </activity>
-
-        <!-- Keep only .launcher.AppIconDefault (black default). Colour variants later. -->
-        <activity
-            android:name=".launcher.AppIconArcticBlue"
-            tools:node="remove" />
-        <activity
-            android:name=".launcher.AppIconEmerald"
-            tools:node="remove" />
-        <activity
-            android:name=".launcher.AppIconRoseGold"
-            tools:node="remove" />
-        <activity
-            android:name=".launcher.AppIconCopper"
-            tools:node="remove" />
-        <activity
-            android:name=".launcher.AppIconGraphite"
-            tools:node="remove" />
     </application>
 
 </manifest>
