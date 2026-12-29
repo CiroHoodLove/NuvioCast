@@ -54,6 +54,7 @@ class AppIconManager @Inject constructor(
     private fun classFor(option: AppIconOption, cast: Boolean) =
         (if (cast && !isIptvOnly) castClasses else launcherClasses).getValue(option)
 
+    private val stateLock = Any()
     private val _state = MutableStateFlow(AppIconSettingsState())
     val state: StateFlow<AppIconSettingsState> = _state.asStateFlow()
 
@@ -68,22 +69,26 @@ class AppIconManager @Inject constructor(
      */
     fun setCastBranding(enabled: Boolean): Boolean {
         if (isIptvOnly) return false
-        val current = _state.value
-        if (current.pending != null || current.castBranding == enabled) return false
-        brandingPrefs.edit().putBoolean("cast_branding", enabled).apply()
-        val changed = activate(current.selected, enabled)
-        _state.value = if (changed) current.copy(castBranding = enabled, changeFailed = false)
-        else current.copy(changeFailed = true)
-        return changed
+        return synchronized(stateLock) {
+            val current = _state.value
+            if (current.pending != null || current.castBranding == enabled) return@synchronized false
+            val changed = activate(current.selected, enabled)
+            if (changed) brandingPrefs.edit().putBoolean("cast_branding", enabled).commit()
+            _state.value = if (changed) current.copy(castBranding = enabled, changeFailed = false)
+            else current.copy(changeFailed = true)
+            changed
+        }
     }
 
     private fun normalizeLauncherEntries() {
-        val pm = context.packageManager
-        val enabled = allClasses().filter { isEnabled(pm, it) }
-        val option = currentOption()
-        val wanted = classFor(option, castBranding())
-        if (enabled == listOf(wanted)) return
-        activate(option, castBranding())
+        synchronized(stateLock) {
+            val pm = context.packageManager
+            val enabled = allClasses().filter { isEnabled(pm, it) }
+            val option = currentOption()
+            val wanted = classFor(option, castBranding())
+            if (enabled == listOf(wanted)) return
+            activate(option, castBranding())
+        }
     }
 
     private fun isEnabled(pm: PackageManager, className: String): Boolean {
@@ -95,25 +100,29 @@ class AppIconManager @Inject constructor(
     }
 
     fun select(option: AppIconOption): Boolean {
-        val current = _state.value
-        if (current.pending != null || current.selected == option) return false
+        return synchronized(stateLock) {
+            val current = _state.value
+            if (current.pending != null || current.selected == option) return@synchronized false
 
-        _state.value = current.copy(pending = option, changeFailed = false)
-        val cast = if (isIptvOnly) false else current.castBranding
-        val changed = activate(option, cast)
-        _state.value = if (changed) {
-            brandingPrefs.edit().putString("color", option.name).apply()
-            AppIconSettingsState(selected = option, castBranding = cast)
-        } else {
-            current.copy(changeFailed = true)
+            _state.value = current.copy(pending = option, changeFailed = false)
+            val cast = if (isIptvOnly) false else current.castBranding
+            val changed = activate(option, cast)
+            _state.value = if (changed) {
+                brandingPrefs.edit().putString("color", option.name).commit()
+                AppIconSettingsState(selected = option, castBranding = cast)
+            } else {
+                current.copy(changeFailed = true)
+            }
+            changed
         }
-        return changed
     }
 
     fun clearFailure() {
-        val current = _state.value
-        if (!current.changeFailed) return
-        _state.value = current.copy(changeFailed = false)
+        synchronized(stateLock) {
+            val current = _state.value
+            if (!current.changeFailed) return
+            _state.value = current.copy(changeFailed = false)
+        }
     }
 
     private fun currentOption(): AppIconOption {

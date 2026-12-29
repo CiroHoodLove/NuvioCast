@@ -60,6 +60,7 @@ import androidx.tv.material3.Text
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.cloud.PremiumizeCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.TorboxCloudLibraryPosterUrl
@@ -358,13 +359,18 @@ private fun appLicenseItem() = LicenseAttributionItem(
 )
 
 @Composable
-private fun dataAttributionItems() = listOf(
-    LicenseAttributionItem(
+private fun dataAttributionItems(): List<LicenseAttributionItem> {
+    val tmdb = LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_tmdb_title),
         body = stringResource(R.string.licenses_attributions_tmdb_body),
         url = TmdbUrl,
         logo = LicenseLogo.Drawable(R.drawable.rating_tmdb)
-    ),
+    )
+    if (BuildConfig.IS_IPTV_ONLY) {
+        return listOf(tmdb)
+    }
+    return listOf(
+        tmdb,
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_trakt_title),
         body = stringResource(R.string.licenses_attributions_trakt_body),
@@ -406,7 +412,8 @@ private fun dataAttributionItems() = listOf(
         body = stringResource(R.string.licenses_attributions_imdb_body),
         url = ImdbDatasetsUrl
     )
-)
+    )
+}
 
 @Composable
 private fun playbackLicenseItems() = listOf(

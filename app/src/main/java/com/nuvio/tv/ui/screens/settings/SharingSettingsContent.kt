@@ -191,14 +191,14 @@ internal fun SharingSettingsContent(
                             onClick = { picker = "targets" }, enabled = !busy)
                     }
                     item(key = "copy_label") { SettingsSectionLabel(context.getString(R.string.sharing_copy_choose_label)) }
-                    SharingCategory.entries.filter { c -> SharingCatalog.fields.any { it.category == c && it.canCopy } }.forEach { c ->
+                    SharingCategory.entries.filter { c -> SharingCatalog.visibleFields.any { it.category == c && it.canCopy } }.forEach { c ->
                         val isOpen = c in copyCategories
-                        val chosen = SharingCatalog.fields.count { it.category == c && it.id in selected }
+                        val chosen = SharingCatalog.visibleFields.count { it.category == c && it.id in selected }
                         item(key = "copy_cat_" + c.name) {
                             ExpandRow(categoryTitle(c), context.getString(R.string.sharing_selected_count, chosen), isOpen, null,
                                 onClick = { copyCategories = if (isOpen) copyCategories - c else copyCategories + c })
                         }
-                        if (isOpen) items(SharingCatalog.fields.filter { it.category == c && it.canCopy }, key = { "copy_" + it.id }) { f ->
+                        if (isOpen) items(SharingCatalog.visibleFields.filter { it.category == c && it.canCopy }, key = { "copy_" + it.id }) { f ->
                             SettingsToggleRow(label(f), section(f), f.id in selected, { selected = if (f.id in selected) selected - f.id else selected + f.id }, modifier = indent, enabled = !busy)
                         }
                     }
@@ -337,9 +337,9 @@ internal fun SharingSettingsContent(
                     sectionHeader(SharingSections.CHOICES, context.getString(R.string.sharing_section_choices), context.getString(R.string.sharing_section_choices_summary),
                         Icons.Default.Tune, open, sectionRequester(SharingSections.CHOICES), ::toggle)
                     if (SharingSections.CHOICES in open) {
-                        SharingCategory.entries.filter { c -> SharingCatalog.fields.any { it.category == c } }.forEach { c ->
+                        SharingCategory.entries.filter { c -> SharingCatalog.visibleFields.any { it.category == c } }.forEach { c ->
                             val isOpen = c in openCategories
-                            val fields = SharingCatalog.fields.filter { it.category == c }
+                            val fields = SharingCatalog.visibleFields.filter { it.category == c }
                             item(key = "cat_" + c.name) {
                                 ExpandRow(categoryTitle(c), count(fields.size), isOpen, indent,
                                     onClick = { openCategories = if (isOpen) openCategories - c else openCategories + c })

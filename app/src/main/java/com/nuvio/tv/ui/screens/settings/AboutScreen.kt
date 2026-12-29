@@ -145,6 +145,8 @@ fun AboutSettingsContent(
                                 UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
                             }
 
+                            val privacyPolicyVisible = !BuildConfig.IS_IPTV_ONLY
+                            if (privacyPolicyVisible) {
                             SettingsActionRow(
                                 title = stringResource(R.string.about_privacy_policy),
                                 subtitle = stringResource(R.string.about_privacy_policy_subtitle),
@@ -165,6 +167,7 @@ fun AboutSettingsContent(
                                     context.startActivity(intent)
                                 }
                             )
+                            }
 
                             if (AppFeaturePolicy.supportNuvioEnabled) {
                                 SettingsActionRow(
@@ -179,6 +182,14 @@ fun AboutSettingsContent(
                                 title = stringResource(R.string.about_licenses_attributions),
                                 subtitle = stringResource(R.string.about_licenses_attributions_subtitle),
                                 trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled && !privacyPolicyVisible && !AppFeaturePolicy.supportNuvioEnabled) {
+                                    firstRowModifier.then(
+                                        if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
+                                        else Modifier
+                                    )
+                                } else {
+                                    Modifier
+                                },
                                 onClick = onNavigateToLicensesAttributions
                             )
                         }

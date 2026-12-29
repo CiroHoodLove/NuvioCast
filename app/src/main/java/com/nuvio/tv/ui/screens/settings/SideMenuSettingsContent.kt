@@ -131,9 +131,12 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             PageRow(
                 "Calendar",
                 when (mode) {
-                    "OFF" -> "Off: no bells on show pages, no new-episode cards on Home"
-                    "ALWAYS" -> "Release dates of your shows and movies, bells on show pages and new-episode cards on Home"
-                    else -> "Shows up in the menu by itself once your shows (watch history, Library or a bell) have episodes coming"
+                    "OFF" -> if (BuildConfig.IS_IPTV_ONLY) "Off: no bells on show pages"
+                        else "Off: no bells on show pages, no new-episode cards on Home"
+                    "ALWAYS" -> if (BuildConfig.IS_IPTV_ONLY) "Release dates of your shows and movies, and bells on show pages"
+                        else "Release dates of your shows and movies, bells on show pages and new-episode cards on Home"
+                    else -> if (BuildConfig.IS_IPTV_ONLY) "Shows up in the menu by itself once your shows (watch history or a bell) have episodes coming"
+                        else "Shows up in the menu by itself once your shows (watch history, Library or a bell) have episodes coming"
                 },
                 mode != "OFF",
                 value = when (mode) { "OFF" -> "Off"; "ALWAYS" -> "Always in the menu"; else -> "Automatic" }
@@ -353,7 +356,12 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             options = listOf(
                 SettingsPickerOption("BELL", "Automatic", "In the menu once your shows have episodes coming"),
                 SettingsPickerOption("ALWAYS", "Always in the menu", "Including Airing Today, before you follow anything"),
-                SettingsPickerOption("OFF", "Off", "No Calendar, no bells, no new-episode cards on Home")
+                SettingsPickerOption(
+                    "OFF",
+                    "Off",
+                    if (BuildConfig.IS_IPTV_ONLY) "No Calendar, no bells"
+                    else "No Calendar, no bells, no new-episode cards on Home"
+                )
             ),
             selectedValue = when { SideMenuPages.CALENDAR in hidden -> "OFF"; s.calendarInMenu -> "ALWAYS"; else -> "BELL" },
             onOptionSelected = { v ->
@@ -424,7 +432,11 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         SettingsDetailHeader(
             title = "Calendar",
-            subtitle = "When your shows' new episodes and your movies come out (shows whose bell you rang, your Library, and what you're watching)"
+            subtitle = if (BuildConfig.IS_IPTV_ONLY) {
+                "When your shows' new episodes and your movies come out (shows whose bell you rang, and what you're watching)"
+            } else {
+                "When your shows' new episodes and your movies come out (shows whose bell you rang, your Library, and what you're watching)"
+            }
         )
         LazyColumn(
             state = rememberSettingsSearchListState(),
@@ -432,6 +444,7 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
+            if (!BuildConfig.IS_IPTV_ONLY) {
             item(key = "home") {
                 SettingsGroupCard(title = "On Home") {
                     SettingsToggleRow(
@@ -449,13 +462,15 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
                     )
                 }
             }
+            }
             item(key = "page") {
                 SettingsGroupCard(title = "The Calendar") {
                     SettingsToggleRow(
                         "Games for Teams You Follow",
                         "Your Sports teams' games, with the channel showing them (not whole leagues). Scores follow Hide Scores in Sports settings",
                         s.calendarSports,
-                        { update { it.copy(calendarSports = !it.calendarSports) } }
+                        { update { it.copy(calendarSports = !it.calendarSports) } },
+                        modifier = if (BuildConfig.IS_IPTV_ONLY) Modifier.focusRequester(first) else Modifier
                     )
                     SettingsToggleRow(
                         "Hide Spoilers",

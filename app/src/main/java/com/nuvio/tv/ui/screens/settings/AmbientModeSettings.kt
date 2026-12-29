@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.AmbientModeSettings
 
@@ -19,6 +20,7 @@ import com.nuvio.tv.domain.model.AmbientModeSettings
 internal fun AmbientModeSettingsCard(
     viewModel: AmbientModeSettingsViewModel = hiltViewModel()
 ) {
+    if (BuildConfig.IS_IPTV_ONLY) return
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = uiState.settings
     var showTimeoutDialog by remember { mutableStateOf(false) }

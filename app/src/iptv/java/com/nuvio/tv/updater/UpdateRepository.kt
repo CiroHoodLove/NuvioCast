@@ -45,6 +45,13 @@ class UpdateRepository @Inject constructor(
     suspend fun getLatestUpdate(channel: UpdateChannel, manualCheck: Boolean = false): Result<AppUpdate> {
         return withContext(Dispatchers.IO) {
             runCatching {
+                check(BuildConfig.IS_IPTV_ONLY) {
+                    "Refusing to run Mistral updater in non-IPTV build"
+                }
+                val pkg = context.packageName
+                check(pkg == "dev.mistral.tv" || pkg.startsWith("dev.mistral.tv.")) {
+                    "Refusing to check Mistral updates from unexpected package: $pkg"
+                }
                 val owner = BuildConfig.GITHUB_OWNER
                 val repo = BuildConfig.GITHUB_REPO
                 check(repo == "Mistral-Releases") {

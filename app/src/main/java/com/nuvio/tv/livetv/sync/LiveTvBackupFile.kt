@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.nuvio.tv.BuildConfig
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -24,7 +25,8 @@ object LiveTvBackupFile {
     const val MIME = "application/octet-stream"
     private const val FORMAT = "nuvio-plus-iptv-backup"
     private const val VERSION = 1
-    private const val FOLDER = "NuvioCast"
+    private const val LEGACY_FOLDER = "NuvioCast"
+    private val FOLDER = if (BuildConfig.IS_IPTV_ONLY) "Mistral" else LEGACY_FOLDER
     /** Bigger than any real setup; a file this big isn't one of ours. */
     const val MAX_BYTES = 8 * 1024 * 1024
 
@@ -32,14 +34,14 @@ object LiveTvBackupFile {
     class Backup(val data: JSONObject, val createdAt: Long, val device: String)
 
     fun fileName(now: Long = System.currentTimeMillis()): String =
-        "NuvioCast backup ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(now))}.$EXTENSION"
+        "${if (BuildConfig.IS_IPTV_ONLY) "Mistral" else "NuvioCast"} backup ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(now))}.$EXTENSION"
 
     /** The file's contents for the setup [data] (from LiveTvPreferences.exportForSync). */
     fun encode(data: JSONObject, now: Long = System.currentTimeMillis()): ByteArray = JSONObject()
         .put("format", FORMAT)
         .put("version", VERSION)
         .put("createdAt", now)
-        .put("app", com.nuvio.tv.BuildConfig.VERSION_NAME)
+        .put("app", BuildConfig.VERSION_NAME)
         .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
         .put("data", data)
         .toString()
@@ -94,9 +96,11 @@ object LiveTvBackupFile {
     }.getOrNull()
 
     /** The backups this app saved on this TV, newest first. */
+    @Suppress("DEPRECATION")
     fun listOnTv(context: Context): List<Saved> = runCatching {
         if (Build.VERSION.SDK_INT >= 29) {
             val out = ArrayList<Saved>()
+            val seenNames = HashSet<String>()
             val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.DATE_MODIFIED)
             context.contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection,
@@ -104,14 +108,45 @@ object LiveTvBackupFile {
                 "${MediaStore.Downloads.DATE_MODIFIED} DESC"
             )?.use { c ->
                 while (c.moveToNext()) {
+                    val name = c.getString(1)
                     val uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0).toString())
-                    out += Saved(c.getString(1), c.getLong(2) * 1000L, uri.toString())
+                    seenNames += name
+                    out += Saved(name, c.getLong(2) * 1000L, uri.toString())
                 }
+            }
+            if (BuildConfig.IS_IPTV_ONLY) {
+                // Best-effort dual-scan across public Downloads/Mistral and Downloads/NuvioCast.
+                // Note: API 30+ Scoped Storage blocks cross-package reads without SAF or all-files access.
+                val publicDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                listOf(File(publicDownloads, FOLDER), File(publicDownloads, LEGACY_FOLDER)).forEach { dir ->
+                    (dir.listFiles { f -> f.isFile && f.canRead() && f.name.endsWith(".$EXTENSION", ignoreCase = true) } ?: emptyArray())
+                        .forEach { f ->
+                            if (seenNames.add(f.name)) {
+                                out += Saved(f.name, f.lastModified(), Uri.fromFile(f).toString())
+                            }
+                        }
+                }
+                out.sortByDescending { it.modifiedMs }
             }
             out
         } else {
-            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, FOLDER)
-            (dir.listFiles { f -> f.name.endsWith(".$EXTENSION", ignoreCase = true) } ?: emptyArray())
+            val appDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+            val dirs = if (BuildConfig.IS_IPTV_ONLY) {
+                val publicDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                listOf(
+                    File(appDownloads, FOLDER),
+                    File(appDownloads, LEGACY_FOLDER),
+                    File(publicDownloads, FOLDER),
+                    File(publicDownloads, LEGACY_FOLDER)
+                )
+            } else {
+                listOf(File(appDownloads, FOLDER))
+            }
+            val seenPaths = HashSet<String>()
+            dirs.flatMap { dir ->
+                (dir.listFiles { f -> f.isFile && f.canRead() && f.name.endsWith(".$EXTENSION", ignoreCase = true) } ?: emptyArray()).toList()
+            }
+                .filter { seenPaths.add(it.absolutePath) }
                 .sortedByDescending { it.lastModified() }
                 .map { Saved(it.name, it.lastModified(), Uri.fromFile(it).toString()) }
         }
@@ -119,7 +154,7 @@ object LiveTvBackupFile {
 
     // ------------------------------------------------------------------ automatic safety copies
 
-    private const val AUTO_PREFIX = "NuvioCast auto backup "
+    private val AUTO_PREFIX = if (BuildConfig.IS_IPTV_ONLY) "Mistral auto backup " else "NuvioCast auto backup "
     private const val AUTO_KEEP = 3
 
     /**
@@ -130,7 +165,10 @@ object LiveTvBackupFile {
     fun saveAuto(context: Context, data: JSONObject, now: Long = System.currentTimeMillis()): String? {
         val name = "$AUTO_PREFIX${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(now))}.$EXTENSION"
         val where = saveOnTv(context, encode(data, now), name) ?: return null
-        listOnTv(context).filter { it.name.startsWith(AUTO_PREFIX) || it.name.startsWith("Nuvio + IPTV auto backup ") }.drop(AUTO_KEEP).forEach { delete(context, it) }
+        listOnTv(context).filter {
+            it.name.startsWith(AUTO_PREFIX) ||
+                (!BuildConfig.IS_IPTV_ONLY && it.name.startsWith("Nuvio + IPTV auto backup "))
+        }.drop(AUTO_KEEP).forEach { delete(context, it) }
         return where
     }
 

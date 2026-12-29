@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.ui.components.P2pConsentDialog
 
@@ -37,7 +38,18 @@ internal fun PlaybackSettingsSections(
     onClearTorrentCache: () -> Unit,
     initialFocusRequester: FocusRequester? = null
 ) {
-    val sections = visiblePlaybackSections(playerSettings)
+    val sections = visiblePlaybackSections(playerSettings).let { all ->
+        if (BuildConfig.IS_IPTV_ONLY) {
+            all.filterNot {
+                it == PlaybackSection.STREAM_SELECTION ||
+                    it == PlaybackSection.UP_NEXT ||
+                    it == PlaybackSection.SKIP_SEGMENTS ||
+                    it == PlaybackSection.P2P
+            }
+        } else {
+            all
+        }
+    }
     val jump = LocalSettingsSearchJump.current
     var expandedSections by rememberSaveable(jump?.destination?.section) { mutableStateOf(listOfNotNull(jump?.destination?.section)) }
     val listState = rememberSettingsSearchListState()

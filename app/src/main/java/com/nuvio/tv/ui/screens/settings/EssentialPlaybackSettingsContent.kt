@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -54,6 +55,7 @@ fun EssentialPlaybackSettingsContent(
                     subtitle = stringResource(R.string.essential_playback_header_subtitle)
                 )
             }
+            if (!BuildConfig.IS_IPTV_ONLY) {
             item(key = "playback_basics") {
                 SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = stringResource(R.string.essential_playback_basics)) {
                     SettingsActionRow(
@@ -122,6 +124,7 @@ fun EssentialPlaybackSettingsContent(
                     )
                 }
             }
+            }
             item(key = "subtitles_audio") {
                 SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = stringResource(R.string.essential_subtitles_and_audio)) {
                     SettingsActionRow(
@@ -129,7 +132,12 @@ fun EssentialPlaybackSettingsContent(
                         subtitle = stringResource(R.string.essential_subtitle_language_subtitle),
                         value = settings?.let { subtitleLanguageLabel(it.subtitleStyle) },
                         onClick = { showSubtitleLanguageDialog = true },
-                        enabled = settings != null
+                        enabled = settings != null,
+                        modifier = if (BuildConfig.IS_IPTV_ONLY && initialFocusRequester != null) {
+                            Modifier.focusRequester(initialFocusRequester)
+                        } else {
+                            Modifier
+                        }
                     )
                     SettingsToggleRow(
                         title = stringResource(R.string.sub_use_forced_subtitles),
@@ -207,7 +215,7 @@ fun EssentialPlaybackSettingsContent(
             onDismiss = { showDecoderPriorityDialog = false }
         )
     }
-    if (showP2pConsentDialog) {
+    if (!BuildConfig.IS_IPTV_ONLY && showP2pConsentDialog) {
         P2pConsentDialog(
             onEnableP2p = {
                 viewModel.setP2pEnabled(true)

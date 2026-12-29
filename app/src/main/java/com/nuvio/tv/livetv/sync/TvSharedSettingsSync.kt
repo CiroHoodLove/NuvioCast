@@ -2,6 +2,7 @@ package com.nuvio.tv.livetv.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.LocaleCache
 import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.launcher.AppIconManager
@@ -40,19 +41,21 @@ class TvSharedSettingsSync @Inject constructor(
                 data.put(wire(ICON, "color"), JSONObject().put("t", "str").put("v", selected.name))
             }
         }
-        val saved = prefs(USENET).all
-        val config = JSONObject()
-        for (key in stores.getValue(USENET).keys) {
-            val value = saved[key] ?: if (key == "searchUserAgent" || key == "downloadUserAgent") saved["userAgent"] else null
-            if (value != null) config.put(key, value)
+        if (!BuildConfig.IS_IPTV_ONLY) {
+            val saved = prefs(USENET).all
+            val config = JSONObject()
+            for (key in stores.getValue(USENET).keys) {
+                val value = saved[key] ?: if (key == "searchUserAgent" || key == "downloadUserAgent") saved["userAgent"] else null
+                if (value != null) config.put(key, value)
+            }
+            // Some values constrain each other. A user's validated configuration is one merge unit.
+            if (config.length() > 0) data.put(USENET_WIRE, JSONObject().put("t", "str").put("v", config.toString()))
         }
-        // Some values constrain each other. A user's validated configuration is one merge unit.
-        if (config.length() > 0) data.put(USENET_WIRE, JSONObject().put("t", "str").put("v", config.toString()))
 
     }
 
     fun observeChanges(onChange: () -> Unit): AutoCloseable {
-        val registrations = stores.map { (file, keys) ->
+        val registrations = stores.filterKeys { !BuildConfig.IS_IPTV_ONLY || it != USENET }.map { (file, keys) ->
             val store = prefs(file)
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 if (key == null || key in keys || (file == USENET && key == "userAgent")) onChange()
@@ -65,6 +68,7 @@ class TvSharedSettingsSync @Inject constructor(
 
     /** Effective defaults are exported too, so restoring an untouched option resets an older custom choice. */
     internal fun sharingValues(file:String):Map<String,Any?> {
+        if (file == USENET && BuildConfig.IS_IPTV_ONLY) return emptyMap()
         val saved=prefs(file).all
         val defaults:Map<String,Any?> = when(file) {
             SEEK -> SeekThumbSettings.load(context).let {mapOf("enabled" to it.enabled,"include_4k" to it.include4k,"when" to it.whenToMake.name,"storage_mb" to it.storageMb)}
@@ -90,6 +94,7 @@ class TvSharedSettingsSync @Inject constructor(
     internal fun sharingEntries(file:String,changes:Map<String,kotlinx.serialization.json.JsonElement?>):JSONObject {
         val out=JSONObject()
         if(file==USENET) {
+            if (BuildConfig.IS_IPTV_ONLY) return out
             val config=JSONObject()
             for((key,type) in stores.getValue(USENET)) {
                 val entry=changes[key]
@@ -154,7 +159,7 @@ class TvSharedSettingsSync @Inject constructor(
             val option = AppIconOption.valueOf(name)
             val manager = icons.get()
             if (manager.state.value.selected == option) prefs(ICON).edit().putString("color", name).apply()
-            else check(manager.select(option)) { "Could not restore the launcher icon" }
+            else check(manager.select(option) || manager.state.value.selected == option) { "Could not restore the launcher icon" }
         }
     }
 
