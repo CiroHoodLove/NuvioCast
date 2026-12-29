@@ -154,6 +154,7 @@ internal object SharingCatalog {
         SharingField("live","show_import_progress","Show import progress",SharingCategory.CHANNELS,"Channels, groups & favorites",true,false,null,emptyList(),true,null,"b",false),
         SharingField("live","show_in_search","Show Live TV in search",SharingCategory.CHANNELS,"Channels, groups & favorites",true,false,null,emptyList(),true,null,"b",false),
         SharingField("live","show_now_line","Show \"now\" line",SharingCategory.CHANNELS,"Channels, groups & favorites",true,false,null,emptyList(),true,null,"b",false),
+        SharingField("live","hide_guide_button","Hide Guide button",SharingCategory.CHANNELS,"Channels, groups & favorites",true,false,null,emptyList(),true,null,"b",false),
         coreOnly(SharingField("live","show_posters","Show posters",SharingCategory.CHANNELS,"Channels, groups & favorites",true,false,null,emptyList(),true,null,"b",false)),
         SharingField("live","show_preview","Show preview",SharingCategory.CHANNELS,"Channels, groups & favorites",true,true,null,emptyList(),true,null,"b",false),
         SharingField("live","show_program_times","Show program times",SharingCategory.CHANNELS,"Channels, groups & favorites",true,false,null,emptyList(),true,null,"b",false),

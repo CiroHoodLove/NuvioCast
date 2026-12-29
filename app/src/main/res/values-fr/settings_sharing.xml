@@ -241,6 +241,7 @@
     <string name="sharing_f_live_show_import_progress">Afficher la progression de l’importation</string>
     <string name="sharing_f_live_show_in_search">Afficher Live TV dans la recherche</string>
     <string name="sharing_f_live_show_now_line">Afficher la ligne « maintenant »</string>
+    <string name="sharing_f_live_hide_guide_button">Masquer le bouton Guide</string>
     <string name="sharing_f_live_show_playlist_in_info">Afficher le nom de la playlist dans les infos</string>
     <string name="sharing_f_live_show_posters">@string/iptv_settings_show_posters</string>
     <string name="sharing_f_live_show_preview">Afficher l’aperçu</string>

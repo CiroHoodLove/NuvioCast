@@ -191,6 +191,7 @@ internal object SharingStrings {
         "live/show_import_progress" to R.string.sharing_f_live_show_import_progress,
         "live/show_in_search" to R.string.sharing_f_live_show_in_search,
         "live/show_now_line" to R.string.sharing_f_live_show_now_line,
+        "live/hide_guide_button" to R.string.sharing_f_live_hide_guide_button,
         "live/show_posters" to R.string.sharing_f_live_show_posters,
         "live/show_preview" to R.string.sharing_f_live_show_preview,
         "live/show_program_times" to R.string.sharing_f_live_show_program_times,

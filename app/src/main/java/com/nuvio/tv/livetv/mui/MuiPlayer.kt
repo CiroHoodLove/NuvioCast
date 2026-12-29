@@ -165,6 +165,7 @@ internal fun MuiPlayer(
     menuOpen: Boolean,
     barStyle: String,
     use24h: Boolean,
+    hideGuideButton: Boolean = false,
     showCommercialSkip: Boolean = false,
     autoSkipCommercials: Boolean = false,
     matchFrameRate: Boolean = false,
@@ -391,7 +392,7 @@ internal fun MuiPlayer(
     val allMatchesLabel = stringResource(R.string.mui_player_all_matches)
     remember { ModernPrefs.loadLocal(context); true }
     val showMatches = sportsChannel || (channel != null && ModernPrefs.matchesOnAllChannels)
-    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, showMatches, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup, reminded, accentColor) {
+    val actions = remember(channel?.key, isFavorite, audioLabel, pb.isPlaying, hasBackups, showMatches, sportsExpanded, allMatchesLabel, upcomingShow?.startMs, isVideo, isCatchup, reminded, accentColor, hideGuideButton) {
         buildList {
             add(BarAction("Back", Icons.Filled.ChevronLeft, null, false) { onExit(true) })
             if (isVideo) {
@@ -413,9 +414,9 @@ internal fun MuiPlayer(
             add(BarAction(audioLabel?.take(9) ?: "Languages", Icons.Filled.Headphones, null, true) {
                 if (vm.playback.audioTracks().size > 1) panel = MuiPanel.AUDIO else LiveTvNotice.show(noLangs)
             })
-            add(BarAction("Guide", Icons.Filled.Layers, null, true, qualityBefore = true) { onGuide() })
+            if (!hideGuideButton) add(BarAction("Guide", Icons.Filled.Layers, null, true, qualityBefore = true) { onGuide() })
             // Transport: 30 seconds back / play or pause / 30 seconds forward.
-            add(BarAction("Back 30 seconds", Icons.Filled.Replay30, null, false, gapBefore = true) { if (isCatchup) scrubCatchup(-30_000L) else vm.playback.seekBy(-30_000L) })
+            add(BarAction("Back 30 seconds", Icons.Filled.Replay30, null, false, gapBefore = true, qualityBefore = hideGuideButton) { if (isCatchup) scrubCatchup(-30_000L) else vm.playback.seekBy(-30_000L) })
             add(BarAction(if (pb.isPlaying) "Pause" else "Play", if (pb.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, false) { vm.playback.togglePause() })
             add(BarAction("Forward 30 seconds", Icons.Filled.Forward30, null, false) { if (isCatchup) scrubCatchup(30_000L) else vm.playback.seekBy(30_000L) })
             if (hasBackups) add(BarAction("Backup feeds", Icons.Filled.SwapHoriz, null, false) { sheet = PlayerSheet.BACKUPS })
@@ -454,6 +455,9 @@ internal fun MuiPlayer(
         }
     }
     val sportsActionIndex = remember(actions) { actions.indexOfFirst { it.isSports } }
+    LaunchedEffect(actions.size) {
+        if (option >= actions.size) option = (actions.size - 1).coerceAtLeast(-1)
+    }
     LaunchedEffect(channel?.key, showMatches) {
         if (!showMatches && sportsExpanded) {
             sportsExpanded = false

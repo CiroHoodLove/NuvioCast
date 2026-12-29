@@ -260,6 +260,7 @@
     <string name="sharing_f_live_show_import_progress">Show import progress</string>
     <string name="sharing_f_live_show_in_search">Show Live TV in search</string>
     <string name="sharing_f_live_show_now_line">Show \"now\" line</string>
+    <string name="sharing_f_live_hide_guide_button">Hide Guide button</string>
     <string name="sharing_f_live_show_playlist_in_info">Show playlist name in info</string>
     <string name="sharing_f_live_show_posters">@string/iptv_settings_show_posters</string>
     <string name="sharing_f_live_show_preview">Show preview</string>

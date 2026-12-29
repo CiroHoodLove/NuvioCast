@@ -212,6 +212,7 @@ class LiveTvPreferences @Inject internal constructor(
         val developerTools = booleanPreferencesKey("developer_tools")
         val browseByChannelName = booleanPreferencesKey("browse_by_channel_name")
         val showNowLine = booleanPreferencesKey("show_now_line")
+        val hideGuideButton = booleanPreferencesKey("hide_guide_button")
         val modernInterface = booleanPreferencesKey("modern_interface")
         val modernMotion = stringPreferencesKey("modern_motion")
         val modernCardGradient = booleanPreferencesKey("modern_card_gradient")
@@ -859,6 +860,7 @@ class LiveTvPreferences @Inject internal constructor(
             developerTools = p[Keys.developerTools] ?: d.developerTools,
             browseByChannelName = p[Keys.browseByChannelName] ?: d.browseByChannelName,
             showNowLine = p[Keys.showNowLine] ?: d.showNowLine,
+            hideGuideButton = p[Keys.hideGuideButton] ?: d.hideGuideButton,
             modernInterface = p[Keys.modernInterface] ?: d.modernInterface,
             modernMotion = p[Keys.modernMotion] ?: d.modernMotion,
             modernCardGradient = p[Keys.modernCardGradient] ?: d.modernCardGradient,
@@ -1288,6 +1290,7 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.developerTools] = s.developerTools
         p[Keys.browseByChannelName] = s.browseByChannelName
         p[Keys.showNowLine] = s.showNowLine
+        p[Keys.hideGuideButton] = s.hideGuideButton
         p[Keys.modernInterface] = s.modernInterface
         p[Keys.modernMotion] = s.modernMotion
         p[Keys.modernCardGradient] = s.modernCardGradient

@@ -699,6 +699,8 @@ data class LiveTvSettings(
     val browseByChannelName: Boolean = true,
     /** The vertical line marking the current time in the guide. */
     val showNowLine: Boolean = true,
+    /** Hide the Guide tab pill in Channels and the Guide action on the player bar. */
+    val hideGuideButton: Boolean = false,
     /** Modern Interface: the flat charcoal look (neutral grays, rounder cards) in the guide and the Sports hub. */
     val modernInterface: Boolean = false,
     /** Modern Interface motion: "smooth" (focus scale and fades), "light" (fades only) or "off". */

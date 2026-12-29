@@ -237,6 +237,23 @@ internal fun MuiLiveTvScreen(
     // The channel the full-screen player shows: a live channel from the list, or the video now playing
     // (a highlight, which is not in the list). The list itself keeps `playing` (null for a video).
     val playerChannel = playing ?: vm.playback.playingChannel
+    val effectiveTab = if (settings.hideGuideButton) 0 else tab
+    LaunchedEffect(settings.hideGuideButton, tab) {
+        if (settings.hideGuideButton && tab != 0) {
+            tab = 0
+            guideMenu = null
+            if (!full && channelMenu == null && groupMenu == null && pinFor == null &&
+                !searchOpen && !displayOpen && !toolsOpen
+            ) {
+                if (playing != null) {
+                    focusKey = playing.key
+                    focusTick++
+                } else {
+                    groupRestoreTick++
+                }
+            }
+        }
+    }
     var previewRect by remember { mutableStateOf<Rect?>(null) }
     var rootPos by remember { mutableStateOf(Offset.Zero) }
 
@@ -379,7 +396,7 @@ internal fun MuiLiveTvScreen(
             } else if (!full) {
                 MuiBrowse(
                     vm = vm, ui = ui, programs = programs, now = now, use24h = settings.use24HourClock,
-                    favorites = user.favorites, playing = playing, videoHeight = pb.videoHeight, tab = tab,
+                    favorites = user.favorites, playing = playing, videoHeight = pb.videoHeight, tab = effectiveTab,
                     qualities = if (settings.showQualityBadges) user.channelQuality else emptyMap(),
                     guessQuality = settings.showQualityBadges,
                     followKey = channelMenu?.key,
@@ -389,6 +406,7 @@ internal fun MuiLiveTvScreen(
                     markPlayingChannel = settings.markPlayingChannel,
                     showProgramTimes = settings.showProgramTimes,
                     showNowLine = settings.showNowLine,
+                    hideGuideButton = settings.hideGuideButton,
                     channelState = channelState, groupState = groupState, reserveNavPill = reserveNavPill,
                     keepPosition = keepListPosition,
                     focusKey = focusKey, onFocusKeyUsed = { focusKey = null },
@@ -399,7 +417,7 @@ internal fun MuiLiveTvScreen(
                     focusTick = focusTick,
                     onGuideMenu = { ch, p -> guideMenu = ch to p },
                     onChannelFocus = { lastChannel = it },
-                    onTab = { tab = it },
+                    onTab = { tab = if (settings.hideGuideButton) 0 else it },
                     onSearch = { searchOpen = true },
                     onTools = { toolsOpen = true },
                     onFocusRestored = { focusKey = null },
@@ -431,7 +449,7 @@ internal fun MuiLiveTvScreen(
             val sd = LocalDensity.current
             val videoModifier = when {
                 full -> Modifier.fillMaxSize()
-                tab == 0 && r != null -> Modifier
+                effectiveTab == 0 && r != null -> Modifier
                     .offset { IntOffset((r.left - rootPos.x).roundToInt(), (r.top - rootPos.y).roundToInt()) }
                     .size(with(sd) { r.width.toDp() }, with(sd) { r.height.toDp() })
                     .clip(RoundedCornerShape(14.dp))
@@ -444,7 +462,7 @@ internal fun MuiLiveTvScreen(
                 useSurfaceView = true,
                 modifier = videoModifier,
                 // The mini player has rounded corners like the panel around it; full screen is square.
-                cornerRadiusPx = if (!full && tab == 0 && r != null) with(sd) { 14.dp.toPx() } else 0f,
+                cornerRadiusPx = if (!full && effectiveTab == 0 && r != null) with(sd) { 14.dp.toPx() } else 0f,
                 onAttached = { vm.playback.onSurfaceAttached() },
                 aspectMode = if (full) aspectModeOf(settings.aspectMode) else null,
                 pictureShape = com.nuvio.tv.livetv.player.PictureShape.of(pb.channelKey?.let { shapes[it] }),
@@ -456,6 +474,7 @@ internal fun MuiLiveTvScreen(
                     isFavorite = playing?.key in user.favorites,
                     menuOpen = channelMenu != null,
                     barStyle = settings.modernFullBar, use24h = settings.use24HourClock,
+                    hideGuideButton = settings.hideGuideButton,
                     onExit = { viaBack -> exitFull(viaBack) },
                     onGuide = { full = false; tab = 1 },
                     onOptions = { channelMenu = it },
@@ -544,6 +563,7 @@ private fun MuiBrowse(
     markPlayingChannel: Boolean = false,
     showProgramTimes: Boolean = false,
     showNowLine: Boolean = true,
+    hideGuideButton: Boolean = false,
     tab: Int,
     channelState: LazyListState,
     groupState: LazyListState,
@@ -576,6 +596,8 @@ private fun MuiBrowse(
     val groupReq = remember { FocusRequester() }
     val tabReq0 = remember { FocusRequester() }
     val tabReq1 = remember { FocusRequester() }
+    var guidePillFocused by remember { mutableStateOf(false) }
+    val hideGuideNow by rememberUpdatedState(hideGuideButton)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val k = LocalMuiK.current
@@ -705,7 +727,7 @@ private fun MuiBrowse(
             arrival = false
             withFrameNanos { }
             withFrameNanos { }
-            grab(channelReq, groupReq, if (tab == 1) tabReq1 else tabReq0)
+            grab(channelReq, groupReq, if (!hideGuideButton && tab == 1) tabReq1 else tabReq0)
         } else if (ui.channels.isNotEmpty() || !ui.hasSources) {
             if (!groupCentered) return@LaunchedEffect
             grab(groupReq, tabReq0)
@@ -726,6 +748,13 @@ private fun MuiBrowse(
             if (idx >= 0 && groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
             delay(40)
             grab(groupReq, tabReq0)
+        }
+    }
+    LaunchedEffect(hideGuideButton) {
+        if (hideGuideButton && guidePillFocused) {
+            guidePillFocused = false
+            withFrameNanos { }
+            grab(tabReq0, groupReq, channelReq)
         }
     }
 
@@ -795,7 +824,7 @@ private fun MuiBrowse(
         Row(
             // The floating navigation pill sits in the top-left corner: the tabs start after its measured edge.
             Modifier.fillMaxWidth().height(50.dp).muiNavPillInset(reserveNavPill, MuiMargin)
-                .focusProperties { enter = { if (tab == 1) tabReq1 else tabReq0 } }
+                .focusProperties { enter = { if (!hideGuideButton && tab == 1) tabReq1 else tabReq0 } }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -812,8 +841,17 @@ private fun MuiBrowse(
                 } else false
             }
             MuiPill(stringResource(R.string.mui_channels), selected = tab == 0, requester = tabReq0, vector = Icons.Filled.Tv, modifier = downToList, onClick = { onTab(0) })
-            Spacer(Modifier.width(10.dp))
-            MuiPill(stringResource(R.string.mui_guide), selected = tab == 1, requester = tabReq1, vector = Icons.Filled.CalendarMonth, modifier = downToList, onClick = { onTab(1) })
+            if (!hideGuideButton) {
+                Spacer(Modifier.width(10.dp))
+                MuiPill(
+                    stringResource(R.string.mui_guide),
+                    selected = tab == 1,
+                    requester = tabReq1,
+                    vector = Icons.Filled.CalendarMonth,
+                    modifier = downToList.onFocusChanged { if (it.hasFocus || !hideGuideNow) guidePillFocused = it.hasFocus },
+                    onClick = { onTab(1) },
+                )
+            }
             Spacer(Modifier.weight(1f))
             MuiRoundButton(Icons.Filled.Tune, size = 44.dp, onClick = onTools)
             Spacer(Modifier.width(18.dp))
@@ -911,7 +949,7 @@ private fun MuiBrowse(
                             // instead of jumping to the tabs or to some category.
                             modifier = Modifier.focusProperties {
                                 if (i == 0) {
-                                    up = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) (if (tab == 1) tabReq1 else tabReq0)
+                                    up = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) (if (!hideGuideButton && tab == 1) tabReq1 else tabReq0)
                                     else FocusRequester.Cancel
                                 }
                                 if (i == ui.channels.lastIndex) down = FocusRequester.Cancel
