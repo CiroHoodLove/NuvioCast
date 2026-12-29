@@ -277,9 +277,10 @@ fun SportsSettingsContent(
                         leadingIcon = Icons.Default.Notifications,
                         onClick = { dialog = "remind" }
                     )
+                    val appName = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) "Mistral" else "Nuvio"
                     SettingsToggleRow(
                         "Switch to the Game Automatically",
-                        "When a reminder goes off, Nuvio switches to the game a minute before it starts (with 10 seconds to cancel). Only while Nuvio is open. Each game's own choice on its page comes first",
+                        "When a reminder goes off, $appName switches to the game a minute before it starts (with 10 seconds to cancel). Only while $appName is open. Each game's own choice on its page comes first",
                         s.autoSwitch,
                         { update { it.copy(autoSwitch = !it.autoSwitch) } }
                     )

@@ -333,28 +333,34 @@ private fun AuthQrLoginPane(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = if (isSignedIn) {
-                stringResource(R.string.auth_qr_synced_data)
-            } else if (useEmailLogin) {
-                stringResource(R.string.auth_email_instruction)
-            } else {
-                stringResource(R.string.auth_qr_scan_instruction)
-            },
-            style = MaterialTheme.typography.bodyLarge.copy(
-                color = AuthTextSecondary,
-                fontSize = 15.sp,
-                lineHeight = 21.sp
-            ),
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(28.dp))
+        val instructionText = if (isSignedIn) {
+            if (BuildConfig.IS_IPTV_ONLY && !isOnboardingMode) null
+            else stringResource(R.string.auth_qr_synced_data)
+        } else if (useEmailLogin) {
+            stringResource(R.string.auth_email_instruction)
+        } else {
+            stringResource(R.string.auth_qr_scan_instruction)
+        }
+        if (instructionText != null) {
+            Text(
+                text = instructionText,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = AuthTextSecondary,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp
+                ),
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+        }
 
         if (isSignedIn && !isOnboardingMode) {
-            AccountConnectedStatsStrip(
-                stats = uiState.connectedStats,
-                isLoading = uiState.isStatsLoading
-            )
+            if (!BuildConfig.IS_IPTV_ONLY) {
+                AccountConnectedStatsStrip(
+                    stats = uiState.connectedStats,
+                    isLoading = uiState.isStatsLoading
+                )
+            }
         } else if (isSignedIn && isOnboardingMode) {
             StatusPill(
                 text = stringResource(R.string.auth_qr_finishing),

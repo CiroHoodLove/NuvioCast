@@ -465,10 +465,12 @@ internal fun MuiChannelOptions(
                     val show = vm.currentProgram(channel.key, nowMs)?.takeIf { !com.nuvio.tv.livetv.data.LiveTvRepository.isPlaceholderTitle(it.title) } ?: upcoming
                     add(MuiItem(stringResource(R.string.mui7_program_info), hint = show?.title, icon = Icons.Filled.Info) { sheet = ChannelSheet.INFO })
                     if (show != null) {
-                        add(MuiItem(stringResource(R.string.mui7_find_nuvio), hint = show.title, icon = Icons.Filled.Search) {
-                            onClose()
-                            vm.findInNuvio(show, channel, onTitle = onOpenNuvioTitle, onSearch = onFindInNuvio)
-                        })
+                        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                            add(MuiItem(stringResource(R.string.mui7_find_nuvio), hint = show.title, icon = Icons.Filled.Search) {
+                                onClose()
+                                vm.findInNuvio(show, channel, onTitle = onOpenNuvioTitle, onSearch = onFindInNuvio)
+                            })
+                        }
                         val series = vm.isSeries(channel, show)
                         add(MuiItem(stringResource(if (series) R.string.mui7_stop_series else R.string.mui7_record_series), hint = show.title, icon = Icons.Filled.Subscriptions) {
                             LiveTvNotice.show(vm.toggleSeries(channel, show)); onClose()

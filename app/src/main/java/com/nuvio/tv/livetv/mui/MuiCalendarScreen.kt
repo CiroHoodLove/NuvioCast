@@ -910,7 +910,7 @@ fun MuiCalendarScreen(
                     add(MuiMenuAction("Open in Sports", null, Icons.Default.Tv) { close(); page(e) })
                     return@buildList
                 }
-                if (e.kind == CalendarKind.EPISODE && e.videoId != null && calendarWhenOf(e, zone) <= now) {
+                if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && e.kind == CalendarKind.EPISODE && e.videoId != null && calendarWhenOf(e, zone) <= now) {
                     add(MuiMenuAction("Find in Nuvio", "Find sources for this episode", Icons.Default.Search) {
                         close()
                         onFindSources(e)

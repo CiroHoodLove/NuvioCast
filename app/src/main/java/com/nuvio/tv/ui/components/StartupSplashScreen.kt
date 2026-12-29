@@ -108,16 +108,27 @@ fun StartupSplashScreen(
             verticalArrangement = Arrangement.Center
         ) {
             // Live TV fork: NuvioCast logo (in the theme's colors) and what the app does.
+            val resolvedWordmarkRes = brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource
             BrandWordmark(
                 modifier = Modifier.height(48.dp),
-                contentDescription = com.nuvio.tv.livetv.branding.LiveTvBranding.APP_NAME,
-                drawableOverride = com.nuvio.tv.livetv.branding.LiveTvBranding.castWordmark(
-                    brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource
-                )
+                contentDescription = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                    stringResource(R.string.app_name)
+                } else {
+                    com.nuvio.tv.livetv.branding.LiveTvBranding.APP_NAME
+                },
+                drawableOverride = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                    resolvedWordmarkRes
+                } else {
+                    com.nuvio.tv.livetv.branding.LiveTvBranding.castWordmark(resolvedWordmarkRes)
+                }
             )
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(14.dp))
             androidx.tv.material3.Text(
-                text = com.nuvio.tv.livetv.branding.LiveTvBranding.TAGLINE,
+                text = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                    "Live TV · Sports · On Demand"
+                } else {
+                    com.nuvio.tv.livetv.branding.LiveTvBranding.TAGLINE
+                },
                 color = Color(0xFFC8CDD7).copy(alpha = 0.85f),
                 fontSize = 16.sp
             )

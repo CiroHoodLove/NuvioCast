@@ -120,7 +120,9 @@ internal fun MuiProgramInfoDialog(
                 if (!series) MuiPill("Record new episodes only", selected = false, off = Mui.Raised, vector = Icons.Filled.Subscriptions, height = 46.dp,
                     onClick = { LiveTvNotice.show(vm.toggleSeries(channel, program, newOnly = true)); onCloseAll() })
             }
-            MuiPill("Find & stream in Nuvio", selected = false, off = Mui.Raised, vector = Icons.Filled.Search, height = 46.dp, onClick = { onCloseAll(); onFindInNuvio(program) })
+            if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                MuiPill("Find & stream in Nuvio", selected = false, off = Mui.Raised, vector = Icons.Filled.Search, height = 46.dp, onClick = { onCloseAll(); onFindInNuvio(program) })
+            }
             MuiPill("Close", selected = false, requester = if (past && channel.catchup == null) first else null, off = Mui.Raised, vector = Icons.Filled.Check, height = 46.dp, onClick = onBack)
         }
     }

@@ -171,18 +171,27 @@ object AddFromPhoneServer {
         val macInvalid: String
     ) {
         companion object {
+            private fun iptvBrand(value: String, brand: String): String =
+                if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) value
+                else value.replace("NuvioCast", brand).replace("Nuvio", brand)
+
             fun from(resources: Resources, tvName: String): Texts {
                 val configuration = resources.configuration
                 val languageTag = configuration.locales.takeIf { !it.isEmpty }
                     ?.get(0)?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "en"
+                val brand = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                    resources.getString(R.string.app_name)
+                } else {
+                    resources.getString(R.string.iptv_phone_brand_name)
+                }
                 return Texts(
                     languageTag = languageTag,
                     isRtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL,
-                    title = resources.getString(R.string.iptv_phone_title),
-                    brandName = resources.getString(R.string.iptv_phone_brand_name),
+                    title = iptvBrand(resources.getString(R.string.iptv_phone_title), brand),
+                    brandName = brand,
                     connectedTo = resources.getString(R.string.iptv_phone_connected_to, tvName),
-                    heading = resources.getString(R.string.iptv_phone_heading),
-                    instructions = resources.getString(R.string.iptv_phone_instructions),
+                    heading = iptvBrand(resources.getString(R.string.iptv_phone_heading), brand),
+                    instructions = iptvBrand(resources.getString(R.string.iptv_phone_instructions), brand),
                     whatToAdd = resources.getString(R.string.iptv_phone_what_to_add),
                     m3uTab = resources.getString(R.string.iptv_phone_m3u_tab),
                     xtreamTab = resources.getString(R.string.iptv_phone_xtream_tab),
@@ -204,7 +213,7 @@ object AddFromPhoneServer {
                     includeVod = resources.getString(R.string.iptv_phone_include_vod),
                     epgLabel = resources.getString(R.string.iptv_phone_epg_label),
                     send = resources.getString(R.string.iptv_phone_send),
-                    networkNote = resources.getString(R.string.iptv_phone_network_note),
+                    networkNote = iptvBrand(resources.getString(R.string.iptv_phone_network_note), brand),
                     guidePlaceholder = resources.getString(R.string.iptv_phone_guide_placeholder),
                     sending = resources.getString(R.string.iptv_phone_sending),
                     unreachable = resources.getString(R.string.iptv_phone_unreachable),

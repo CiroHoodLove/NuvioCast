@@ -545,12 +545,14 @@ private fun OverlayModeContent(
             )
             Spacer(Modifier.height(14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MenuItem("Find & stream in Nuvio", Modifier.focusRequester(first)) {
+                val showFindInNuvio = !com.nuvio.tv.BuildConfig.IS_IPTV_ONLY
+                if (showFindInNuvio) MenuItem("Find & stream in Nuvio", Modifier.focusRequester(first)) {
                     futurePrompt = null
                     onFindInNuvio(p, ch)
                 }
                 MenuItem(
-                    if (user.reminders.any { it.channelKey == ch.key && it.startMs == p.startMs }) "Cancel reminder" else "Remind me"
+                    if (user.reminders.any { it.channelKey == ch.key && it.startMs == p.startMs }) "Cancel reminder" else "Remind me",
+                    if (!showFindInNuvio) Modifier.focusRequester(first) else Modifier
                 ) {
                     viewModel.toggleReminder(ch, p)
                     futurePrompt = null

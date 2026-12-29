@@ -41,29 +41,38 @@ object BackupPhoneServer {
         val networkNote: String,
     ) {
         companion object {
+            private fun iptvBrand(value: String, brand: String): String =
+                if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) value
+                else value.replace("NuvioCast", brand).replace("Nuvio", brand)
+
             fun from(resources: Resources, tvName: String): Texts {
                 val configuration = resources.configuration
                 val languageTag = configuration.locales.takeIf { !it.isEmpty }
                     ?.get(0)?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "en"
+                val brand = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                    resources.getString(R.string.app_name)
+                } else {
+                    resources.getString(R.string.iptv_phone_brand_name)
+                }
                 return Texts(
                     languageTag = languageTag,
                     isRtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL,
-                    title = resources.getString(R.string.iptv_backup_phone_title),
-                    brandName = resources.getString(R.string.iptv_phone_brand_name),
+                    title = iptvBrand(resources.getString(R.string.iptv_backup_phone_title), brand),
+                    brandName = brand,
                     connectedTo = resources.getString(R.string.iptv_phone_connected_to, tvName),
                     saveHeading = resources.getString(R.string.iptv_backup_phone_save_heading),
-                    saveText = resources.getString(R.string.iptv_backup_phone_save_text),
+                    saveText = iptvBrand(resources.getString(R.string.iptv_backup_phone_save_text), brand),
                     saveButton = resources.getString(R.string.iptv_backup_phone_save_button),
                     restoreHeading = resources.getString(R.string.iptv_backup_phone_restore_heading),
-                    restoreText = resources.getString(R.string.iptv_backup_phone_restore_text),
+                    restoreText = iptvBrand(resources.getString(R.string.iptv_backup_phone_restore_text), brand),
                     chooseFile = resources.getString(R.string.iptv_backup_phone_choose_file),
                     restoreButton = resources.getString(R.string.iptv_backup_phone_restore_button),
                     sending = resources.getString(R.string.iptv_phone_sending),
                     unreachable = resources.getString(R.string.iptv_phone_unreachable),
                     notFound = resources.getString(R.string.iptv_phone_not_found),
                     notBackup = resources.getString(R.string.iptv_backup_not_a_backup),
-                    privacyNote = resources.getString(R.string.iptv_backup_private_note),
-                    networkNote = resources.getString(R.string.iptv_phone_network_note),
+                    privacyNote = iptvBrand(resources.getString(R.string.iptv_backup_private_note), brand),
+                    networkNote = iptvBrand(resources.getString(R.string.iptv_phone_network_note), brand),
                 )
             }
         }

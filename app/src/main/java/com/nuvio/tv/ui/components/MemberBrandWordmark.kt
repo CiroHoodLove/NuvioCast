@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.domain.model.MemberTier
 import com.nuvio.tv.ui.membership.Membership
 import kotlin.math.abs
@@ -79,8 +80,6 @@ fun MemberBrandWordmark(
     contentDescription: String? = null,
     drawableOverride: Int? = null
 ) {
-    val access = Membership.access
-
     Row(
         modifier = modifier.height(height),
         verticalAlignment = Alignment.CenterVertically
@@ -98,11 +97,13 @@ fun MemberBrandWordmark(
             )
         }
 
-        access.tier?.let { tier ->
-            LocalMemberSuffix(
-                tier = tier,
-                height = height
-            )
+        if (!BuildConfig.IS_IPTV_ONLY) {
+            Membership.access.tier?.let { tier ->
+                LocalMemberSuffix(
+                    tier = tier,
+                    height = height
+                )
+            }
         }
     }
 }
