@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.screens.addon.QrCodeOverlay
 
@@ -62,8 +63,14 @@ fun LayoutSettingsContent(
         focusedPosterHasOptions = uiState.focusedPosterHasOptions()
     )
     val jump = LocalSettingsSearchJump.current
+    val initialSection = if (BuildConfig.IS_IPTV_ONLY) {
+        jump?.destination?.section?.takeIf { name -> sections.any { it.name == name } }
+            ?: sections.firstOrNull()?.name
+    } else {
+        jump?.destination?.section ?: LayoutSection.HOME_LAYOUT.name.takeIf { essentialMode }
+    }
     var expandedSections by rememberSaveable(essentialMode, jump?.destination?.section) {
-        mutableStateOf(listOfNotNull(jump?.destination?.section ?: LayoutSection.HOME_LAYOUT.name.takeIf { essentialMode }))
+        mutableStateOf(listOfNotNull(initialSection))
     }
     val customPosterQrFocusRequester = remember { FocusRequester() }
     val streamBadgeQrFocusRequester = remember { FocusRequester() }

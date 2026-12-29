@@ -230,7 +230,42 @@ object BackupPhoneServer {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
-    private fun page(token: String, texts: Texts, accent: String): String = """<!doctype html>
+    private fun page(token: String, texts: Texts, accent: String): String =
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            """<!doctype html>
+<html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(texts.title)}</title>
+<style>${AddFromPhoneServer.iptvPhoneSharedCss(accent)}</style></head><body><main>
+<div class="top-center">
+${AddFromPhoneServer.iptvWordmarkSvg(texts.brandName)}
+<div class="chip"><span class="dot"></span><span>${esc(texts.connectedTo)}</span></div>
+</div>
+<div class="card"><h2>${esc(texts.saveHeading)}</h2><p class="sub">${esc(texts.saveText)}</p>
+<a class="btn" href="/${esc(token)}/backup" download>${esc(texts.saveButton)}</a></div>
+<div class="card"><h2>${esc(texts.restoreHeading)}</h2><p class="sub">${esc(texts.restoreText)}</p>
+<input id="file" type="file" accept=".${LiveTvBackupFile.EXTENSION},application/json,application/octet-stream">
+<button class="btn alt" type="button" id="pick">${esc(texts.chooseFile)}</button>
+<div id="fname"></div>
+<button class="btn" type="button" id="send" disabled>${esc(texts.restoreButton)}</button>
+<div id="msg" role="status"></div></div>
+<p class="note">${esc(texts.privacyNote)}</p>
+<p class="note">${esc(texts.networkNote)}</p>
+</main>
+<script>
+var labels={sending:${quote(texts.sending)},unreachable:${quote(texts.unreachable)}};
+var file=document.getElementById('file'),send=document.getElementById('send');
+function msg(t,c){var m=document.getElementById('msg');m.textContent=t;m.className=c}
+document.getElementById('pick').onclick=function(){file.click()};
+file.onchange=function(){var f=file.files[0];document.getElementById('fname').textContent=f?f.name:'';send.disabled=!f;msg('','')};
+send.onclick=function(){var f=file.files[0];if(!f)return;send.disabled=true;msg(labels.sending,'');
+f.arrayBuffer().then(function(b){return fetch(location.pathname.replace(/\/$/,'')+'/restore',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:b})})
+.then(function(r){return r.json()}).then(function(j){msg(j.message,j.ok?'ok':'bad')})
+.catch(function(){msg(labels.unreachable,'bad')})
+.finally(function(){send.disabled=!file.files[0]})};
+</script>
+</body></html>"""
+        } else {
+            """<!doctype html>
 <html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(texts.title)}</title>
 <style>
@@ -282,4 +317,5 @@ f.arrayBuffer().then(function(b){return fetch(location.pathname.replace(/\/$/,''
 .finally(function(){send.disabled=!file.files[0]})};
 </script>
 </body></html>"""
+        }
 }

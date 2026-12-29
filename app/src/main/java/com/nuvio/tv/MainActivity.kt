@@ -1073,12 +1073,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
                     val modernSidebarBlurEnabled =
-                        mainUiPrefs.modernSidebarBlurPref &&
-                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
-                            (!BuildConfig.IS_IPTV_ONLY || (
-                                !com.nuvio.tv.livetv.data.DevicePerformancePrefs.isLowHeap(context) &&
-                                    !com.nuvio.tv.livetv.data.PerformanceModeController.prioritized
-                                ))
+                        !BuildConfig.IS_IPTV_ONLY &&
+                            mainUiPrefs.modernSidebarBlurPref &&
+                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
                     // Live TV fork: "Open the App On": that page is the first screen, in place of
@@ -2605,7 +2602,7 @@ private fun ModernSidebarScaffold(
         animationSpec = tween(durationMillis = if (isSidebarExpanded) 280 else 200, easing = animationEasing),
         label = "sidebarSurfaceAlpha"
     )
-    val shouldApplySidebarHaze = showSidebar && modernSidebarBlurEnabled
+    val shouldApplySidebarHaze = !BuildConfig.IS_IPTV_ONLY && showSidebar && modernSidebarBlurEnabled
     val sidebarTransition = updateTransition(
         targetState = isSidebarExpanded,
         label = "sidebarTransition"
@@ -2631,9 +2628,23 @@ private fun ModernSidebarScaffold(
     val sidebarShowExpandedPanel by remember { derivedStateOf { sidebarExpandProgress > 0.01f } }
     val sidebarShowCollapsedPill by remember { derivedStateOf { sidebarExpandProgress < 0.98f } }
     if (BuildConfig.IS_IPTV_ONLY) {
-        androidx.compose.runtime.DisposableEffect(showSidebar) {
+        val sidebarInsetMaxPx = with(LocalDensity.current) { openSidebarWidth.toPx() }
+        LaunchedEffect(showSidebar, sidebarInsetMaxPx) {
+            if (!showSidebar) {
+                com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = 0
+                return@LaunchedEffect
+            }
+            androidx.compose.runtime.snapshotFlow {
+                (sidebarInsetMaxPx * sidebarExpandProgress).roundToInt().coerceAtLeast(0)
+            }.collect { insetPx ->
+                if (com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue != insetPx) {
+                    com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = insetPx
+                }
+            }
+        }
+        androidx.compose.runtime.DisposableEffect(Unit) {
             onDispose {
-                if (!showSidebar) com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = 0
+                com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = 0
             }
         }
     }
@@ -2720,27 +2731,6 @@ private fun ModernSidebarScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (BuildConfig.IS_IPTV_ONLY && showSidebar) {
-                        Modifier.layout { measurable, constraints ->
-                            val insetPx = (openSidebarWidth.toPx() * sidebarExpandProgress).roundToInt().coerceAtLeast(0)
-                            if (com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue != insetPx) {
-                                com.nuvio.tv.livetv.mui.NavChrome.sidebarInsetPx.intValue = insetPx
-                            }
-                            val childConstraints = if (constraints.hasBoundedWidth) {
-                                constraints.copy(
-                                    minWidth = (constraints.minWidth - insetPx).coerceAtLeast(0),
-                                    maxWidth = (constraints.maxWidth - insetPx).coerceAtLeast(0)
-                                )
-                            } else constraints
-                            val placeable = measurable.measure(childConstraints)
-                            val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width + insetPx
-                            layout(width, placeable.height) {
-                                placeable.placeRelative(insetPx, 0)
-                            }
-                        }
-                    } else Modifier
-                )
                 .then(
                     // Recording the whole screen for the blur is only needed while something that
                     // blurs can be on screen: the pill, or the open panel when the pill is off.
@@ -3074,7 +3064,7 @@ private fun CollapsedSidebarPill(
                 .height(NuvioTheme.sizes.player.control)
                 .clip(pillShape)
                 .then(
-                    if (blurEnabled && hazeState != null) {
+                    if (!BuildConfig.IS_IPTV_ONLY && blurEnabled && hazeState != null) {
                         Modifier.hazeEffect(state = hazeState) {
                             blurRadius = 24.dp
                             inputScale = HazeInputScale.Fixed(0.66f)

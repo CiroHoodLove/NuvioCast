@@ -42,6 +42,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
@@ -227,7 +228,7 @@ internal fun LayoutSidebarSection(
         onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarEnabled(!uiState.modernSidebarEnabled)) }
     )
     if (uiState.modernSidebarEnabled) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        if (!BuildConfig.IS_IPTV_ONLY && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             SettingsToggleRow(
                 title = stringResource(R.string.layout_modern_sidebar_blur),
                 subtitle = stringResource(R.string.layout_modern_sidebar_blur_sub),
@@ -249,11 +250,13 @@ internal fun LayoutSidebarSection(
             onToggle = { onEvent(LayoutSettingsEvent.SetSidebarCollapsed(!uiState.sidebarCollapsedByDefault)) }
         )
     }
-    DiscoverLocationRow(
-        selectedLocation = uiState.discoverLocation,
-        rememberedLocation = uiState.lastNonOffDiscoverLocation,
-        onLocationSelected = { location -> onEvent(LayoutSettingsEvent.SetDiscoverLocation(location)) }
-    )
+    if (!BuildConfig.IS_IPTV_ONLY) {
+        DiscoverLocationRow(
+            selectedLocation = uiState.discoverLocation,
+            rememberedLocation = uiState.lastNonOffDiscoverLocation,
+            onLocationSelected = { location -> onEvent(LayoutSettingsEvent.SetDiscoverLocation(location)) }
+        )
+    }
     SettingsToggleRow(
         title = stringResource(R.string.layout_hide_calendar),
         subtitle = stringResource(R.string.layout_hide_calendar_sub),

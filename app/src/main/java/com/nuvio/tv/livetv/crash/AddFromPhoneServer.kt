@@ -762,8 +762,93 @@ object AddFromPhoneServer {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
+    /** Relative-luminance contrast foreground for Mistral phone pages (crisp on white, red, purple, blue). */
+    internal fun iptvAccentForeground(accent: String): String {
+        val hex = accent.removePrefix("#").trim()
+        if (hex.length != 6) return "#0B0B10"
+        val r = hex.substring(0, 2).toIntOrNull(16) ?: return "#0B0B10"
+        val g = hex.substring(2, 4).toIntOrNull(16) ?: return "#0B0B10"
+        val b = hex.substring(4, 6).toIntOrNull(16) ?: return "#0B0B10"
+        val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+        return if (lum > 0.56) "#0B0B10" else "#FFFFFF"
+    }
+
+    /** Transparent inline SVG wordmark (CSP-safe under default-src 'none', zero network requests). */
+    internal fun iptvWordmarkSvg(brandName: String): String =
+        """<svg class="wordmark" width="132" height="28" viewBox="0 0 132 28" role="img" aria-label="${esc(brandName)}" xmlns="http://www.w3.org/2000/svg">""" +
+            """<rect x="0" y="6" width="4" height="16" rx="2" fill="var(--accent)"/>""" +
+            """<text x="12" y="21" fill="#F5F7F8" font-family="-apple-system,Roboto,Segoe UI,sans-serif" font-size="20" font-weight="700" letter-spacing="0.4">${esc(brandName)}</text>""" +
+            """</svg>"""
+
+    /** One shared dark visual system for all four Mistral phone LAN pages (no external fonts/CDN). */
+    internal fun iptvPhoneSharedCss(accent: String, wide: Boolean = false): String = """
+:root{--accent:${esc(accent)};--accent-fg:${iptvAccentForeground(accent)};--bg:#000;--card:#1C1C1E;--field:#262629;--border:#2C2C30;--field-border:#3A3A3F;--text:#F5F7F8;--muted:#9A9AA3;--danger:#E5534B;--ok:#3FB950}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:${if (wide) "640px" else "460px"};margin:0 auto;padding:24px 18px 36px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top-center{display:flex;flex-direction:column;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.wordmark{display:block;height:28px;width:auto;background:transparent}
+.logo{display:block;max-width:210px;max-height:44px;width:auto;height:auto;background:transparent;border:0}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-size:14px;color:var(--text)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+h1{margin:0 0 4px;font-size:23px;line-height:1.2;font-weight:700}
+h2{margin:0;font-size:19px;font-weight:700}
+.sub{margin:0;font-size:15px;color:var(--muted);line-height:1.45}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.card.center{align-items:center;text-align:center}
+.seg{position:absolute;opacity:0;pointer-events:none}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:4px}
+.tabs label{min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:15px;color:var(--muted);cursor:pointer;text-align:center;padding:4px}
+#k-m3u:checked~.tabs label[for=k-m3u],#k-xtream:checked~.tabs label[for=k-xtream],#k-stalker:checked~.tabs label[for=k-stalker],#k-epg:checked~.tabs label[for=k-epg]{background:var(--accent);color:var(--accent-fg);font-weight:700}
+[data-for]{display:none!important}
+#k-m3u:checked~form [data-for~="m3u"],#k-xtream:checked~form [data-for~="xtream"],#k-stalker:checked~form [data-for~="stalker"],#k-epg:checked~form [data-for~="epg"]{display:flex!important}
+form{display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+label.fl{font-size:15px;color:var(--muted)}
+input:not([type]),input[type=text],input[type=url],input[type=password],input[type=file]{min-height:52px;background:var(--field);border:1px solid var(--field-border);border-radius:14px;padding:10px 14px;color:var(--text);font-size:16px;font-family:inherit;width:100%}
+input:focus{outline:none;border-color:var(--accent)}
+input.err{border-color:var(--danger)}
+.check{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--text);min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--accent)}
+textarea{width:100%;height:50vh;background:var(--field);color:var(--text);border:1px solid var(--field-border);border-radius:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:12px}
+.btn,.send,.alt,.download{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:999px;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;padding:0 20px;text-decoration:none}
+.btn,.send{background:var(--accent);color:var(--accent-fg)}
+.send{margin-top:4px}
+.btn.alt,.alt,.download{background:var(--field);color:var(--text);border:1px solid var(--field-border)}
+.btn:disabled,.send:disabled{opacity:.55;cursor:not-allowed}
+a{color:var(--accent);text-decoration:none}
+a.link{font-size:14px;text-align:center;color:var(--muted);text-decoration:underline}
+.bar{width:100%;height:6px;border-radius:3px;background:#3A3A3F;overflow:hidden}
+.bar>div{width:45%;height:100%;background:var(--accent);border-radius:3px;animation:ind 1.4s ease-in-out infinite}
+@keyframes ind{0%{transform:translateX(-100%)}100%{transform:translateX(240%)}}
+#file{display:none}
+#fname{font-size:13px;color:var(--muted);text-align:center;min-height:18px;word-break:break-all}
+#msg{min-height:22px;font-size:15px;text-align:center;line-height:1.4}
+#msg.bad{color:var(--danger)}
+#msg.ok{color:var(--ok)}
+#full{display:none}
+.note{margin:0;font-size:13px;color:var(--muted);text-align:center;line-height:1.5}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.bar>div{animation:none;width:100%}}
+"""
+
     /** Minimal HTML response for non-JS POST submissions (no credentials echoed). */
-    private fun resultPage(texts: Texts, accent: String, ok: Boolean, message: String): String = """<!doctype html>
+    private fun resultPage(texts: Texts, accent: String, ok: Boolean, message: String): String =
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            """<!doctype html>
+<html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(texts.title)}</title>
+<style>${iptvPhoneSharedCss(accent)}</style></head><body><main>
+<div class="top-center">${iptvWordmarkSvg(texts.brandName)}</div>
+<div class="card center">
+<svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="${if (ok) "#3FB950" else "#E5534B"}" stroke-width="2"/><path d="${if (ok) "M8 12.5l2.5 2.5L16 9.5" else "M12 8v5M12 16h.01"}" stroke="${if (ok) "#3FB950" else "#E5534B"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1>${esc(if (ok) texts.title else texts.couldNotAdd)}</h1>
+<p class="sub">${esc(message)}</p>
+</div></main></body></html>"""
+        } else {
+            """<!doctype html>
 <html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(texts.title)}</title>
 <style>
@@ -779,6 +864,7 @@ p{margin:0;font-size:16px;color:#9A9A9A}
 <h1>${esc(if (ok) texts.title else texts.couldNotAdd)}</h1>
 <p>${esc(message)}</p>
 </div></main></body></html>"""
+        }
 
     /** Self-contained phone import page (<30 KB, inline SVG, no images, no external hosts, works without JS). */
     internal fun buildPage(
@@ -833,10 +919,7 @@ ${if (allowEdit) """var editBtn=document.getElementById('editBtn');if(editBtn)ed
             """document.getElementById('f').hidden=true;document.getElementById('statusCard').hidden=false;"""
         }
 
-        return """<!doctype html>
-<html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(texts.title)}</title>
-<style>
+        val pageStyle = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) iptvPhoneSharedCss(accent) else """
 :root{--accent:${esc(accent)};--bg:#000;--card:#242424;--field:#2D2D2D;--muted:#9A9A9A;--danger:#E5534B;--ok:#3FB950}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:#fff;font:16px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif}
@@ -875,9 +958,19 @@ input.err{border-color:var(--danger)}
 .note{margin:0;font-size:16px;color:var(--muted);text-align:center}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.bar>div{animation:none;width:100%}}
-</style></head><body><main>
+"""
+        val brandHtml = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            """<div class="brand">${iptvWordmarkSvg(texts.brandName)}</div>"""
+        } else {
+            """<div class="brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="4" stroke="var(--accent)" stroke-width="2"/><path d="M8 21h8" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/></svg><span>${esc(texts.brandName)}</span></div>"""
+        }
+
+        return """<!doctype html>
+<html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(texts.title)}</title>
+<style>$pageStyle</style></head><body><main>
 <div class="top">
-<div class="brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="4" stroke="var(--accent)" stroke-width="2"/><path d="M8 21h8" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/></svg><span>${esc(texts.brandName)}</span></div>
+$brandHtml
 <div class="chip"><span class="dot"></span><span>${esc(texts.connectedTo)}</span></div>
 </div>
 <div><h1>${esc(texts.heading)}</h1><p class="sub">${esc(texts.instructions)}</p></div>

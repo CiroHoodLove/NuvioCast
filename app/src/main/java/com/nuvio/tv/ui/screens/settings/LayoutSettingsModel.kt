@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 
 internal enum class LayoutSection(
@@ -35,14 +36,26 @@ internal enum class LayoutSection(
 internal fun visibleLayoutSections(
     essentialMode: Boolean,
     focusedPosterHasOptions: Boolean
-): List<LayoutSection> =
-    if (essentialMode) {
-        listOf(LayoutSection.HOME_LAYOUT)
-    } else {
-        LayoutSection.entries.filter { section ->
-            section != LayoutSection.FOCUSED_POSTER || focusedPosterHasOptions
+): List<LayoutSection> = when {
+    BuildConfig.IS_IPTV_ONLY -> LayoutSection.entries.filter { section ->
+        when (section) {
+            LayoutSection.SIDEBAR,
+            LayoutSection.POSTER_CARD,
+            LayoutSection.CARD_DEPTH -> true
+            LayoutSection.FOCUSED_POSTER -> focusedPosterHasOptions
+            LayoutSection.HOME_LAYOUT,
+            LayoutSection.HOME_CONTENT,
+            LayoutSection.CONTINUE_WATCHING,
+            LayoutSection.CUSTOM_POSTERS,
+            LayoutSection.DETAIL_PAGE,
+            LayoutSection.STREAMS -> false
         }
     }
+    essentialMode -> listOf(LayoutSection.HOME_LAYOUT)
+    else -> LayoutSection.entries.filter { section ->
+        section != LayoutSection.FOCUSED_POSTER || focusedPosterHasOptions
+    }
+}
 
 internal object LayoutSettingsTestTags {
     fun section(section: LayoutSection): String = "layout_section_${section.name.lowercase()}"

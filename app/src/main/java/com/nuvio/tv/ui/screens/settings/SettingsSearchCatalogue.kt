@@ -348,12 +348,12 @@ internal fun settingsSearchCatalogue(
             row(R.string.tv_setup_apply_title)
         }
     }
-    if (!essentialMode) layout(LayoutSection.HOME_LAYOUT) {
+    if (!essentialMode && !iptvOnly) layout(LayoutSection.HOME_LAYOUT) {
             row(R.string.layout_fullscreen_hero_backdrop, R.string.layout_fullscreen_hero_backdrop_sub)
             row(R.string.layout_classic_focus_gradient, R.string.layout_classic_focus_gradient_sub)
             row(R.string.layout_show_hero, R.string.layout_show_hero_sub)
     }
-    if (!essentialMode) layout(LayoutSection.HOME_CONTENT) {
+    if (!essentialMode && !iptvOnly) layout(LayoutSection.HOME_CONTENT) {
             row(R.string.layout_poster_labels, R.string.layout_modern_poster_labels_sub)
             row(R.string.layout_addon_name, R.string.layout_addon_name_sub)
             row(R.string.layout_catalog_type, R.string.layout_catalog_type_sub)
@@ -361,24 +361,37 @@ internal fun settingsSearchCatalogue(
             row(R.string.layout_overall_ratings)
             row(R.string.layout_hero_description_auto_scroll, R.string.layout_hero_description_auto_scroll_sub)
     }
-    if (!essentialMode) layout(LayoutSection.SIDEBAR) {
+    if (iptvOnly || !essentialMode) layout(LayoutSection.SIDEBAR) {
             row(R.string.layout_modern_sidebar, R.string.layout_modern_sidebar_sub)
-            row(R.string.layout_modern_sidebar_blur, R.string.layout_modern_sidebar_blur_sub)
+            if (!iptvOnly) row(R.string.layout_modern_sidebar_blur, R.string.layout_modern_sidebar_blur_sub)
             row(R.string.layout_hide_floating_pill, R.string.layout_hide_floating_pill_sub)
             row(R.string.layout_collapse_sidebar, R.string.layout_collapse_sidebar_sub)
+            if (iptvOnly) row(R.string.layout_hide_calendar, R.string.layout_hide_calendar_sub)
     }
-    if (!essentialMode) layout(LayoutSection.CONTINUE_WATCHING) {
+    if (!essentialMode && !iptvOnly) layout(LayoutSection.CONTINUE_WATCHING) {
             row(R.string.layout_cw_enabled, R.string.layout_cw_enabled_sub)
             row(R.string.layout_next_up_furthest_episode, R.string.layout_next_up_furthest_episode_sub)
             row(R.string.layout_show_unaired_next_up, R.string.layout_show_unaired_next_up_sub)
             row(R.string.layout_cw_click_action, R.string.layout_cw_click_action_sub)
             row(R.string.layout_cw_sort_mode, R.string.layout_cw_sort_mode_sub)
     }
-    if (!essentialMode) layout(LayoutSection.POSTER_CARD) {
+    if (iptvOnly) layout(LayoutSection.FOCUSED_POSTER) {
+            row(R.string.layout_expand_poster, R.string.layout_expand_poster_sub)
+            row(R.string.layout_expand_delay, R.string.layout_expand_delay_sub)
+    }
+    if (iptvOnly || !essentialMode) layout(LayoutSection.POSTER_CARD) {
+            if (iptvOnly) {
+                row(R.string.layout_card_width)
+                row(R.string.layout_card_radius)
+            }
             row(R.string.layout_landscape_posters, R.string.layout_landscape_posters_sub)
             row(R.string.layout_always_show_landscape_clearlogo, R.string.layout_always_show_landscape_clearlogo_sub)
+            if (iptvOnly) row(R.string.layout_show_library_badge, R.string.layout_show_library_badge_sub)
     }
-    if (!essentialMode) layout(LayoutSection.DETAIL_PAGE) {
+    if (iptvOnly) layout(LayoutSection.CARD_DEPTH) {
+            row(R.string.settings_card_depth_enabled, R.string.settings_card_depth_description)
+    }
+    if (!essentialMode && !iptvOnly) layout(LayoutSection.DETAIL_PAGE) {
             row(R.string.layout_episode_options_overlay, R.string.layout_episode_options_overlay_sub)
             row(R.string.random_episode_title, R.string.layout_random_episode_sub)
             row(R.string.layout_season_posters, R.string.layout_season_posters_sub)
@@ -393,7 +406,7 @@ internal fun settingsSearchCatalogue(
             row(R.string.layout_prefer_external_meta, R.string.layout_prefer_external_meta_sub)
             row(R.string.layout_show_full_release_date, R.string.layout_show_full_release_date_sub)
     }
-    if (!essentialMode) layout(LayoutSection.STREAMS) {
+    if (!essentialMode && !iptvOnly) layout(LayoutSection.STREAMS) {
             row(R.string.settings_stream_size_badges_title, R.string.settings_stream_size_badges_description)
             row(R.string.settings_stream_badge_position_title)
             row(R.string.settings_stream_badge_urls_title)

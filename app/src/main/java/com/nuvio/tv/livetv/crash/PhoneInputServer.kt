@@ -92,7 +92,25 @@ object PhoneInputServer {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    private fun page(title: String, prompt: String, placeholder: String, msg: String?): String = """<!doctype html>
+    private fun page(title: String, prompt: String, placeholder: String, msg: String?): String =
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>${AddFromPhoneServer.iptvPhoneSharedCss("#F5F7F8")}</style></head><body><main>
+<div class="top-center">${AddFromPhoneServer.iptvWordmarkSvg("Mistral")}</div>
+<div class="card">
+<h1>${esc(title)}</h1>
+<p class="sub">${esc(prompt)}</p>
+<form action="send" method="get" onsubmit="this.action=location.pathname.replace(/\/send$/,'').replace(/\/$/,'')+'/send'">
+<input name="v" placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="off" autocorrect="off" inputmode="url">
+<button class="btn" type="submit">Send to TV</button>
+</form>
+<div id="msg" class="${if (msg == "Nothing to send.") "bad" else "ok"}">${esc(msg ?: "")}</div>
+</div>
+</main></body></html>"""
+        } else {
+            """<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <style>
@@ -111,4 +129,5 @@ button{margin-top:12px;font-size:18px;padding:14px 22px;border:0;border-radius:1
 </form>
 <div id="msg">${esc(msg ?: "")}</div>
 </body></html>"""
+        }
 }

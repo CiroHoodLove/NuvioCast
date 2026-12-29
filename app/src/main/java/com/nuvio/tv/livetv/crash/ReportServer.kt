@@ -88,7 +88,40 @@ object ReportServer {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    private fun page(token: String, title: String, short: String?, text: String): String = """<!doctype html>
+    private fun page(token: String, title: String, short: String?, text: String): String =
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>${AddFromPhoneServer.iptvPhoneSharedCss("#F5F7F8", wide = true)}</style></head><body><main>
+<div class="top-center">${AddFromPhoneServer.iptvWordmarkSvg("Mistral")}</div>
+<div class="card">
+<h1>${esc(title)}</h1>
+${if (short != null) """<p class="sub"><b>Copy short report</b> fits in one Discord message and keeps everything important. Send the full one only if you're asked for it.</p>
+<button class="btn" onclick="copyIt('s')">Copy short report</button><button class="btn alt" onclick="copyIt('r')">Copy full report</button>""" else """<p class="sub">Tap <b>Copy report</b>, then paste it into your message to the developer.</p>
+<button class="btn" onclick="copyIt('r')">Copy report</button>"""}
+<a class="download" href="/$token/report.txt" download>Download full report (.txt)</a>
+<a class="link" href="">Reload</a>
+<div id="msg" class="ok"></div>
+</div>
+<div class="card">
+${if (short != null) """<textarea id="s" readonly>${esc(short)}</textarea>
+<a class="link" href="#" onclick="document.getElementById('full').style.display='block';this.style.display='none';return false">Show the full report</a>
+<div id="full"><textarea id="r" readonly>${esc(text)}</textarea></div>""" else """<textarea id="r" readonly>${esc(text)}</textarea>"""}
+</div>
+</main>
+<script>
+function copyIt(id){
+  var t=document.getElementById(id);var box=document.getElementById('full');
+  if(id=='r'&&box)box.style.display='block';
+  t.focus();t.select();t.setSelectionRange(0,t.value.length);
+  var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+  if(navigator.clipboard&&!ok){navigator.clipboard.writeText(t.value).then(function(){document.getElementById('msg').textContent='Copied ('+t.value.length+' characters). Now paste it into your message.'});return}
+  document.getElementById('msg').textContent=ok?'Copied ('+t.value.length+' characters). Now paste it into your message.':'Press and hold the text, choose Select all, then Copy.';
+}
+</script></body></html>"""
+        } else {
+            """<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <style>
@@ -122,4 +155,5 @@ function copyIt(id){
   document.getElementById('msg').textContent=ok?'Copied ('+t.value.length+' characters). Now paste it into your message.':'Press and hold the text, choose Select all, then Copy.';
 }
 </script></body></html>"""
+        }
 }

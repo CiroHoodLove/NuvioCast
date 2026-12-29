@@ -47,6 +47,7 @@ internal fun visibleSettingsCategories(
         when (category) {
             SettingsCategory.SEARCH,
             SettingsCategory.APPEARANCE,
+            SettingsCategory.LAYOUT,
             SettingsCategory.SIDE_MENU,
             SettingsCategory.PLAYBACK,
             SettingsCategory.REMOTE_BUTTONS,
@@ -63,7 +64,6 @@ internal fun visibleSettingsCategories(
             SettingsCategory.DEBUG -> isDebugBuild
             SettingsCategory.PROFILES,
             SettingsCategory.WATCH_PARTY,
-            SettingsCategory.LAYOUT,
             SettingsCategory.CONTENT_DISCOVERY,
             SettingsCategory.VPN,
             SettingsCategory.INTEGRATION,
