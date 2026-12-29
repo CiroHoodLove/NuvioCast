@@ -121,7 +121,6 @@ internal fun settingsSearchCatalogue(
         row(R.string.iptv_settings_show_channel_numbers, R.string.iptv_settings_the_number_in_front_of_each_channel)
         row(R.string.iptv_settings_show_channel_logos, R.string.iptv_settings_the_logo_in_front_of_each_channel_name)
         row(R.string.iptv_settings_outline_the_playing_channel, R.string.iptv_settings_a_red_outline_around_the_channel_you_re)
-        row(R.string.iptv_settings_guide_size, R.string.iptv_settings_how_big_the_text_and_rows_in_the)
         row(R.string.iptv_settings_show_times_in_the_guide, R.string.iptv_settings_each_show_s_start_and_end_time_under)
         row(R.string.iptv_settings_show_episode_numbers, R.string.iptv_settings_episode_numbers_like_s2_e5_after_show_titles)
         row(R.string.iptv_settings_show_the_now_line, R.string.iptv_settings_the_line_that_marks_the_current_time_across)
@@ -242,12 +241,12 @@ internal fun settingsSearchCatalogue(
         if (!iptvOnly) row("New Episode Cards", "A card in Continue Watching when a new episode of a show whose bell you rang is out. OK finds its sources.")
         if (!iptvOnly) row("Your Shows in the Upcoming Row", "The next episodes of your shows in the coming week, in Home's Upcoming row")
         row("Games for Teams You Follow", "Your Sports teams' games, with the channel showing them (not whole leagues). Scores follow Hide Scores in Sports settings")
-        row("Hide Spoilers", "Episodes past the next one you'd watch don't show their titles or pictures")
+        if (!iptvOnly) row("Hide Spoilers", "Episodes past the next one you'd watch don't show their titles or pictures")
         row("Opens In", "The list by day, a week, or a month at a time")
-        row("Picking an Episode in Your Guide", "OK on an episode that's in your Live TV guide opens its Live TV options (watch, record, remind) or the show's page")
+        if (!iptvOnly) row("Picking an Episode in Your Guide", "OK on an episode that's in your Live TV guide opens its Live TV options (watch, record, remind) or the show's page")
         row("Saved Channels", "Channels you told the Calendar to use, for a network or for one show: change or forget them")
-        row("Your Country", "For Airing Today and movie release dates")
-        row("Airing Today: Leave Out News and Talk Shows", "Also sports and panel shows")
+        if (!iptvOnly) row("Your Country", "For Airing Today and movie release dates")
+        if (!iptvOnly) row("Airing Today: Leave Out News and Talk Shows", "Also sports and panel shows")
     }
     if (essentialMode) {
         group(SettingsCategory.PLAYBACK) {

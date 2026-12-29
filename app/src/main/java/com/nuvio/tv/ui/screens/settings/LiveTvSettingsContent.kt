@@ -117,7 +117,11 @@ internal enum class LiveTvPage(
     INTEGRATION(R.string.iptv_settings_live_tv, R.string.iptv_settings_how_live_tv_shows_up_in_the_rest, R.string.iptv_settings_integration)
 }
 
-private val LIVE_TABS = listOf(LiveTvPage.MAIN, LiveTvPage.GUIDE, LiveTvPage.PLAYBACK, LiveTvPage.RECORDINGS, LiveTvPage.INTEGRATION)
+private val LIVE_TABS = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+    listOf(LiveTvPage.MAIN, LiveTvPage.GUIDE, LiveTvPage.PLAYBACK, LiveTvPage.RECORDINGS)
+} else {
+    listOf(LiveTvPage.MAIN, LiveTvPage.GUIDE, LiveTvPage.PLAYBACK, LiveTvPage.RECORDINGS, LiveTvPage.INTEGRATION)
+}
 
 /** The row of tabs across the top of Live TV settings; moving onto one shows it. */
 @Composable
@@ -383,7 +387,10 @@ internal fun LiveTvSettingsContent(
     // HUB: one Live TV page with its own row of tabs; the tab picked is the page shown.
     val hub = page == LiveTvPage.HUB
     val jump = LocalSettingsSearchJump.current
-    var tab by remember(jump) { mutableStateOf(jump?.destination?.livePage ?: LiveTvPage.MAIN) }
+    var tab by remember(jump) {
+        val target = jump?.destination?.livePage ?: LiveTvPage.MAIN
+        mutableStateOf(if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && target == LiveTvPage.INTEGRATION) LiveTvPage.MAIN else target)
+    }
     @Suppress("NAME_SHADOWING") val page = if (hub) tab else page
     fun show(p: LiveTvPage) = page == LiveTvPage.ALL || page == p
     val flat = page != LiveTvPage.ALL && page != LiveTvPage.MAIN
@@ -871,12 +878,14 @@ internal fun LiveTvSettingsContent(
                         s.onDemandPlayDirect,
                         { update { it.copy(onDemandPlayDirect = !it.onDemandPlayDirect) } }
                     )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_use_posters_from_my_addons),
-                        context.getString(R.string.iptv_settings_your_addons_posters_where_they_have_the_title),
-                        s.onDemandAddonPosters,
-                        { update { it.copy(onDemandAddonPosters = !it.onDemandAddonPosters) } }
-                    )
+                    if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                        SettingsToggleRow(
+                            context.getString(R.string.iptv_settings_use_posters_from_my_addons),
+                            context.getString(R.string.iptv_settings_your_addons_posters_where_they_have_the_title),
+                            s.onDemandAddonPosters,
+                            { update { it.copy(onDemandAddonPosters = !it.onDemandAddonPosters) } }
+                        )
+                    }
                     SettingsActionRow(
                         context.getString(R.string.iptv_settings_show_hidden_categories), context.getString(R.string.iptv_settings_brings_back_every_on_demand_category_you_hid),
                         "${user.vodHiddenCategories.size}", onClick = {
@@ -934,12 +943,14 @@ internal fun LiveTvSettingsContent(
                         s.showPreview,
                         { update { it.copy(showPreview = !it.showPreview) } }
                     )
-                    SettingsToggleRow(
-                        context.getString(R.string.iptv_settings_show_posters),
-                        context.getString(R.string.iptv_settings_posters_for_what_s_on_from_your_addons),
-                        s.showPosters,
-                        { update { it.copy(showPosters = !it.showPosters) } }
-                    )
+                    if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                        SettingsToggleRow(
+                            context.getString(R.string.iptv_settings_show_posters),
+                            context.getString(R.string.iptv_settings_posters_for_what_s_on_from_your_addons),
+                            s.showPosters,
+                            { update { it.copy(showPosters = !it.showPosters) } }
+                        )
+                    }
                     SubHeading(context.getString(R.string.iptv_settings_channel_rows))
                     SettingsToggleRow(
                         context.getString(R.string.iptv_settings_show_channel_names),
@@ -1350,7 +1361,7 @@ internal fun LiveTvSettingsContent(
             }
 
             // ------------------------------------------------------------ Home Screen & Nuvio
-            if (show(LiveTvPage.INTEGRATION)) item(key = "nuvio") {
+            if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && show(LiveTvPage.INTEGRATION)) item(key = "nuvio") {
                 LiveSection(
                     title = context.getString(R.string.iptv_settings_home_screen_nuvio),
                     summary = context.getString(R.string.iptv_settings_the_live_tv_row_inside_nuvio_s_home),
@@ -1476,7 +1487,7 @@ internal fun LiveTvSettingsContent(
             }
 
             // ------------------------------------------------------------ Search & Streams
-            if (show(LiveTvPage.INTEGRATION)) item(key = "search_streams") {
+            if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && show(LiveTvPage.INTEGRATION)) item(key = "search_streams") {
                 var pickingStreamsPosition by remember { mutableStateOf(false) }
                 LiveSection(
                     title = context.getString(R.string.iptv_settings_search_streams),
@@ -2021,11 +2032,13 @@ internal fun LiveTvSettingsContent(
                     // channel name cleanup (see NameEditor below).
                     if (developerToolsOn) {
                         SubHeading(context.getString(R.string.iptv_settings_developer_tools))
-                        SettingsActionRow(
-                            context.getString(R.string.iptv_settings_test_poster_lookup),
-                            context.getString(R.string.iptv_settings_what_your_addons_return_for_a_title),
-                            onClick = { dialog = LiveDialog.PosterTest }
-                        )
+                        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                            SettingsActionRow(
+                                context.getString(R.string.iptv_settings_test_poster_lookup),
+                                context.getString(R.string.iptv_settings_what_your_addons_return_for_a_title),
+                                onClick = { dialog = LiveDialog.PosterTest }
+                            )
+                        }
                         SettingsActionRow(
                             context.getString(R.string.iptv_settings_remote_button_tester),
                             context.getString(R.string.iptv_settings_shows_every_button_the_remote_sends),
@@ -2878,6 +2891,19 @@ internal fun BackupsOnTvDialog(
     val first = remember { FocusRequester() }
     var saved by remember { mutableStateOf<List<com.nuvio.tv.livetv.sync.LiveTvBackupFile.Saved>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val isFr = context.settingsLocale.language == "fr"
+    val browseLabel = if (isFr) "Choisir un fichier .nptv…" else "Choose a .nptv file…"
+    val noPickerMessage = if (isFr) "Aucun sélecteur de fichiers disponible sur cet appareil." else "No file picker is available on this device."
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        problem = null
+        scope.launch {
+            val b = viewModel.readBackupUri(uri)
+            if (b != null) onPick(b) else problem = context.getString(R.string.iptv_backup_not_a_backup)
+        }
+    }
     LaunchedEffect(Unit) {
         saved = viewModel.tvBackups()
         delay(80)
@@ -2921,8 +2947,16 @@ internal fun BackupsOnTvDialog(
         problem?.let { Text(text = it, style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextSecondary) }
         SettingsDialogActionRow {
             androidx.compose.foundation.layout.Box(if (list.isNullOrEmpty()) Modifier.focusRequester(first) else Modifier) {
-                SettingsDialogActionButton(text = context.getString(R.string.action_close), onClick = onDismiss)
+                SettingsDialogActionButton(
+                    text = browseLabel,
+                    onClick = {
+                        runCatching { picker.launch(arrayOf("*/*")) }
+                            .onFailure { problem = noPickerMessage }
+                    },
+                    primary = list.isNullOrEmpty()
+                )
             }
+            SettingsDialogActionButton(text = context.getString(R.string.action_close), onClick = onDismiss)
         }
     }
 }

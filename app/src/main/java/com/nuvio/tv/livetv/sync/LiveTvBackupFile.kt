@@ -186,4 +186,19 @@ object LiveTvBackupFile {
             else context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         bytes?.let { decode(it) }
     }.getOrNull()
+
+    /** Reads and decodes a backup picked via the system file picker (SAF ACTION_OPEN_DOCUMENT). */
+    fun readUri(context: Context, uri: Uri): Backup? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                if (out.size() + n > MAX_BYTES) return null
+                out.write(buf, 0, n)
+            }
+            decode(out.toByteArray())
+        }
+    }.getOrNull()
 }

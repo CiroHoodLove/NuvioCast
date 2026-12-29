@@ -68,7 +68,7 @@ internal class SharingNative @Inject constructor(
         // Observe only owners with bridge-managed keys, not every store on every profile.
         scope.launch {
             combine(SharingPolicy.state,profiles.activeProfileId) { rules,id ->
-                SharingCatalog.fields.filter { rules.isManaged(it,id) || it.owner in setOf("profile:library_preferences","profile:discover_selection") }.map { "${it.id}@$id" }.toSet()
+                SharingCatalog.visibleFields.filter { rules.isManaged(it,id) || it.owner in setOf("profile:library_preferences","profile:discover_selection") }.map { "${it.id}@$id" }.toSet()
             }.distinctUntilChanged().collectLatest { managed ->
                 val selected = managed.mapNotNull { token ->
                     val id = token.substringAfterLast('@').toIntOrNull() ?: return@mapNotNull null

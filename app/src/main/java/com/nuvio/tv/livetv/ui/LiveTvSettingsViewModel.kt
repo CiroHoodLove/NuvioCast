@@ -91,6 +91,9 @@ class LiveTvSettingsViewModel @Inject constructor(
     suspend fun readTvBackup(saved: com.nuvio.tv.livetv.sync.LiveTvBackupFile.Saved): com.nuvio.tv.livetv.sync.LiveTvBackupFile.Backup? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.nuvio.tv.livetv.sync.LiveTvBackupFile.read(context, saved) }
 
+    suspend fun readBackupUri(uri: android.net.Uri): com.nuvio.tv.livetv.sync.LiveTvBackupFile.Backup? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.nuvio.tv.livetv.sync.LiveTvBackupFile.readUri(context, uri) }
+
     /**
      * Replaces this TV's Live TV setup with [backup] (like restoring from Google Drive): playlists
      * and guides that changed download again. With Setup Sync on, the other TVs follow.

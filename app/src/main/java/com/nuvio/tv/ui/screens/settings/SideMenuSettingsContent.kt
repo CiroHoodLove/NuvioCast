@@ -472,12 +472,14 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
                         { update { it.copy(calendarSports = !it.calendarSports) } },
                         modifier = if (BuildConfig.IS_IPTV_ONLY) Modifier.focusRequester(first) else Modifier
                     )
-                    SettingsToggleRow(
-                        "Hide Spoilers",
-                        "Episodes past the next one you'd watch don't show their titles or pictures",
-                        s.calendarHideSpoilers,
-                        { update { it.copy(calendarHideSpoilers = !it.calendarHideSpoilers) } }
-                    )
+                    if (!BuildConfig.IS_IPTV_ONLY) {
+                        SettingsToggleRow(
+                            "Hide Spoilers",
+                            "Episodes past the next one you'd watch don't show their titles or pictures",
+                            s.calendarHideSpoilers,
+                            { update { it.copy(calendarHideSpoilers = !it.calendarHideSpoilers) } }
+                        )
+                    }
                     SettingsActionRow(
                         title = "Opens In",
                         subtitle = "The list by day, a week, or a month at a time",
@@ -488,12 +490,14 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
                             }
                         }
                     )
-                    SettingsActionRow(
-                        title = "Picking an Episode in Your Guide",
-                        subtitle = "OK on an episode that's in your Live TV guide opens its Live TV options (watch, record, remind) or the show's page",
-                        value = if (s.calendarOkAction == "PAGE") "Show page" else "Live TV options",
-                        onClick = { update { it.copy(calendarOkAction = if (it.calendarOkAction == "PAGE") "LIVE" else "PAGE") } }
-                    )
+                    if (!BuildConfig.IS_IPTV_ONLY) {
+                        SettingsActionRow(
+                            title = "Picking an Episode in Your Guide",
+                            subtitle = "OK on an episode that's in your Live TV guide opens its Live TV options (watch, record, remind) or the show's page",
+                            value = if (s.calendarOkAction == "PAGE") "Show page" else "Live TV options",
+                            onClick = { update { it.copy(calendarOkAction = if (it.calendarOkAction == "PAGE") "LIVE" else "PAGE") } }
+                        )
+                    }
                     var savedOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                     SettingsActionRow(
                         title = "Saved Channels",
@@ -502,24 +506,26 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
                         onClick = { savedOpen = true }
                     )
                     if (savedOpen) com.nuvio.tv.livetv.calendar.CalendarSavedChannelsDialog(onDismiss = { savedOpen = false })
-                    SettingsActionRow(
-                        title = "Your Country",
-                        subtitle = "For Airing Today and movie release dates",
-                        value = countries.firstOrNull { it.first == s.calendarCountry }?.second ?: s.calendarCountry,
-                        onClick = {
-                            val i = countries.indexOfFirst { it.first == s.calendarCountry }
-                            update { it.copy(calendarCountry = countries[(i + 1) % countries.size].first) }
-                        }
-                    )
-                    SettingsToggleRow(
-                        "Airing Today: Leave Out News and Talk Shows",
-                        "Also sports and panel shows",
-                        s.calendarSkipNewsTalk,
-                        { update { it.copy(calendarSkipNewsTalk = !it.calendarSkipNewsTalk) } }
-                    )
+                    if (!BuildConfig.IS_IPTV_ONLY) {
+                        SettingsActionRow(
+                            title = "Your Country",
+                            subtitle = "For Airing Today and movie release dates",
+                            value = countries.firstOrNull { it.first == s.calendarCountry }?.second ?: s.calendarCountry,
+                            onClick = {
+                                val i = countries.indexOfFirst { it.first == s.calendarCountry }
+                                update { it.copy(calendarCountry = countries[(i + 1) % countries.size].first) }
+                            }
+                        )
+                        SettingsToggleRow(
+                            "Airing Today: Leave Out News and Talk Shows",
+                            "Also sports and panel shows",
+                            s.calendarSkipNewsTalk,
+                            { update { it.copy(calendarSkipNewsTalk = !it.calendarSkipNewsTalk) } }
+                        )
+                    }
                 }
             }
-            item(key = "data") {
+            if (!BuildConfig.IS_IPTV_ONLY) item(key = "data") {
                 SettingsGroupCard(title = "Your Shows") {
                     SettingsActionRow(
                         title = "Look Up All Shows Again",

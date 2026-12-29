@@ -31,4 +31,17 @@
     <string name="profile_delete_confirm_subtitle">This will permanently delete this profile and all its data including watch history and settings. This cannot be undone.</string>
     <string name="profile_copy_settings_details">Existing API keys are kept. OAuth, home layout, PIN, history, downloads, and device-specific settings stay unchanged.</string>
     <string name="profile_copy_settings_exclusions">OAuth, home layout, PIN, history, downloads, and device-specific settings stay unchanged.</string>
+    <string name="iptv_phone_title">Add to Mistral</string>
+    <string name="iptv_phone_brand_name" translatable="false">Mistral</string>
+    <string name="iptv_backup_phone_title">Mistral backup</string>
+    <string name="iptv_backup_not_a_backup">That isn\'t a Mistral backup file (.nptv).</string>
+    <string name="iptv_backup_save_on_tv_description">Saved in Downloads › Mistral</string>
+    <string name="iptv_drive_folder_default_name">Mistral Recordings</string>
+    <string name="iptv_drive_folder_access_message">To save to any folder on a drive, Android needs \"All files access\" turned on for this app. On the next screen, turn on \"Allow access to manage all files\" for Mistral, then press Back. The app only uses it for the recording folders you pick.</string>
+    <string name="iptv_drive_folder_access_message_legacy">To save to any folder on a drive, Android needs the Storage permission turned on for this app. On the next screen, open Permissions and turn on Storage for Mistral, then press Back. The app only uses it for the folders you pick.</string>
+    <string name="iptv_settings_sign_in_to_nuvio_to_use_it">"Sign in to your account to use it"</string>
+    <string name="iptv_settings_sign_in_to_your_nuvio_account_settings_account">"Sign in to your account (Settings → Account) and your Live TV setup follows you to every TV you sign in on. Nothing else to set up."</string>
+    <string name="iptv_settings_the_nuvio_sign_in_this_setup_follows">"The account sign-in this setup follows"</string>
+    <string name="iptv_status_sync_sign_in_again">"Sign in to your account again to sync."</string>
+    <string name="iptv_settings_adds_the_provider_s_movies_and_series_to">"Adds the provider\'s movies and series to On Demand"</string>
 </resources>

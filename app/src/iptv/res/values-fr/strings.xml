@@ -31,4 +31,16 @@
     <string name="profile_delete_confirm_subtitle">Cela supprimera définitivement ce profil et toutes ses données, y compris l’historique de visionnage et les paramètres. Cette action est irréversible.</string>
     <string name="profile_copy_settings_details">Les clés API existantes sont conservées. Les connexions OAuth, la disposition de l’accueil, le code PIN, l’historique, les téléchargements et les paramètres propres à l’appareil restent inchangés.</string>
     <string name="profile_copy_settings_exclusions">Les connexions OAuth, la disposition de l’accueil, le code PIN, l’historique, les téléchargements et les paramètres propres à l’appareil restent inchangés.</string>
+    <string name="iptv_phone_title">Ajouter à Mistral</string>
+    <string name="iptv_backup_phone_title">"Sauvegarde Mistral"</string>
+    <string name="iptv_backup_not_a_backup">"Ce n'est pas un fichier de sauvegarde Mistral (.nptv)."</string>
+    <string name="iptv_backup_save_on_tv_description">"Enregistrée dans Téléchargements › Mistral"</string>
+    <string name="iptv_drive_folder_default_name">"Enregistrements Mistral"</string>
+    <string name="iptv_drive_folder_access_message">"Pour enregistrer dans n’importe quel dossier d’un disque, Android doit activer « Accès à tous les fichiers » pour cette application. Sur l’écran suivant, activez « Autoriser l’accès pour gérer tous les fichiers » pour Mistral, puis appuyez sur Retour. L’application ne s’en sert que pour les dossiers d’enregistrement que vous choisissez."</string>
+    <string name="iptv_drive_folder_access_message_legacy">Pour enregistrer dans n’importe quel dossier d’un disque, Android a besoin que l’autorisation Stockage soit activée pour cette application. Sur l’écran suivant, ouvrez Autorisations et activez Stockage pour Mistral, puis appuyez sur Retour. L’application ne l’utilise que pour les dossiers que vous choisissez.</string>
+    <string name="iptv_settings_sign_in_to_nuvio_to_use_it">"Connectez-vous à votre compte pour l’utiliser"</string>
+    <string name="iptv_settings_sign_in_to_your_nuvio_account_settings_account">"Connectez-vous à votre compte (Paramètres → Compte) et votre configuration TV en direct vous suit sur chaque téléviseur où vous êtes connecté. Rien d’autre à configurer."</string>
+    <string name="iptv_settings_the_nuvio_sign_in_this_setup_follows">"La connexion au compte que suit cette configuration"</string>
+    <string name="iptv_status_sync_sign_in_again">"Reconnectez-vous à votre compte pour synchroniser."</string>
+    <string name="iptv_settings_adds_the_provider_s_movies_and_series_to">"Ajoute les films et séries du fournisseur à la VOD"</string>
 </resources>

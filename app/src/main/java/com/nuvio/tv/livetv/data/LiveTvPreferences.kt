@@ -1184,7 +1184,7 @@ class LiveTvPreferences @Inject internal constructor(
         fun putMenuString(k: Preferences.Key<String>, v: String, seen: String) {
             if (menuOwner <= 1) p[k] = v else if (v != seen) p[own(k, menuOwner)] = v
         }
-        putMenuBool(Keys.showInSidebar, s.showInSidebar, seenMenu.showInSidebar)
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) putMenuBool(Keys.showInSidebar, s.showInSidebar, seenMenu.showInSidebar)
         p[Keys.showNames] = s.showChannelNames
         p[Keys.twoLineNames] = s.twoLineChannelNames
         p[Keys.showNumbers] = s.showChannelNumbers
@@ -1215,12 +1215,14 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.channelSort] = s.channelSort.name
         p[Keys.solidHighlight] = s.solidHighlight
         p[Keys.showInSearch] = s.showInSearch
-        p[Keys.guideSearchLive] = s.guideSearchLive
-        p[Keys.guideSearchCatalog] = s.guideSearchCatalog
-        p[Keys.guideSearchOnDemand] = s.guideSearchOnDemand
-        p[Keys.vodSearchLive] = s.onDemandSearchLive
-        p[Keys.vodSearchCatalog] = s.onDemandSearchCatalog
-        p[Keys.vodSearchOnDemand] = s.onDemandSearchOnDemand
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            p[Keys.guideSearchLive] = s.guideSearchLive
+            p[Keys.guideSearchCatalog] = s.guideSearchCatalog
+            p[Keys.guideSearchOnDemand] = s.guideSearchOnDemand
+            p[Keys.vodSearchLive] = s.onDemandSearchLive
+            p[Keys.vodSearchCatalog] = s.onDemandSearchCatalog
+            p[Keys.vodSearchOnDemand] = s.onDemandSearchOnDemand
+        }
         p[Keys.showAllGroup] = s.showAllChannelsGroup
         p[Keys.resumeInPreview] = s.resumeLastInPreview
         p[Keys.showGroupCounts] = s.showGroupCounts
@@ -1236,7 +1238,7 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.startOnLiveTv] = s.startOnLiveTv
         p[Keys.startPage] = s.startPage
         putMenuString(Keys.openOn, s.openOn, seenMenu.openOn)
-        p[Keys.launcherCardShape] = s.launcherCardShape
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) p[Keys.launcherCardShape] = s.launcherCardShape
         p[Keys.logoSourcesOff] = s.logoSourcesOff
         p[Keys.catchupPreferHls] = s.catchupPreferHls
         p[Keys.catchupShift] = s.catchupShiftMinutes
@@ -1253,25 +1255,31 @@ class LiveTvPreferences @Inject internal constructor(
         putMenuString(Keys.sideMenuOrder, s.sideMenuOrder, seenMenu.sideMenuOrder)
         putMenuString(Keys.sideMenuHidden, s.sideMenuHidden, seenMenu.sideMenuHidden)
         putMenuBool(Keys.calendarInMenu, s.calendarInMenu, seenMenu.calendarInMenu)
-        putMenuBool(Keys.sideMenuLine, s.sideMenuLine, seenMenu.sideMenuLine)
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) putMenuBool(Keys.sideMenuLine, s.sideMenuLine, seenMenu.sideMenuLine)
         putMenuBool(Keys.sideMenuFit, s.sideMenuFit, seenMenu.sideMenuFit)
-        p[Keys.calendarUpcomingRow] = s.calendarUpcomingRow
-        p[Keys.calendarNewEpisodeCards] = s.calendarNewEpisodeCards
-        p[Keys.calendarHideSpoilers] = s.calendarHideSpoilers
-        p[Keys.calendarCountry] = s.calendarCountry
-        p[Keys.calendarSkipNewsTalk] = s.calendarSkipNewsTalk
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            p[Keys.calendarUpcomingRow] = s.calendarUpcomingRow
+            p[Keys.calendarNewEpisodeCards] = s.calendarNewEpisodeCards
+            p[Keys.calendarHideSpoilers] = s.calendarHideSpoilers
+            p[Keys.calendarCountry] = s.calendarCountry
+            p[Keys.calendarSkipNewsTalk] = s.calendarSkipNewsTalk
+        }
         p[Keys.calendarView] = s.calendarView
-        p[Keys.calendarOkAction] = s.calendarOkAction
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) p[Keys.calendarOkAction] = s.calendarOkAction
         p[Keys.calendarHideWatched] = s.calendarHideWatched
         p[Keys.calendarSports] = s.calendarSports
-        p[Keys.onDemandInStreams] = s.onDemandInStreams
-        p[Keys.onDemandStreamsPosition] = s.onDemandStreamsPosition
-        p[Keys.onDemandAutoPlay] = s.onDemandAutoPlay
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            p[Keys.onDemandInStreams] = s.onDemandInStreams
+            p[Keys.onDemandStreamsPosition] = s.onDemandStreamsPosition
+            p[Keys.onDemandAutoPlay] = s.onDemandAutoPlay
+        }
         p[Keys.onDemandPlayDirect] = s.onDemandPlayDirect
-        p[Keys.searchOrder] = s.searchOrder
-        p[Keys.searchPreview] = s.searchPreview
-        p[Keys.searchResultsView] = s.searchResultsView
-        p[Keys.onDemandAddonPosters] = s.onDemandAddonPosters
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            p[Keys.searchOrder] = s.searchOrder
+            p[Keys.searchPreview] = s.searchPreview
+            p[Keys.searchResultsView] = s.searchResultsView
+            p[Keys.onDemandAddonPosters] = s.onDemandAddonPosters
+        }
         p[Keys.groupPlaylistHeadings] = s.groupPlaylistHeadings
         p[Keys.nameRemovals] = s.nameRemovals
         p[Keys.cleanGroupNames] = s.cleanGroupNames
@@ -1287,10 +1295,10 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.modernFlags] = s.modernFlags
         p[Keys.modernSize] = s.modernSize
         p[Keys.audioPassthrough] = s.audioPassthrough
-        p[Keys.showPosters] = s.showPosters
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) p[Keys.showPosters] = s.showPosters
         p[Keys.vodMergeDuplicates] = s.vodMergeDuplicates
         p[Keys.vodHideNonEnglish] = s.vodHideNonEnglish
-        p[Keys.homeRowPlaylistNames] = s.homeRowPlaylistNames
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) p[Keys.homeRowPlaylistNames] = s.homeRowPlaylistNames
         p[Keys.vodDefaultSort] = s.vodDefaultSort
         p[Keys.recordingStorage] = s.recordingStorage
         p[Keys.recordingSpaceRule] = s.recordingSpaceRule
@@ -1301,19 +1309,21 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.recordingOptimization] = if (s.recordingOptimization == "HEVC") "HEVC" else "OFF"
         p[Keys.recordPre] = s.recordPreMinutes
         p[Keys.recordPost] = s.recordPostMinutes
-        p[Keys.homeRowEnabled] = s.homeRowEnabled
-        p[Keys.homeRowHiddenProfiles] = s.homeRowHiddenProfiles.map { it.toString() }.toSet()
-        // Matched profiles show or hide the Live TV home row together.
-        groupsOf(p).groupOf(currentProfile)?.let { group -> followHomeRow(p, currentProfile, group - currentProfile) }
-        p[Keys.homeRowAboveContinueWatching] = s.homeRowAboveContinueWatching
-        p[Keys.homeRowSource] = s.homeRowSource
-        p[Keys.homeRowTitle] = s.homeRowTitle
-        p[Keys.homeRowSort] = s.homeRowSort
-        p[Keys.homeRowLimit] = s.homeRowLimit
-        p[Keys.homeRowHidePlaceholders] = s.homeRowHidePlaceholders
-        p[Keys.homeRowOpensGuide] = s.homeRowOpensGuide
-        p[Keys.homeRowShowNext] = s.homeRowShowNext
-        p[Keys.homeRowCompact] = s.homeRowCompact
+        if (!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            p[Keys.homeRowEnabled] = s.homeRowEnabled
+            p[Keys.homeRowHiddenProfiles] = s.homeRowHiddenProfiles.map { it.toString() }.toSet()
+            // Matched profiles show or hide the Live TV home row together.
+            groupsOf(p).groupOf(currentProfile)?.let { group -> followHomeRow(p, currentProfile, group - currentProfile) }
+            p[Keys.homeRowAboveContinueWatching] = s.homeRowAboveContinueWatching
+            p[Keys.homeRowSource] = s.homeRowSource
+            p[Keys.homeRowTitle] = s.homeRowTitle
+            p[Keys.homeRowSort] = s.homeRowSort
+            p[Keys.homeRowLimit] = s.homeRowLimit
+            p[Keys.homeRowHidePlaceholders] = s.homeRowHidePlaceholders
+            p[Keys.homeRowOpensGuide] = s.homeRowOpensGuide
+            p[Keys.homeRowShowNext] = s.homeRowShowNext
+            p[Keys.homeRowCompact] = s.homeRowCompact
+        }
         p[Keys.bufferSize] = s.bufferSize
         p[Keys.adaptiveLiveBufferEnabled] = s.adaptiveLiveBufferEnabled
         p[Keys.groupSort] = s.groupSort
@@ -2400,7 +2410,7 @@ class LiveTvPreferences @Inject internal constructor(
     private suspend fun sharingExport(out: JSONObject,backup:Boolean=false) {
         val rules=com.nuvio.tv.settings.sharing.SharingPolicy.current
         for(profile in sharingNative.profileList().map { it.id }.ifEmpty { listOf(1) }) {
-            val fields=com.nuvio.tv.settings.sharing.SharingCatalog.fields.filter { (it.profiled || profile==1) && (if(backup) !it.ownerManaged && (it.owner!="live" || it.profiled) else it.canBridge) && (backup || rules.canSync(it,profile)) && (backup || rules.isManaged(it,profile) || it.owner in setOf("profile:library_preferences","profile:discover_selection")) }
+            val fields=com.nuvio.tv.settings.sharing.SharingCatalog.visibleFields.filter { (it.profiled || profile==1) && (if(backup) !it.ownerManaged && (it.owner!="live" || it.profiled) else it.canBridge) && (backup || rules.canSync(it,profile)) && (backup || rules.isManaged(it,profile) || it.owner in setOf("profile:library_preferences","profile:discover_selection")) }
             val values=sharingNative.read(profile,fields.filter { it.owner!="live" })+sharingRead(profile,fields.filter { it.owner=="live" })
             for(field in fields) {
                 val value=if(field.owner=="live" && field.key==RemoteControlCodec.KEY) {

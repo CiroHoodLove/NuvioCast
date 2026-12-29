@@ -501,11 +501,16 @@ androidComponents {
         }
     }
     // Mistral does not ship Usenet or core-player sherpa/onnx audio sync; exclude their
-    // native libraries from iptv APKs only (Live TV audio sync is a manual ms offset).
+    // native libraries, assets, and Kotlin metadata from iptv APKs only (Live TV audio
+    // sync is a manual ms offset).
     onVariants(selector().withFlavor("distribution" to "iptv")) { variant ->
         variant.packaging.jniLibs.excludes.add("**/libnuvio_usenet.so")
         variant.packaging.jniLibs.excludes.add("**/libsherpa-onnx*.so")
         variant.packaging.jniLibs.excludes.add("**/libonnxruntime*.so")
+        variant.packaging.resources.excludes.add("META-INF/sherpa_onnx_release.kotlin_module")
+        variant.androidResources.ignoreAssetsPatterns.add("!Usenet-engine-GPL-3.0.txt")
+        variant.androidResources.ignoreAssetsPatterns.add("!Usenet-engine-NOTICE.md")
+        variant.androidResources.ignoreAssetsPatterns.add("<dir>usenet")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
