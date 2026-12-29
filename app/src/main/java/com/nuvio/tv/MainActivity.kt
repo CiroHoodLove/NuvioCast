@@ -585,7 +585,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                 postStartupReady = true
             }
 
-            if (postStartupReady) {
+            if (postStartupReady && !BuildConfig.IS_IPTV_ONLY) {
                 PartyEffects(partyRepository)
             }
 
@@ -1002,9 +1002,10 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     if (!prefsLoading) {
                     val effectiveExperienceMode = mainUiPrefs.experienceMode
                         ?: if (layoutChosen) ExperienceMode.ADVANCED else null
-                    val needsExperienceSelection = effectiveExperienceMode == null
+                    val needsExperienceSelection = !BuildConfig.IS_IPTV_ONLY && effectiveExperienceMode == null
                     val needsEssentialAddonSetup =
-                        effectiveExperienceMode == ExperienceMode.ESSENTIAL &&
+                        !BuildConfig.IS_IPTV_ONLY &&
+                            effectiveExperienceMode == ExperienceMode.ESSENTIAL &&
                             installedAddons.orEmpty().isEmpty() &&
                             !mainUiPrefs.addonSetupSkipped
                     val pendingDeepLink by pendingDeepLinkUrl.collectAsState()
@@ -1012,7 +1013,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     LaunchedEffect(pendingDeepLink) {
                         val url = pendingDeepLink ?: return@LaunchedEffect
                         val deepLink = DeepLinkParser.parse(url)
-                        if (deepLink is AppDeepLink.AddonInstall && (needsEssentialAddonSetup || !layoutChosen)) {
+                        if (!BuildConfig.IS_IPTV_ONLY && deepLink is AppDeepLink.AddonInstall && (needsEssentialAddonSetup || !layoutChosen)) {
                             Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
                             val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
                             if (pendingDeepLinkUrl.value == url) {
@@ -1025,6 +1026,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     }
 
                     val pendingTrackingInstall by trackingAddonConsentController.pending.collectAsState()
+                    if (!BuildConfig.IS_IPTV_ONLY)
                     pendingTrackingInstall?.let { pending ->
                         TrackingAddonConsentDialog(
                             addonName = pending.addon.displayName.ifBlank { pending.addon.baseUrl },
@@ -1067,6 +1069,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         com.nuvio.tv.livetv.startup.StartPage.cachedRoute(this@MainActivity, profileManager.activeProfileId.value)
                     }
                     val startDestination = when {
+                        BuildConfig.IS_IPTV_ONLY -> openOnRoute ?: Screen.LiveTv.route
                         needsExperienceSelection -> Screen.ExperienceModeSelection.route
                         layoutChosen -> openOnRoute ?: Screen.Home.route
                         else -> Screen.LayoutSelection.route
@@ -1143,7 +1146,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
                     // Navigate to content when launched from the Continue Watching channel row.
                     LaunchedEffect(navController) {
-                        if (launchContentId != null && launchContentType != null && layoutChosen) {
+                        if (!BuildConfig.IS_IPTV_ONLY && launchContentId != null && launchContentType != null && layoutChosen) {
                             if (launchMode == "stream" && launchVideoId != null && launchName != null) {
                                 navController.navigate(
                                     Screen.Stream.createRoute(
@@ -1176,6 +1179,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val pendingLaunch by pendingLaunchIntent.collectAsState()
                     LaunchedEffect(navController, layoutChosen, pendingLaunch) {
                         val intent = pendingLaunch ?: return@LaunchedEffect
+                        if (BuildConfig.IS_IPTV_ONLY) { pendingLaunchIntent.value = null; return@LaunchedEffect }
                         if (!layoutChosen) return@LaunchedEffect
                         pendingLaunchIntent.value = null
                         val contentId = intent.getStringExtra("contentId") ?: return@LaunchedEffect
@@ -1212,17 +1216,22 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
                     val openedVpnFile by com.nuvio.tv.ui.screens.settings.VpnOpenedFile.pending.collectAsState()
                     LaunchedEffect(navController, layoutChosen, openedVpnFile) {
-                        if (openedVpnFile == null || !layoutChosen) return@LaunchedEffect
+                        if (BuildConfig.IS_IPTV_ONLY || openedVpnFile == null || !layoutChosen) return@LaunchedEffect
                         navController.navigate(Screen.Settings.route) { launchSingleTop = true }
                     }
 
+                    val deepLinkReady = layoutChosen || BuildConfig.IS_IPTV_ONLY
                     LaunchedEffect(navController, layoutChosen, pendingDeepLink) {
                         val url = pendingDeepLink ?: return@LaunchedEffect
-                        if (!layoutChosen) return@LaunchedEffect
+                        if (!deepLinkReady) return@LaunchedEffect
                         // Live TV fork: a launcher row's channel or game.
                         if (url.startsWith("nuvio://livetv")) {
                             pendingDeepLinkUrl.value = null
                             runCatching { com.nuvio.tv.livetv.home.LiveTvLauncherRows.open(context, navController, url) }
+                            return@LaunchedEffect
+                        }
+                        if (BuildConfig.IS_IPTV_ONLY) {
+                            pendingDeepLinkUrl.value = null
                             return@LaunchedEffect
                         }
                         when (val deepLink = DeepLinkParser.parse(url)) {
@@ -1275,7 +1284,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         val onDiscoverRoute = currentRoute == Screen.Discover.route ||
                             currentRoute?.startsWith("${Screen.Discover.route}/") == true
                         if (discoverLocation == DiscoverLocation.OFF && onDiscoverRoute) {
-                            navController.navigate(Screen.Home.route) {
+                            val fallbackRoute = if (BuildConfig.IS_IPTV_ONLY) (openOnRoute ?: Screen.LiveTv.route) else Screen.Home.route
+                            navController.navigate(fallbackRoute) {
                                 popUpTo(navController.graph.startDestinationId) { saveState = false }
                                 launchSingleTop = true
                             }
@@ -1291,7 +1301,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     // Modern Interface: always enabled across Live TV, Sports, Calendar, On Demand, and Multiview.
                     androidx.compose.runtime.SideEffect { com.nuvio.tv.livetv.ui.ModernLook.on = true }
                     androidx.compose.runtime.SideEffect { com.nuvio.tv.livetv.modern.ModernPrefs.apply(liveTvSettingsNow) }
-                    val liveTvInSidebar = liveTvSettingsNow.showInSidebar
+                    val liveTvInSidebar = if (BuildConfig.IS_IPTV_ONLY) true else liveTvSettingsNow.showInSidebar
                     // Live TV fork: On Demand shows in the menu only when a provider's movies or
                     // series are imported.
                     val onDemandHasContent = remember { onDemandRepository.also { it.start() }.hasContent }
@@ -1331,8 +1341,10 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     // Live TV fork: Home can be taken off the menu once the app opens on another page.
                     // Anything that would go back to Home then goes to that page instead.
                     val startRouteNow = com.nuvio.tv.livetv.startup.StartPage.routeFor(liveTvSettingsNow, sportsInSidebar)
-                    val homeHidden = startRouteNow != null && com.nuvio.tv.livetv.calendar.SideMenuPages.HOME in
-                        com.nuvio.tv.livetv.calendar.SideMenuPages.hidden(liveTvSettingsNow.sideMenuHidden)
+                    val homeHidden = BuildConfig.IS_IPTV_ONLY || (
+                        startRouteNow != null && com.nuvio.tv.livetv.calendar.SideMenuPages.HOME in
+                            com.nuvio.tv.livetv.calendar.SideMenuPages.hidden(liveTvSettingsNow.sideMenuHidden)
+                        )
                     androidx.compose.runtime.DisposableEffect(navController, homeHidden, startRouteNow) {
                         val main = android.os.Handler(android.os.Looper.getMainLooper())
                         val listener = androidx.navigation.NavController.OnDestinationChangedListener { controller, destination, _ ->
@@ -1361,7 +1373,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     var sidebarOpenNow by remember { mutableStateOf(false) }
                     val rootRoutes = remember(discoverLocation, liveTvInSidebar, onDemandInSidebar, recordingsFromGuide) {
                         buildSet {
-                            add(Screen.Home.route)
+                            if (!BuildConfig.IS_IPTV_ONLY) add(Screen.Home.route)
                             if (!recordingsFromGuide) add(Screen.Recordings.route)
                             if (liveTvInSidebar) add(Screen.LiveTv.route)
                             // Live TV fork: On Demand is always a menu page (Back opens the menu
@@ -1371,13 +1383,15 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             add(Screen.Sports.route)
                             add(Screen.Calendar.route)
                             add(Screen.DownloadsPage.route)
-                            add(Screen.Search.route)
-                            add(Screen.Library.route)
+                            if (!BuildConfig.IS_IPTV_ONLY) {
+                                add(Screen.Search.route)
+                                add(Screen.Library.route)
+                            }
                             if (!hideCalendar) {
                                 add(Screen.Calendar.route)
                             }
                             add(Screen.Settings.route)
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
+                            if (!BuildConfig.IS_IPTV_ONLY && discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(Screen.Discover.route)
                             }
                         }
@@ -1417,11 +1431,11 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         val hiddenPages = pages.hidden(sideMenuHidden)
                         fun page(id: String): DrawerItem? = when (id) {
                             pages.HOME -> if (!homeHidden) DrawerItem(route = Screen.Home.route, label = strNavHome, icon = Icons.Default.Home) else null
-                            pages.DISCOVER -> if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
+                            pages.DISCOVER -> if (!BuildConfig.IS_IPTV_ONLY && discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 DrawerItem(route = Screen.Discover.route, label = strNavDiscover, icon = Icons.Default.Explore)
                             } else null
-                            pages.SEARCH -> if (id !in hiddenPages) DrawerItem(route = Screen.Search.route, label = strNavSearch, iconRes = R.raw.sidebar_search) else null
-                            pages.LIBRARY -> if (id !in hiddenPages) DrawerItem(route = Screen.Library.route, label = strNavLibrary, iconRes = R.raw.sidebar_library) else null
+                            pages.SEARCH -> if (!BuildConfig.IS_IPTV_ONLY && id !in hiddenPages) DrawerItem(route = Screen.Search.route, label = strNavSearch, iconRes = R.raw.sidebar_search) else null
+                            pages.LIBRARY -> if (!BuildConfig.IS_IPTV_ONLY && id !in hiddenPages) DrawerItem(route = Screen.Library.route, label = strNavLibrary, iconRes = R.raw.sidebar_library) else null
                             pages.CALENDAR -> if (calendarInSidebar && id !in hiddenPages) DrawerItem(route = Screen.Calendar.route, label = strNavCalendar, icon = Icons.Default.CalendarMonth) else null
                             // Live TV's dot: something is recording (Recordings opens from the guide).
                             pages.LIVE_TV -> if (liveTvInSidebar) DrawerItem(route = Screen.LiveTv.route, label = "Live TV", icon = Icons.Default.LiveTv, badge = recordingNow && !recordingsInSidebar) else null
@@ -1602,7 +1616,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                              * though the answer is still being written. Mobile has it in
                              * `MainAppContent.kt` at the same level.
                              */
-                            RewatchPromptOverlay(repository = rewatchConsentRepository)
+                            if (!BuildConfig.IS_IPTV_ONLY) {
+                                RewatchPromptOverlay(repository = rewatchConsentRepository)
+                            }
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
@@ -1665,7 +1681,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     }
 
     private fun runForegroundResumeSync() {
-        (application as? NuvioApplication)?.startDeferredServices()
+        if (!BuildConfig.IS_IPTV_ONLY) {
+            (application as? NuvioApplication)?.startDeferredServices()
+        }
         memberAccessRepository.refreshIfStale()
         startupSyncService.requestForegroundSync()
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
@@ -1694,6 +1712,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         } else {
             runForegroundResumeSync()
         }
+        if (!BuildConfig.IS_IPTV_ONLY)
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val refreshIntent = if (firstResume) {
                 TrackingRefreshIntent.INVALIDATED
@@ -1713,7 +1732,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
     private fun captureDeepLinkIntent(intent: Intent?) {
         // A VPN profile file opened from a file manager: Settings › VPN imports it.
-        if (com.nuvio.tv.ui.screens.settings.VpnOpenedFile.offer(this, intent)) return
+        if (!BuildConfig.IS_IPTV_ONLY && com.nuvio.tv.ui.screens.settings.VpnOpenedFile.offer(this, intent)) return
         val url = intent?.dataString?.trim()?.takeIf(String::isNotBlank) ?: return
         pendingDeepLinkUrl.value = url
     }

@@ -55,7 +55,7 @@ object LiveTvPreload {
         kotlinx.coroutines.delay(10_000)
         val settings = prefs.settings.first()
         val playlists = prefs.playlists.first()
-        if (!settings.showInSidebar || playlists.none { it.liveEnabled }) return
+        if ((!com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && !settings.showInSidebar) || playlists.none { it.liveEnabled }) return
         entry.liveTvRepository().ensureLoaded(updateCheckDelayMs = 20_000)
     }
 }
@@ -96,22 +96,43 @@ object StartPage {
         Screen.LiveTv.route, Screen.OnDemand.route, Screen.Sports.route,
         Screen.Calendar.route, Screen.Library.route, Screen.Search.route
     )
+    private val IPTV_ROUTES = setOf(
+        Screen.LiveTv.route, Screen.OnDemand.route, Screen.Sports.route,
+        Screen.Calendar.route
+    )
 
     // "Open the App On" is chosen per profile, so the copy is kept per profile too: the first
     // profile keeps the original name, the others use "route_p<id>".
     private fun keyFor(profileId: Int): String = if (profileId <= 1) KEY else "${KEY}_p$profileId"
 
     /** The page to open on for [profileId], or null for Home. */
-    fun cachedRoute(context: Context, profileId: Int = 1): String? = runCatching {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        // A profile with no copy yet falls back to the one shared copy from before this was
-        // per-profile (it is refreshed for the profile in use as soon as the app runs).
-        prefs.getString(keyFor(profileId), null) ?: prefs.getString(KEY, null)
-    }.getOrNull()?.takeIf { it in ROUTES }
+    fun cachedRoute(context: Context, profileId: Int = 1): String? {
+        val raw = runCatching {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // A profile with no copy yet falls back to the one shared copy from before this was
+            // per-profile (it is refreshed for the profile in use as soon as the app runs).
+            prefs.getString(keyFor(profileId), null) ?: prefs.getString(KEY, null)
+        }.getOrNull()
+        return if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            raw?.takeIf { it in IPTV_ROUTES } ?: Screen.LiveTv.route
+        } else {
+            raw?.takeIf { it in ROUTES }
+        }
+    }
 
     /** The page for a setting ([LiveTvSettings.openOn]); null for Home. Live TV only while it's in the menu. */
     fun routeFor(s: com.nuvio.tv.livetv.model.LiveTvSettings, sportsOn: Boolean = true): String? {
         val off = com.nuvio.tv.livetv.calendar.SideMenuPages.hidden(s.sideMenuHidden)
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+            // Synced LIBRARY/SEARCH/Home always resolve to Live TV without rewriting the synced value.
+            return when (s.openOn) {
+                "LIVE_TV" -> Screen.LiveTv.route
+                "ON_DEMAND" -> Screen.OnDemand.route.takeIf { s.onDemandEnabled && s.onDemandInSidebar } ?: Screen.LiveTv.route
+                "SPORTS" -> Screen.Sports.route.takeIf { sportsOn } ?: Screen.LiveTv.route
+                "CALENDAR" -> Screen.Calendar.route.takeIf { com.nuvio.tv.livetv.calendar.SideMenuPages.CALENDAR !in off } ?: Screen.LiveTv.route
+                else -> Screen.LiveTv.route
+            }
+        }
         // Only pages that are switched on (Settings → Menu & Features); otherwise Home.
         return when (s.openOn) {
             "LIVE_TV" -> Screen.LiveTv.route.takeIf { s.showInSidebar }

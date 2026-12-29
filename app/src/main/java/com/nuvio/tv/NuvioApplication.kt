@@ -89,6 +89,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         get() = RefreshScheduler.workManagerConfiguration()
 
     fun startDeferredServices() {
+        if (BuildConfig.IS_IPTV_ONLY) return
         if (!deferredServicesStarted.compareAndSet(false, true)) return
         appStartupScope.launch {
             androidTvChannelSyncService.start()
@@ -174,7 +175,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 // Refresh v2 G1: UI starting closes the gate and cancels any headless run.
                 AppHealthGate.onUiStarting()
-                if (activity is MainActivity) {
+                if (activity is MainActivity && !BuildConfig.IS_IPTV_ONLY) {
                     appStartupScope.launch {
                         homeCatalogPrefetcher.get().startIfNeeded { profileId ->
                             // Opening on another page: Home's catalogues wait until that page has had the box to itself.

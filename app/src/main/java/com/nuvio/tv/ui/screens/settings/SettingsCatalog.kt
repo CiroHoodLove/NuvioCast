@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.BuildConfig
+
 internal enum class SettingsRailGroup {
     YOU,
     LOOK,
@@ -41,14 +43,44 @@ internal fun visibleSettingsCategories(
     isDebugBuild: Boolean,
     isWatchPartyAvailable: Boolean = false
 ): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
-    when (category) {
-        SettingsCategory.ACCOUNT -> isPrimaryProfile
-        // Manage Profiles lives on Profiles & Sync now.
-        SettingsCategory.PROFILES -> false
-        SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
-        SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
-        SettingsCategory.EXPERIENCE -> false
-        else -> true
+    if (BuildConfig.IS_IPTV_ONLY) {
+        when (category) {
+            SettingsCategory.SEARCH,
+            SettingsCategory.APPEARANCE,
+            SettingsCategory.SIDE_MENU,
+            SettingsCategory.PLAYBACK,
+            SettingsCategory.REMOTE_BUTTONS,
+            SettingsCategory.LIVE_TV,
+            SettingsCategory.ON_DEMAND,
+            SettingsCategory.SPORTS,
+            SettingsCategory.CALENDAR,
+            SettingsCategory.ABOUT -> true
+            // Keep ACCOUNT (primary profile) and SHARING so core AuthManager/Supabase
+            // sign-in, profiles, backups, and LiveTvCloudSync stay reachable until inner
+            // screens are audited and split.
+            SettingsCategory.ACCOUNT -> isPrimaryProfile
+            SettingsCategory.SHARING -> true
+            SettingsCategory.DEBUG -> isDebugBuild
+            SettingsCategory.PROFILES,
+            SettingsCategory.WATCH_PARTY,
+            SettingsCategory.LAYOUT,
+            SettingsCategory.CONTENT_DISCOVERY,
+            SettingsCategory.VPN,
+            SettingsCategory.INTEGRATION,
+            SettingsCategory.TRACKING,
+            SettingsCategory.ADVANCED,
+            SettingsCategory.EXPERIENCE -> false
+        }
+    } else {
+        when (category) {
+            SettingsCategory.ACCOUNT -> isPrimaryProfile
+            // Manage Profiles lives on Profiles & Sync now.
+            SettingsCategory.PROFILES -> false
+            SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
+            SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
+            SettingsCategory.EXPERIENCE -> false
+            else -> true
+        }
     }
 }
 

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <service
+            android:name=".updater.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".updater.UpdateInstallResultReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".updater.UpdateRelaunchReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="com.nuvio.tv.livetv.crash.CrashCatcherInitProvider"
+            android:authorities="${applicationId}.livetv-crash-catcher"
+            android:exported="false"
+            android:initOrder="1000" />
+
+        <activity
+            android:name="com.nuvio.tv.livetv.crash.CrashReportActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <receiver
+            android:name=".core.sync.androidtv.TvChannelBootReceiver"
+            tools:node="remove" />
+
+        <service
+            android:name=".core.sync.androidtv.TvChannelRefreshJobService"
+            tools:node="remove" />
+
+        <service
+            android:name=".core.player.ExternalPlaybackKeepAliveService"
+            tools:node="remove" />
+
+        <activity android:name=".MainActivity">
+            <intent-filter tools:node="remove">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="stremio" />
+            </intent-filter>
+            <intent-filter tools:node="remove">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-openvpn-profile" />
+                <data android:mimeType="application/ovpn" />
+                <data android:mimeType="application/x-wireguard-profile" />
+            </intent-filter>
+            <intent-filter tools:node="remove">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\.conf" />
+                <data android:pathPattern=".*\\..*\\.conf" />
+                <data android:pathPattern=".*\\..*\\..*\\.conf" />
+                <data android:pathPattern=".*\\.zip" />
+                <data android:pathPattern=".*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\.zip" />
+            </intent-filter>
+        </activity>
+
+        <!-- Keep only .launcher.AppIconDefault (black default). Colour variants later. -->
+        <activity
+            android:name=".launcher.AppIconArcticBlue"
+            tools:node="remove" />
+        <activity
+            android:name=".launcher.AppIconEmerald"
+            tools:node="remove" />
+        <activity
+            android:name=".launcher.AppIconRoseGold"
+            tools:node="remove" />
+        <activity
+            android:name=".launcher.AppIconCopper"
+            tools:node="remove" />
+        <activity
+            android:name=".launcher.AppIconGraphite"
+            tools:node="remove" />
+    </application>
+
+</manifest>

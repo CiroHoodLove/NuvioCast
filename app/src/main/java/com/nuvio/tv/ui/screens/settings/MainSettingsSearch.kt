@@ -112,6 +112,7 @@ internal fun MainSettingsSearch(
     val context = LocalContext.current
     val catalogue = remember(context, categories, essentialMode) {
         settingsSearchCatalogue(categories, essentialMode, context::getString)
+            .filter { it.category in categories }
     }
     val results = remember(catalogue, query) { findSettings(catalogue, query) }
     val list = rememberLazyListState()

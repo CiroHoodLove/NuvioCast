@@ -211,6 +211,7 @@ android {
     productFlavors {
         create("full") {
             dimension = "distribution"
+            buildConfigField("boolean", "IS_IPTV_ONLY", "false")
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
@@ -221,12 +222,25 @@ android {
         create("playstore") {
             dimension = "distribution"
             applicationId = "com.nuvio.app"
+            buildConfigField("boolean", "IS_IPTV_ONLY", "false")
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED", "false")
+        }
+        create("iptv") {
+            dimension = "distribution"
+            applicationId = "dev.mistral.tv"
+            buildConfigField("boolean", "IS_IPTV_ONLY", "true")
+            buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED", "false")
+            buildConfigField("String", "GITHUB_REPO", "\"Mistral-Releases\"")
         }
     }
 
@@ -456,20 +470,59 @@ if (livetvIsTestBuild) {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (isPlaystore) "com.nuvio.appdebug" else "com.nuvio.livetv")
+        val isIptv = variant.productFlavors.any { it.second == "iptv" }
+        variant.applicationId.set(
+            when {
+                isPlaystore -> "com.nuvio.appdebug"
+                isIptv -> "dev.mistral.tv.debug"
+                else -> "com.nuvio.livetv"
+            }
+        )
     }
     // Live TV fork: release builds get their own app ID too, so they install next to official
     // Nuvio and update the fork's earlier builds in place.
     onVariants(selector().withBuildType("release")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
+        val isIptv = variant.productFlavors.any { it.second == "iptv" }
         // Test builds (-PlivetvTestBuild=true) get their own ID, so they install next to the
         // real app instead of replacing it.
         val testBuild = (findProperty("livetvTestBuild") as String?)?.toBoolean() == true
-        if (!isPlaystore) variant.applicationId.set(if (testBuild) "com.nuvio.livetv.test" else "com.nuvio.livetv")
+        val suffix = (findProperty("livetvAppIdSuffix") as String?)?.takeIf { it.startsWith(".") } ?: ""
+        if (isIptv) {
+            variant.applicationId.set(
+                when {
+                    suffix.isNotEmpty() -> "dev.mistral.tv$suffix"
+                    testBuild -> "dev.mistral.tv.test"
+                    else -> "dev.mistral.tv"
+                }
+            )
+        } else if (!isPlaystore) {
+            variant.applicationId.set(if (testBuild) "com.nuvio.livetv.test" else "com.nuvio.livetv")
+        }
+    }
+    // Mistral does not ship Usenet or core-player sherpa/onnx audio sync; exclude their
+    // native libraries from iptv APKs only (Live TV audio sync is a manual ms offset).
+    onVariants(selector().withFlavor("distribution" to "iptv")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/libnuvio_usenet.so")
+        variant.packaging.jniLibs.excludes.add("**/libsherpa-onnx*.so")
+        variant.packaging.jniLibs.excludes.add("**/libonnxruntime*.so")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         // AGP makes no ART profile for debuggable variants, and ART ignores .dm files for them anyway.
+        if (variant.debuggable) return@onVariants
+        val variantName = variant.name.replaceFirstChar { it.uppercase() }
+        val embedTask = tasks.register<EmbedUpdateDexMetadataTask>("embed${variantName}UpdateDexMetadata") {
+            dexMetadataDirectory.from(provider {
+                tasks.withType<CompileArtProfileTask>()
+                    .matching { it.name == "compile${variantName}ArtProfile" }
+                    .map { it.dexMetadataDirectory }
+            })
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(embedTask, EmbedUpdateDexMetadataTask::outputDirectory)
+    }
+    // Mistral (iptv) also ships the in-app updater.
+    onVariants(selector().withFlavor("distribution" to "iptv")) { variant ->
         if (variant.debuggable) return@onVariants
         val variantName = variant.name.replaceFirstChar { it.uppercase() }
         val embedTask = tasks.register<EmbedUpdateDexMetadataTask>("embed${variantName}UpdateDexMetadata") {
