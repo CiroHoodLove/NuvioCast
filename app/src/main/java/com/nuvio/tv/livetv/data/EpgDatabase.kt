@@ -273,6 +273,32 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         buildSet { forEachLinkRow("ch") { add(it.getString(1)) } }
     }
 
+    /**
+     * Read mapped channels and group aliases sharing the same (gid, sh) under one canonical key
+     * so now/next, range cache, RAM lists, and archive fetches run once per unique schedule.
+     */
+    internal fun channelAliases(): GuideAliasIndex = readStableLinks(GuideAliasIndex.EMPTY) {
+        val canonicalBySlot = HashMap<Long, HashMap<Long, String>>()
+        val mapped = HashSet<String>()
+        val canonicalOf = HashMap<String, String>()
+        val aliasesByCanonical = HashMap<String, MutableList<String>>()
+        forEachLinkRow("ch, gid, sh") { c ->
+            val ch = c.getString(1)
+            val gid = c.getLong(2)
+            val sh = c.getLong(3)
+            mapped += ch
+            val byGid = canonicalBySlot.getOrPut(sh) { HashMap() }
+            val existing = byGid[gid]
+            if (existing == null) {
+                byGid[gid] = ch
+            } else {
+                canonicalOf[ch] = existing
+                aliasesByCanonical.getOrPut(existing) { ArrayList<String>(4).apply { add(existing) } }.add(ch)
+            }
+        }
+        GuideAliasIndex(mapped, canonicalOf, aliasesByCanonical)
+    }
+
     @Volatile private var allGroupsCache: Pair<Long, java.lang.ref.SoftReference<List<Group>>>? = null
 
     /**
@@ -1750,3 +1776,57 @@ private const val LINK_READ_RETRY_MS = 150L
 private const val PURGE_PAUSE_MS = 30L
 /** How long a background clear-up waits first, so it doesn't land while the app is opening. */
 private const val CLEAR_UP_DELAY_MS = 20_000L
+internal class GuideAliasIndex(
+    val mappedKeys: Set<String>,
+    private val canonicalOf: Map<String, String>,
+    private val aliasesByCanonical: Map<String, List<String>>,
+) {
+    val canonicalKeys: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        if (canonicalOf.isEmpty()) mappedKeys
+        else mappedKeys.filterTo(HashSet(mappedKeys.size)) { it !in canonicalOf }
+    }
+
+    fun canonical(key: String): String = canonicalOf[key] ?: key
+
+    fun aliases(canonicalKey: String): List<String> = aliasesByCanonical[canonicalKey] ?: listOf(canonicalKey)
+
+    fun canonicalize(keys: Collection<String>): List<String> {
+        if (keys.isEmpty()) return emptyList()
+        if (canonicalOf.isEmpty()) return if (keys is List<String>) keys.distinct() else keys.distinct()
+        val seen = HashSet<String>(keys.size)
+        val out = ArrayList<String>(keys.size)
+        for (k in keys) {
+            val c = canonical(k)
+            if (seen.add(c)) out.add(c)
+        }
+        return out
+    }
+
+    /** Keeps only [live] keys, promoting the first live alias if the raw canonical was hidden/removed. */
+    fun filterTo(live: Set<String>): GuideAliasIndex {
+        if (live.isEmpty()) return EMPTY
+        val liveMapped = mappedKeys.filterTo(HashSet(minOf(mappedKeys.size, live.size))) { it in live }
+        if (aliasesByCanonical.isEmpty()) return GuideAliasIndex(liveMapped, emptyMap(), emptyMap())
+        val nextCanonicalOf = HashMap<String, String>()
+        val nextAliases = HashMap<String, List<String>>()
+        aliasesByCanonical.forEach { (_, group) ->
+            var promoted: String? = null
+            var extras: ArrayList<String>? = null
+            for (k in group) {
+                if (k !in liveMapped) continue
+                if (promoted == null) {
+                    promoted = k
+                } else {
+                    nextCanonicalOf[k] = promoted
+                    (extras ?: ArrayList<String>(group.size).apply { add(promoted) }.also { extras = it }).add(k)
+                }
+            }
+            if (promoted != null && extras != null) nextAliases[promoted] = extras!!
+        }
+        return GuideAliasIndex(liveMapped, nextCanonicalOf, nextAliases)
+    }
+
+    companion object {
+        val EMPTY = GuideAliasIndex(emptySet(), emptyMap(), emptyMap())
+    }
+}

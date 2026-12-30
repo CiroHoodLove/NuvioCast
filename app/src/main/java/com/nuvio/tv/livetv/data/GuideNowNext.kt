@@ -13,6 +13,7 @@ internal class GuideNowNext {
     private var earliestDueAt = Long.MIN_VALUE
     private var latestReadAt = Long.MIN_VALUE
     private var cachedPrograms: Map<String, List<EpgProgram>>? = null
+    private var cachedProgramsAliases: GuideAliasIndex? = null
     data class Request internal constructor(val id: Long, val keys: List<String>, val at: Long)
 
     private fun invalidateDueCache() {
@@ -21,11 +22,16 @@ internal class GuideNowNext {
         latestReadAt = Long.MIN_VALUE
     }
 
+    private fun invalidateProgramsCache() {
+        cachedPrograms = null
+        cachedProgramsAliases = null
+    }
+
     fun clear() {
         reads.clear()
         pending.clear()
         lastRetainedKeys = null
-        cachedPrograms = null
+        invalidateProgramsCache()
         invalidateDueCache()
     }
 
@@ -37,7 +43,7 @@ internal class GuideNowNext {
         }
         if (removedAny) {
             lastRetainedKeys = null
-            cachedPrograms = null
+            invalidateProgramsCache()
             invalidateDueCache()
         }
     }
@@ -48,7 +54,7 @@ internal class GuideNowNext {
         pending.keys.retainAll(keys)
         lastRetainedKeys = keys
         if (removedReads) {
-            cachedPrograms = null
+            invalidateProgramsCache()
             invalidateDueCache()
         } else if (dueCacheKeys !== keys) {
             invalidateDueCache()
@@ -120,13 +126,27 @@ internal class GuideNowNext {
             }
         }
         if (updated) invalidateDueCache()
-        if (changed) cachedPrograms = null
+        if (changed) invalidateProgramsCache()
         return changed
     }
 
-    fun programs(): Map<String, List<EpgProgram>> = cachedPrograms ?: buildMap {
-        reads.forEach { (key, read) -> if (read.programs.isNotEmpty()) put(key, read.programs) }
-    }.also { cachedPrograms = it }
+    fun programs(aliases: GuideAliasIndex = GuideAliasIndex.EMPTY): Map<String, List<EpgProgram>> {
+        val cached = cachedPrograms
+        if (cached != null && cachedProgramsAliases === aliases) return cached
+        val built = HashMap<String, List<EpgProgram>>(aliases.mappedKeys.size.coerceAtLeast(reads.size) * 4 / 3 + 1)
+        reads.forEach { (canonical, read) ->
+            val list = read.programs
+            if (list.isEmpty()) return@forEach
+            if (aliases === GuideAliasIndex.EMPTY) {
+                built[canonical] = list
+            } else {
+                for (alias in aliases.aliases(canonical)) built[alias] = list
+            }
+        }
+        cachedPrograms = built
+        cachedProgramsAliases = aliases
+        return built
+    }
 
     companion object { private const val EMPTY_RETRY_MS = 5 * 60_000L }
 }

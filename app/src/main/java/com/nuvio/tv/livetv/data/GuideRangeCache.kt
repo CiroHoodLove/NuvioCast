@@ -46,26 +46,29 @@ internal class GuideRangeCache(
         basePrograms: Map<String, List<EpgProgram>>? = null,
         pinnedWindows: Map<String, List<Window>> = emptyMap(),
         maxChannels: Int = this.maxChannels,
-        maxPrograms: Int = this.maxPrograms
+        maxPrograms: Int = this.maxPrograms,
+        canonicalOf: (String) -> String = { it },
+        aliasesOf: (String) -> List<String> = ::listOf
     ): Retained {
         val trimKeys: Set<String>? = if (basePrograms === read) {
             if (windows.isEmpty() && visible.isEmpty() && pinnedWindows.isEmpty()) {
                 return Retained(read, emptySet())
             }
             HashSet<String>(windows.size + visible.size + pinnedWindows.size).apply {
-                addAll(windows.keys)
-                addAll(visible)
-                addAll(pinnedWindows.keys)
+                for (k in windows.keys) add(canonicalOf(k))
+                for (k in visible) add(canonicalOf(k))
+                for (k in pinnedWindows.keys) add(canonicalOf(k))
             }
         } else null
         val merged = HashMap(read)
         val shared = IdentityHashMap<List<EpgProgram>, IdentityHashMap<List<EpgProgram>, List<EpgProgram>>>()
         if (trimKeys != null) {
-            for (channel in trimKeys) {
-                val list = keep[channel] ?: continue
-                val current = merged[channel]
-                merged[channel] = if (current.isNullOrEmpty() || current === list) list else shared.getOrPut(current) { IdentityHashMap() }
+            for (canonical in trimKeys) {
+                val list = keep[canonical] ?: aliasesOf(canonical).firstNotNullOfOrNull { keep[it] } ?: continue
+                val current = merged[canonical]
+                val nextList = if (current.isNullOrEmpty() || current === list) list else shared.getOrPut(current) { IdentityHashMap() }
                     .getOrPut(list) { mergeGuideShows(current, list) }
+                for (alias in aliasesOf(canonical)) merged[alias] = nextList
             }
         } else {
             keep.forEach { (channel, list) ->
@@ -77,7 +80,8 @@ internal class GuideRangeCache(
         return retain(
             merged, base, visible, viewport,
             trimBase = true, basePrograms = basePrograms, pinnedWindows = pinnedWindows,
-            maxChannels = maxChannels, maxPrograms = maxPrograms, trimKeys = trimKeys
+            maxChannels = maxChannels, maxPrograms = maxPrograms, trimKeys = trimKeys,
+            canonicalOf = canonicalOf, aliasesOf = aliasesOf
         )
     }
 
@@ -98,7 +102,9 @@ internal class GuideRangeCache(
         // Lower limits for one call: 0 and 0 let go of every browsed channel that isn't on screen.
         maxChannels: Int = this.maxChannels,
         maxPrograms: Int = this.maxPrograms,
-        trimKeys: Set<String>? = null
+        trimKeys: Set<String>? = null,
+        canonicalOf: (String) -> String = { it },
+        aliasesOf: (String) -> List<String> = ::listOf
     ): Retained {
         var next: HashMap<String, List<EpgProgram>>? = null
         val filtered = IdentityHashMap<List<EpgProgram>, MutableMap<Triple<Window?, List<Window>, List<EpgProgram>?>, List<EpgProgram>>>()
@@ -124,18 +130,27 @@ internal class GuideRangeCache(
             return false
         }
         fun keep(channel: String, extra: Window?) {
-            val list = (next ?: programs)[channel] ?: return
-            val shown = shownWindows(channel)
-            val baseList = basePrograms?.get(channel)
-            if (extra == null && shown.isEmpty() && basePrograms != null && baseList === list) return
+            val map = next ?: programs
+            val canonical = canonicalOf(channel)
+            val targetKeys = aliasesOf(canonical)
+            val list = map[canonical] ?: targetKeys.firstNotNullOfOrNull { map[it] } ?: return
+            val shown = shownWindows(canonical)
+            val baseList = basePrograms?.get(canonical)
+            if (extra == null && shown.isEmpty() && basePrograms != null && baseList === list &&
+                targetKeys.all { map[it] === list }
+            ) return
             val byWindow = filtered.getOrPut(list) { HashMap() }
             val kept = byWindow.getOrPut(Triple(extra, shown, baseList)) {
-                if (list.all { p -> isBase(channel, p) || extra?.includes(p) == true || shown.any { it.includes(p) } }) list
-                else list.filter { p -> isBase(channel, p) || extra?.includes(p) == true || shown.any { it.includes(p) } }
+                if (list.all { p -> isBase(canonical, p) || extra?.includes(p) == true || shown.any { it.includes(p) } }) list
+                else list.filter { p -> isBase(canonical, p) || extra?.includes(p) == true || shown.any { it.includes(p) } }
             }
-            if (kept !== list) {
+            if (kept !== list || targetKeys.any { map[it] !== kept }) {
                 val out = next ?: HashMap(programs).also { next = it }
-                if (kept.isEmpty()) out.remove(channel) else out[channel] = kept
+                if (kept.isEmpty()) {
+                    for (k in targetKeys) out.remove(k)
+                } else {
+                    for (k in targetKeys) out[k] = kept
+                }
             }
         }
 
