@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -978,11 +979,19 @@ private fun MuiBrowse(
                 )
             }
             if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && hideGuideButton && hideChannelsButton) {
-                BrandWordmark(
-                    modifier = Modifier.height(36.dp).widthIn(max = 120.dp),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Mui.Dim),
-                )
+                muiTopBarLogoDrawable?.let { logoRes ->
+                    BrandWordmark(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .offset(y = 3.dp)
+                            .height(40.dp)
+                            .widthIn(max = 120.dp),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        drawableOverride = logoRes,
+                        colorFilter = ColorFilter.tint(Mui.Dim),
+                    )
+                }
             }
             Spacer(Modifier.weight(1f))
             MuiRoundButton(Icons.Filled.Tune, modifier = Modifier.focusRequester(toolsReq), size = 44.dp, onClick = onTools)
