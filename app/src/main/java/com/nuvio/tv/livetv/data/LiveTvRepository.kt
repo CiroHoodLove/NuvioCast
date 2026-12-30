@@ -1450,8 +1450,10 @@ class LiveTvRepository @Inject constructor(
     }
     // This is optional browsing prefetch; the full guide always remains in SQLite.
     private val guidePrefetchLimit = if (com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier) 128 else MAX_FULL_RANGE_CHANNELS
-    private val guideRangeCache = GuideRangeCache(maxChannels = guidePrefetchLimit,
-        maxPrograms = if (com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier) 24_000 else 80_000)
+    private val defaultMaxPrograms = if (com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier) 24_000 else 80_000
+    private val guideRangeCache = GuideRangeCache(maxChannels = guidePrefetchLimit, maxPrograms = defaultMaxPrograms)
+    private fun currentMaxChannels(): Int = minOf(guidePrefetchLimit, PerformanceModeController.profile.value.epgMaxChannels)
+    private fun currentMaxPrograms(): Int = minOf(defaultMaxPrograms, PerformanceModeController.profile.value.epgMaxProgrammes)
     private var browseRangeJob: kotlinx.coroutines.Job? = null
     private data class GuideViewport(val keys: Set<String>, val window: GuideRangeCache.Window?)
     @Volatile private var guideViewport = GuideViewport(emptySet(), null)
@@ -1473,7 +1475,8 @@ class LiveTvRepository @Inject constructor(
     private fun retainGuideRanges(programs: Map<String, List<EpgProgram>>, trimBase: Boolean = false): Map<String, List<EpgProgram>> {
         val viewport = guideViewport
         val kept = guideRangeCache.retain(programs, noBaseWindow,
-            viewport.keys, viewport.window, trimBase, guideNowNext.programs(), pinnedGuideWindows())
+            viewport.keys, viewport.window, trimBase, guideNowNext.programs(), pinnedGuideWindows(),
+            maxChannels = currentMaxChannels(), maxPrograms = currentMaxPrograms())
         fullRangeChannels.removeAll(kept.incomplete)
         return kept.programs
     }
@@ -1482,9 +1485,10 @@ class LiveTvRepository @Inject constructor(
     private fun publishGuideBase(read: Map<String, List<EpgProgram>>, keep: Map<String, List<EpgProgram>> = _programs.value) {
         val viewport = guideViewport
         val retained = guideRangeCache.mergeBase(read, keep, noBaseWindow,
-            viewport.keys, viewport.window, read, pinnedGuideWindows())
+            viewport.keys, viewport.window, read, pinnedGuideWindows(),
+            maxChannels = currentMaxChannels(), maxPrograms = currentMaxPrograms())
         fullRangeChannels.removeAll(retained.incomplete)
-        _programs.value = retained.programs
+        if (retained.programs !== _programs.value) _programs.value = retained.programs
     }
 
     private suspend fun guideClock() = System.currentTimeMillis() - prefs.currentSettings().epgOffsetMinutes * 60_000L
@@ -1498,9 +1502,12 @@ class LiveTvRepository @Inject constructor(
 
     /** Channels to fill in first: the group you were last looking at, and your Favorites. */
     private val priorityFile get() = File(baseDir, "guide_priority.txt")
+    @Volatile private var cachedPriorityKeys: List<String>? = null
 
     private fun priorityKeys(): List<String> =
-        runCatching { priorityFile.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
+        cachedPriorityKeys ?: runCatching { priorityFile.readLines().filter { it.isNotBlank() } }
+            .getOrDefault(emptyList())
+            .also { cachedPriorityKeys = it }
 
     /** Optional browsing reads release their cursor if a movie starts, then retry on return. */
     private suspend fun browsingRange(
@@ -1546,8 +1553,7 @@ class LiveTvRepository @Inject constructor(
         val got = browsingNowNext(at, request.keys) ?: return
         rangeMutex.withLock {
             if (token != guideShowing.get()) return
-            guideNowNext.record(request, got)
-            publishGuideBase(guideNowNext.programs())
+            if (guideNowNext.record(request, got)) publishGuideBase(guideNowNext.programs())
         }
     }
 
@@ -1580,10 +1586,16 @@ class LiveTvRepository @Inject constructor(
         // The saved list is one tag per line, and a copy's tag contains a line break: originals only.
         val list = keys.map { ChannelPlacement.baseKeyOf(it) }.distinct().take(600)
         if (list.isEmpty()) return
+        if (list == cachedPriorityKeys) {
+            if (guideInDb) loadChannelsNow(keys)
+            return
+        }
         scope.launch(Dispatchers.IO) {
-            runCatching { priorityFile.writeText(list.joinToString("\n")) }
+            if (list != cachedPriorityKeys && runCatching { priorityFile.writeText(list.joinToString("\n")) }.isSuccess) {
+                cachedPriorityKeys = list
+            }
             if (!guideInDb) return@launch
-            loadBaseChannels(guideKeysFor(keys))
+            loadChannelsNow(keys)
         }
     }
 
@@ -1819,14 +1831,20 @@ class LiveTvRepository @Inject constructor(
             val due = keys.toHashSet()
             val ordered = priority.filter { it in due } + keys.filter { it !in prioritySet }
             var processed = 0
+            var hasChanges = false
+            var publishedFirst = false
             for (batch in ordered.chunked(60)) {
                 val request = rangeMutex.withLock { guideNowNext.request(batch, at) }
                 val got = browsingNowNext(at, batch) ?: return@launch
                 rangeMutex.withLock {
                     if (token != guideShowing.get()) return@launch
-                    guideNowNext.record(request, got)
+                    if (guideNowNext.record(request, got)) hasChanges = true
                     processed += batch.size
-                    if (processed == batch.size || processed == ordered.size) publishGuideBase(guideNowNext.programs())
+                    if (hasChanges && (!publishedFirst || processed == ordered.size)) {
+                        publishGuideBase(guideNowNext.programs())
+                        publishedFirst = true
+                        hasChanges = false
+                    }
                 }
             }
           } finally {
@@ -1853,10 +1871,16 @@ class LiveTvRepository @Inject constructor(
             rangeMutex.withLock {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (token != guideShowing.get()) return@withLock
-                val merged = HashMap(_programs.value)
-                got.forEach { (key, list) -> merged[key] = addShows(merged[key], list) }
+                val curMap = _programs.value
+                var merged: HashMap<String, List<EpgProgram>>? = null
+                got.forEach { (key, list) ->
+                    val cur = curMap[key]
+                    val next = addShows(cur, list)
+                    if (next !== cur) (merged ?: HashMap(curMap).also { merged = it })[key] = next
+                }
                 guideRangeCache.record(todo, fromMs, toMs)
-                _programs.value = retainGuideRanges(merged)
+                val retained = retainGuideRanges(merged ?: curMap)
+                if (retained !== curMap) _programs.value = retained
             }
         }
     }
@@ -1926,7 +1950,7 @@ class LiveTvRepository @Inject constructor(
      */
     fun ensureFullRange(channelKeys: List<String>) {
         if (!guideInDb || channelKeys.isEmpty()) return
-        val keys = guideKeysFor(channelKeys).take(guidePrefetchLimit)
+        val keys = guideKeysFor(channelKeys).take(currentMaxChannels())
         fullRangeJob?.cancel()
         val token = guideShowing.get()
         fullRangeJob = scope.launch(BackgroundWork.reads) {
@@ -1945,15 +1969,19 @@ class LiveTvRepository @Inject constructor(
                 rangeMutex.withLock {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if (token != guideShowing.get()) return@launch
-                    val merged = HashMap(_programs.value)
+                    val curMap = _programs.value
+                    var merged: HashMap<String, List<EpgProgram>>? = null
                     batch.forEach { ch ->
                         val list = got[ch].orEmpty()
-                        val cur = merged[ch]
-                        merged[ch] = if (list.isEmpty()) cur ?: return@forEach else addShows(cur, list)
+                        if (list.isEmpty()) return@forEach
+                        val cur = curMap[ch]
+                        val next = addShows(cur, list)
+                        if (next !== cur) (merged ?: HashMap(curMap).also { merged = it })[ch] = next
                     }
                     guideRangeCache.record(batch, from, to)
                     fullRangeChannels += batch
-                    _programs.value = retainGuideRanges(merged)
+                    val retained = retainGuideRanges(merged ?: curMap)
+                    if (retained !== curMap) _programs.value = retained
                 }
             }
         }

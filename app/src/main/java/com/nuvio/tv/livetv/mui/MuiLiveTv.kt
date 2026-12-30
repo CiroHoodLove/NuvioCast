@@ -1,4 +1,35 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun ChannelsBackHandler(
+    active: Boolean,
+    cardsHasFocus: androidx.compose.runtime.State<Boolean>,
+    groupsHasFocus: androidx.compose.runtime.State<Boolean>,
+    onBack: () -> Unit,
+) {
+    BackHandler(enabled = active && cardsHasFocus.value && !groupsHasFocus.value, onBack = onBack)
+}
+
+@Composable
+private fun TopBarClock(nowMinuteState: androidx.compose.runtime.State<Long>, use24h: Boolean) {
+    val nowMinute = nowMinuteState.value
+    val clock = remember(nowMinute, use24h) {
+        muiSimpleDate(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a").format(Date(nowMinute))
+    }
+    MuiText(clock, size = 15, weight = FontWeight.SemiBold, color = Mui.Dim)
+}
+
+@Composable
+private fun ChannelRowProgramTitle(
+    channelKey: String,
+    programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
+    nowMinuteState: androidx.compose.runtime.State<Long>,
+) {
+    val title by remember(channelKey, programsState, nowMinuteState) {
+        androidx.compose.runtime.derivedStateOf {
+            findProgramAt(programsState.value[channelKey], nowMinuteState.value)?.title
+        }
+    }
+    if (title != null) MuiText(title!!, size = 15, color = Mui.Dim)
+}@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 
 package com.nuvio.tv.livetv.mui
 
@@ -98,6 +129,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.livetv.model.ChannelGroup
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
+import com.nuvio.tv.livetv.model.findNextProgramAt
+import com.nuvio.tv.livetv.model.findProgramAt
 import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.livetv.ui.KeepScreenAwake
 import com.nuvio.tv.livetv.ui.LivePlayerSurface
@@ -109,7 +142,9 @@ import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.components.placeholderCardShimmer
 import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 private val SIDE = 40.dp
 
@@ -144,8 +179,6 @@ internal fun MuiLiveTvScreen(
     val pb by vm.playbackState.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val user by vm.userState.collectAsStateWithLifecycle()
-    val programs by vm.programs.collectAsStateWithLifecycle()
-    val now by vm.now.collectAsStateWithLifecycle()
     val all by vm.displayChannels.collectAsStateWithLifecycle()
     val shapes by vm.pictureShapes.collectAsStateWithLifecycle()
 
@@ -396,7 +429,7 @@ internal fun MuiLiveTvScreen(
                 )
             } else if (!full) {
                 MuiBrowse(
-                    vm = vm, ui = ui, programs = programs, now = now, use24h = settings.use24HourClock,
+                    vm = vm, ui = ui, use24h = settings.use24HourClock,
                     favorites = user.favorites, playing = playing, videoHeight = pb.videoHeight, tab = effectiveTab,
                     qualities = if (settings.showQualityBadges) user.channelQuality else emptyMap(),
                     guessQuality = settings.showQualityBadges,
@@ -471,6 +504,8 @@ internal fun MuiLiveTvScreen(
             )
             }
             MuiRescale(overlayWidth, baseWidth) { if (full) {
+                val programs by vm.programs.collectAsStateWithLifecycle()
+                val now by vm.now.collectAsStateWithLifecycle()
                 MuiPlayer(
                     vm = vm, channel = playerChannel, pb = pb, programs = programs, now = now,
                     isFavorite = playing?.key in user.favorites,
@@ -487,6 +522,7 @@ internal fun MuiLiveTvScreen(
 
         MuiRescale(overlayWidth, baseWidth) {
         guideMenu?.let { (ch, p) ->
+            val now by vm.now.collectAsStateWithLifecycle()
             MuiGuideProgramMenu(
                 vm = vm, channel = ch, program = p, now = now, use24h = settings.use24HourClock,
                 onClose = { guideMenu = null; guideRestoreTick++ },
@@ -547,8 +583,6 @@ internal fun MuiLiveTvScreen(
 private fun MuiBrowse(
     vm: LiveTvViewModel,
     ui: com.nuvio.tv.livetv.ui.LiveTvUiState,
-    programs: Map<String, List<EpgProgram>>,
-    now: Long,
     use24h: Boolean,
     favorites: List<String>,
     playing: LiveChannel?,
@@ -635,8 +669,13 @@ private fun MuiBrowse(
     // While the navigation menu is open it owns the remote: nothing here may pull the focus back.
     val sidebarOpen by rememberUpdatedState(com.nuvio.tv.LocalSidebarExpanded.current)
     var browseHasFocus by remember { mutableStateOf(false) }
-    var cardsHasFocus by remember { mutableStateOf(false) }
-    var groupsHasFocus by remember { mutableStateOf(false) }
+    val cardsHasFocus = remember { mutableStateOf(false) }
+    val groupsHasFocus = remember { mutableStateOf(false) }
+    val programsState = vm.programs.collectAsStateWithLifecycle()
+    val nowState = vm.now.collectAsStateWithLifecycle()
+    val nowMinuteState = remember(nowState) {
+        androidx.compose.runtime.derivedStateOf { nowState.value - nowState.value % 60_000L }
+    }
 
     /** Puts the focus on the first of [reqs] that takes it, retrying while rows are still being composed. */
     suspend fun grab(vararg reqs: FocusRequester): Boolean {
@@ -722,7 +761,7 @@ private fun MuiBrowse(
                 if (landed || sidebarOpen) return@repeat
                 runCatching { channelReq.requestFocus() }
                 withFrameNanos { }
-                if (browseHasFocus && !groupsHasFocus) landed = true else delay(60)
+                if (browseHasFocus && !groupsHasFocus.value) landed = true else delay(60)
             }
             onJumpUsed()
         }
@@ -782,7 +821,11 @@ private fun MuiBrowse(
     }
 
     // Back inside the channel list (or the preview) goes to the categories; Back there does what it always did.
-    BackHandler(enabled = tab == 0 && cardsHasFocus && !groupsHasFocus) {
+    ChannelsBackHandler(
+        active = tab == 0,
+        cardsHasFocus = cardsHasFocus,
+        groupsHasFocus = groupsHasFocus,
+    ) {
         scope.launch {
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
                 .let { if (hideGuideButton || hideChannelsButton) it.coerceAtLeast(0) else it }
@@ -810,7 +853,9 @@ private fun MuiBrowse(
     val repository = remember(loadContext) {
         dagger.hilt.android.EntryPointAccessors.fromApplication(loadContext.applicationContext, com.nuvio.tv.livetv.ui.LoadingEntryPoint::class.java).liveTvRepository()
     }
-    val repoStatus by repository.status.collectAsStateWithLifecycle()
+    val repoLoading by remember(repository) {
+        repository.status.map { it.loading }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = repository.status.value.loading)
     // Nothing loaded at all (first start after an update): allow much longer before saying "no channels".
     val nothingLoaded = groups.all { it.count == 0 }
     var groupsSettled by remember { mutableStateOf(false) }
@@ -825,18 +870,15 @@ private fun MuiBrowse(
         delay(if (nothingLoaded) 45_000L else 6_000L)
         channelsSettled = true
     }
-    val showGroupsShimmer = !groupCentered || (ui.hasSources && !hasRealPlaylistGroups && (repoStatus.loading || !groupsSettled))
+    val showGroupsShimmer = !groupCentered || (ui.hasSources && !hasRealPlaylistGroups && (repoLoading || !groupsSettled))
     val showChannelsShimmer = ui.hasSources && ui.channels.isEmpty() &&
-        ((repoStatus.loading && (expectChannels || nothingLoaded)) || (expectChannels && !channelsSettled))
+        ((repoLoading && (expectChannels || nothingLoaded)) || (expectChannels && !channelsSettled))
     val shimmerState = rememberPlaceholderShimmerOffsetState(
         label = "liveTvShimmer",
         active = ModernPrefs.animationsOn && (showGroupsShimmer || showChannelsShimmer),
     )
     val favoriteSet = remember(favorites) { favorites.toHashSet() }
     val firstChannelKey = ui.channels.firstOrNull()?.key
-    val clock = remember(now / 60_000L, use24h) {
-        muiSimpleDate(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a").format(Date(now))
-    }
     // Design frame: the same margin on both sides (and the bottom), so Channels and Guide line up and
     // nothing touches or passes the screen edge; the pills sit 27 from the top.
     Column(
@@ -894,13 +936,13 @@ private fun MuiBrowse(
             Spacer(Modifier.weight(1f))
             MuiRoundButton(Icons.Filled.Tune, modifier = Modifier.focusRequester(toolsReq), size = 44.dp, onClick = onTools)
             Spacer(Modifier.width(18.dp))
-            MuiText(clock, size = 15, weight = FontWeight.SemiBold, color = Mui.Dim)
+            TopBarClock(nowMinuteState, use24h)
         }
         Spacer(Modifier.height(if (tab == 1) 16.dp else 29.dp))
 
         if (tab == 1) {
             MuiGuide(
-                vm = vm, channels = ui.channels, programs = programs, now = now, use24h = use24h,
+                vm = vm, channels = ui.channels, programs = programsState.value, now = nowState.value, use24h = use24h,
                 playingKey = playing?.key,
                 groupTitle = groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: "",
                 restoreTick = guideRestoreTick,
@@ -919,14 +961,14 @@ private fun MuiBrowse(
         val routeEndToTools = hideGuideButton && playing == null
         val routeCategoryEndToTools = routeEndToTools && ui.channels.isEmpty()
         Row(
-            Modifier.fillMaxSize().onFocusChanged { cardsHasFocus = it.hasFocus },
+            Modifier.fillMaxSize().onFocusChanged { cardsHasFocus.value = it.hasFocus },
             horizontalArrangement = Arrangement.spacedBy(17.dp),
         ) {
             // ---- categories
             val hasSelectedGroup = remember(rows, ui.selectedGroupId) {
                 rows.any { it != null && it.id == ui.selectedGroupId }
             }
-            Box(Modifier.weight(260f).fillMaxHeight().muiCard().onFocusChanged { groupsHasFocus = it.hasFocus }) {
+            Box(Modifier.weight(260f).fillMaxHeight().muiCard().onFocusChanged { groupsHasFocus.value = it.hasFocus }) {
                 MuiCenterScroll {
                 LazyColumn(
                     Modifier.fillMaxSize().alpha(if (showGroupsShimmer) 0f else 1f), state = groupState,
@@ -997,7 +1039,7 @@ private fun MuiBrowse(
                         // Before it has ever played, the quality its own name or category announces (no network).
                         val guessedQuality = if (guessQuality) remember(ch.key, ch.name, ch.group) { com.nuvio.tv.livetv.model.QualityGuess.of(ch.name, ch.group) } else null
                         ChannelRow(
-                            ch = ch, list = programs[ch.key], nowMinute = now - now % 60_000L,
+                            ch = ch, programsState = programsState, nowMinuteState = nowMinuteState,
                             playing = ch.key == playing?.key, favorite = ch.key in favoriteSet, quality = qualities[ch.key] ?: guessedQuality,
                             requester = if (isFirstOrTarget) channelReq else null,
                             // The ends of the list are ends: Down on the last channel does nothing; Up on the first
@@ -1027,7 +1069,7 @@ private fun MuiBrowse(
             // ---- preview + info
             Box(Modifier.weight(387f).fillMaxHeight().muiCard()) {
                 PreviewInfo(
-                    playing = playing, programs = programs, now = now, use24h = use24h,
+                    playing = playing, programsState = programsState, nowState = nowState, use24h = use24h,
                     quality = qualityLabel(videoHeight),
                     onOptions = { playing?.let(onChannelMenu) }, onRect = onPreviewRect,
                 )
@@ -1154,8 +1196,8 @@ private class LogosOf(private val channels: List<LiveChannel>) : AbstractList<St
 @Composable
 private fun ChannelRow(
     ch: LiveChannel,
-    list: List<EpgProgram>?,
-    nowMinute: Long,
+    programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
+    nowMinuteState: androidx.compose.runtime.State<Long>,
     playing: Boolean,
     favorite: Boolean,
     quality: String? = null,
@@ -1165,7 +1207,6 @@ private fun ChannelRow(
     onLong: () -> Unit,
     onFocus: () -> Unit,
 ) {
-    val cur = remember(list, nowMinute) { list?.firstOrNull { nowMinute >= it.startMs && nowMinute < it.stopMs } }
     MuiFocusBox(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
         requester = requester, onClick = onOk, onLong = onLong, fill = Mui.Focus,
@@ -1192,7 +1233,7 @@ private fun ChannelRow(
             Spacer(Modifier.width(15.dp))
             Column(Modifier.weight(1f)) {
                 MuiText(ch.name, size = 17, weight = FontWeight.SemiBold)
-                if (cur != null) MuiText(cur.title, size = 15, color = Mui.Dim)
+                ChannelRowProgramTitle(ch.key, programsState, nowMinuteState)
             }
             if (favorite) Icon(Icons.Filled.Star, null, tint = Mui.Star, modifier = Modifier.padding(start = 8.dp).size(20.dp))
             if (playing) MuiPlayingBars(Modifier.padding(start = 10.dp), color = accent, size = 22.dp)
@@ -1215,8 +1256,8 @@ internal fun MuiQualityBadge(text: String, emphasised: Boolean, modifier: Modifi
 @Composable
 private fun PreviewInfo(
     playing: LiveChannel?,
-    programs: Map<String, List<EpgProgram>>,
-    now: Long,
+    programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
+    nowState: androidx.compose.runtime.State<Long>,
     use24h: Boolean,
     quality: String?,
     onOptions: () -> Unit,
@@ -1240,22 +1281,12 @@ private fun PreviewInfo(
             }
             return@Column
         }
-        val list = programs[playing.key]
-        val cur: EpgProgram?
-        val next: EpgProgram?
-        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
-            val minuteBucket = now / 60_000L
-            val pair = remember(list, minuteBucket) {
-                val c = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
-                val n = list?.firstOrNull { it.startMs >= now && it !== c }
-                c to n
-            }
-            cur = pair.first
-            next = pair.second
-        } else {
-            cur = list?.firstOrNull { now >= it.startMs && now < it.stopMs }
-            next = list?.firstOrNull { it.startMs >= now && it !== cur }
+        val now = nowState.value
+        val list by remember(playing.key, programsState) {
+            androidx.compose.runtime.derivedStateOf { programsState.value[playing.key] }
         }
+        val cur = remember(list, now) { findProgramAt(list, now) }
+        val next = remember(list, now, cur) { findNextProgramAt(list, now, exclude = cur) }
         if (cur == null && next == null) {
             // No guide: the empty state sits at the left, straight under the picture.
             Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {

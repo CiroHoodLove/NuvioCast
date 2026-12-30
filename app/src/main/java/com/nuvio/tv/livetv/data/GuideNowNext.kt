@@ -8,11 +8,52 @@ internal class GuideNowNext {
     private val reads = HashMap<String, Read>()
     private val pending = HashMap<String, Long>()
     private var sequence = 0L
+    private var lastRetainedKeys: Set<String>? = null
+    private var dueCacheKeys: Set<String>? = null
+    private var earliestDueAt = Long.MIN_VALUE
+    private var latestReadAt = Long.MIN_VALUE
+    private var cachedPrograms: Map<String, List<EpgProgram>>? = null
     data class Request internal constructor(val id: Long, val keys: List<String>, val at: Long)
 
-    fun clear() { reads.clear(); pending.clear() }
-    fun removeAll(keys: Collection<String>) = keys.forEach { reads.remove(it); pending.remove(it) }
-    fun retainKeys(keys: Set<String>) { reads.keys.retainAll(keys); pending.keys.retainAll(keys) }
+    private fun invalidateDueCache() {
+        dueCacheKeys = null
+        earliestDueAt = Long.MIN_VALUE
+        latestReadAt = Long.MIN_VALUE
+    }
+
+    fun clear() {
+        reads.clear()
+        pending.clear()
+        lastRetainedKeys = null
+        cachedPrograms = null
+        invalidateDueCache()
+    }
+
+    fun removeAll(keys: Collection<String>) {
+        var removedAny = false
+        keys.forEach {
+            if (reads.remove(it) != null) removedAny = true
+            pending.remove(it)
+        }
+        if (removedAny) {
+            lastRetainedKeys = null
+            cachedPrograms = null
+            invalidateDueCache()
+        }
+    }
+
+    fun retainKeys(keys: Set<String>) {
+        if (keys === lastRetainedKeys) return
+        val removedReads = reads.keys.retainAll(keys)
+        pending.keys.retainAll(keys)
+        lastRetainedKeys = keys
+        if (removedReads) {
+            cachedPrograms = null
+            invalidateDueCache()
+        } else if (dueCacheKeys !== keys) {
+            invalidateDueCache()
+        }
+    }
 
     /** Request order, rather than wall-clock order, also permits intentional backward offsets. */
     fun request(keys: Collection<String>, at: Long): Request {
@@ -22,28 +63,70 @@ internal class GuideNowNext {
     }
 
     /** Refill at programme boundaries, or retry a missing guide after five minutes. */
-    fun due(keys: Collection<String>, at: Long): List<String> = keys.filter { key ->
-        val read = reads[key]
-        read == null || at < read.at || if (read.programs.isEmpty()) at - read.at >= EMPTY_RETRY_MS
-        else read.programs.first().stopMs <= at
+    fun due(keys: Collection<String>, at: Long): List<String> {
+        if (keys === dueCacheKeys && at >= latestReadAt && at < earliestDueAt) return emptyList()
+        var out: ArrayList<String>? = null
+        val trackBounds = keys === lastRetainedKeys
+        var minDue = Long.MAX_VALUE
+        var maxAt = Long.MIN_VALUE
+        var allPresent = true
+        for (key in keys) {
+            val read = reads[key]
+            val isDue = if (read == null) {
+                allPresent = false
+                true
+            } else {
+                val dueAt = if (read.programs.isEmpty()) read.at + EMPTY_RETRY_MS else read.programs.first().stopMs
+                if (at < read.at || dueAt <= at) true else {
+                    if (trackBounds) {
+                        if (dueAt < minDue) minDue = dueAt
+                        if (read.at > maxAt) maxAt = read.at
+                    }
+                    false
+                }
+            }
+            if (isDue) (out ?: ArrayList<String>().also { out = it }).add(key)
+        }
+        if (out == null) {
+            if (trackBounds && allPresent) {
+                dueCacheKeys = keys
+                earliestDueAt = minDue
+                latestReadAt = maxAt
+            }
+            return emptyList()
+        }
+        return out!!
     }
 
-    fun record(keys: Collection<String>, programs: Map<String, List<EpgProgram>>, at: Long) {
+    fun record(keys: Collection<String>, programs: Map<String, List<EpgProgram>>, at: Long): Boolean =
         record(request(keys, at), programs)
-    }
 
-    fun record(request: Request, programs: Map<String, List<EpgProgram>>) {
+    /** Returns true when at least one channel's non-empty programme list changed. */
+    fun record(request: Request, programs: Map<String, List<EpgProgram>>): Boolean {
+        var changed = false
+        var updated = false
         request.keys.forEach { key ->
             if (pending[key] == request.id) {
-                reads[key] = Read(request.at, programs[key].orEmpty())
+                val prev = reads[key]
+                val next = programs[key].orEmpty()
+                if (prev == null) {
+                    if (next.isNotEmpty()) changed = true
+                } else if (prev.programs !== next && (prev.programs.isNotEmpty() || next.isNotEmpty()) && prev.programs != next) {
+                    changed = true
+                }
+                reads[key] = Read(request.at, next)
                 pending.remove(key)
+                updated = true
             }
         }
+        if (updated) invalidateDueCache()
+        if (changed) cachedPrograms = null
+        return changed
     }
 
-    fun programs(): Map<String, List<EpgProgram>> = buildMap {
+    fun programs(): Map<String, List<EpgProgram>> = cachedPrograms ?: buildMap {
         reads.forEach { (key, read) -> if (read.programs.isNotEmpty()) put(key, read.programs) }
-    }
+    }.also { cachedPrograms = it }
 
     companion object { private const val EMPTY_RETRY_MS = 5 * 60_000L }
 }

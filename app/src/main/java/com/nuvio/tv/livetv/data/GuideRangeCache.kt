@@ -44,16 +44,41 @@ internal class GuideRangeCache(
         visible: Set<String> = emptySet(),
         viewport: Window? = null,
         basePrograms: Map<String, List<EpgProgram>>? = null,
-        pinnedWindows: Map<String, List<Window>> = emptyMap()
+        pinnedWindows: Map<String, List<Window>> = emptyMap(),
+        maxChannels: Int = this.maxChannels,
+        maxPrograms: Int = this.maxPrograms
     ): Retained {
+        val trimKeys: Set<String>? = if (basePrograms === read) {
+            if (windows.isEmpty() && visible.isEmpty() && pinnedWindows.isEmpty()) {
+                return Retained(read, emptySet())
+            }
+            HashSet<String>(windows.size + visible.size + pinnedWindows.size).apply {
+                addAll(windows.keys)
+                addAll(visible)
+                addAll(pinnedWindows.keys)
+            }
+        } else null
         val merged = HashMap(read)
         val shared = IdentityHashMap<List<EpgProgram>, IdentityHashMap<List<EpgProgram>, List<EpgProgram>>>()
-        keep.forEach { (channel, list) ->
-            val current = merged[channel]
-            merged[channel] = if (current.isNullOrEmpty() || current === list) list else shared.getOrPut(current) { IdentityHashMap() }
-                .getOrPut(list) { mergeGuideShows(current, list) }
+        if (trimKeys != null) {
+            for (channel in trimKeys) {
+                val list = keep[channel] ?: continue
+                val current = merged[channel]
+                merged[channel] = if (current.isNullOrEmpty() || current === list) list else shared.getOrPut(current) { IdentityHashMap() }
+                    .getOrPut(list) { mergeGuideShows(current, list) }
+            }
+        } else {
+            keep.forEach { (channel, list) ->
+                val current = merged[channel]
+                merged[channel] = if (current.isNullOrEmpty() || current === list) list else shared.getOrPut(current) { IdentityHashMap() }
+                    .getOrPut(list) { mergeGuideShows(current, list) }
+            }
         }
-        return retain(merged, base, visible, viewport, trimBase = true, basePrograms = basePrograms, pinnedWindows = pinnedWindows)
+        return retain(
+            merged, base, visible, viewport,
+            trimBase = true, basePrograms = basePrograms, pinnedWindows = pinnedWindows,
+            maxChannels = maxChannels, maxPrograms = maxPrograms, trimKeys = trimKeys
+        )
     }
 
     /**
@@ -72,22 +97,39 @@ internal class GuideRangeCache(
         pinnedWindows: Map<String, List<Window>> = emptyMap(),
         // Lower limits for one call: 0 and 0 let go of every browsed channel that isn't on screen.
         maxChannels: Int = this.maxChannels,
-        maxPrograms: Int = this.maxPrograms
+        maxPrograms: Int = this.maxPrograms,
+        trimKeys: Set<String>? = null
     ): Retained {
         var next: HashMap<String, List<EpgProgram>>? = null
-        val incomplete = HashSet<String>()
         val filtered = IdentityHashMap<List<EpgProgram>, MutableMap<Triple<Window?, List<Window>, List<EpgProgram>?>, List<EpgProgram>>>()
         fun shownWindows(channel: String): List<Window> {
-            val pins = pinnedWindows[channel].orEmpty()
-            return viewport?.takeIf { channel in visible }?.let { pins + it } ?: pins
+            val hasViewport = viewport != null && channel in visible
+            val pins = pinnedWindows[channel]
+            return when {
+                pins.isNullOrEmpty() && !hasViewport -> emptyList()
+                pins.isNullOrEmpty() -> listOf(viewport!!)
+                !hasViewport -> pins
+                else -> pins + viewport!!
+            }
         }
-        fun isBase(channel: String, p: EpgProgram) = if (basePrograms == null) base.includes(p)
-            else basePrograms[channel].orEmpty().any { it.startMs == p.startMs }
+        fun isBase(channel: String, p: EpgProgram): Boolean {
+            if (basePrograms == null) return base.includes(p)
+            val b = basePrograms[channel] ?: return false
+            val size = b.size
+            if (size == 0) return false
+            if (b[0].startMs == p.startMs) return true
+            if (size == 1) return false
+            if (b[1].startMs == p.startMs) return true
+            for (i in 2 until size) if (b[i].startMs == p.startMs) return true
+            return false
+        }
         fun keep(channel: String, extra: Window?) {
             val list = (next ?: programs)[channel] ?: return
             val shown = shownWindows(channel)
+            val baseList = basePrograms?.get(channel)
+            if (extra == null && shown.isEmpty() && basePrograms != null && baseList === list) return
             val byWindow = filtered.getOrPut(list) { HashMap() }
-            val kept = byWindow.getOrPut(Triple(extra, shown, basePrograms?.get(channel))) {
+            val kept = byWindow.getOrPut(Triple(extra, shown, baseList)) {
                 if (list.all { p -> isBase(channel, p) || extra?.includes(p) == true || shown.any { it.includes(p) } }) list
                 else list.filter { p -> isBase(channel, p) || extra?.includes(p) == true || shown.any { it.includes(p) } }
             }
@@ -99,8 +141,10 @@ internal class GuideRangeCache(
 
         if (trimBase) {
             val known = windows.toMap()
-            programs.keys.forEach { keep(it, known[it]) }
+            (trimKeys ?: programs.keys).forEach { keep(it, known[it]) }
         }
+        if (windows.isEmpty()) return Retained(next ?: programs, emptySet())
+        val incomplete = HashSet<String>()
         val costs = HashMap<String, Int>()
         windows.keys.forEach { channel ->
             costs[channel] = (next ?: programs)[channel].orEmpty().count { !isBase(channel, it) }
@@ -145,7 +189,24 @@ internal class GuideRangeCache(
 internal fun mergeGuideShows(current: List<EpgProgram>?, added: List<EpgProgram>): List<EpgProgram> {
     if (current === added) return added
     if (current.isNullOrEmpty()) return added
-    val starts = current.mapTo(HashSet()) { it.startMs }
-    val extra = added.filter { it.startMs !in starts }
-    return if (extra.isEmpty()) current else (current + extra).sortedBy { it.startMs }
+    if (added.isEmpty()) return current
+    var extra: ArrayList<EpgProgram>? = null
+    if (current.size <= 8) {
+        for (p in added) {
+            val start = p.startMs
+            var found = false
+            for (c in current) {
+                if (c.startMs == start) { found = true; break }
+            }
+            if (!found) (extra ?: ArrayList<EpgProgram>().also { extra = it }).add(p)
+        }
+    } else {
+        val starts = HashSet<Long>(current.size * 2)
+        for (c in current) starts.add(c.startMs)
+        for (p in added) {
+            if (p.startMs !in starts) (extra ?: ArrayList<EpgProgram>().also { extra = it }).add(p)
+        }
+    }
+    val missing = extra ?: return current
+    return (current + missing).sortedBy { it.startMs }
 }

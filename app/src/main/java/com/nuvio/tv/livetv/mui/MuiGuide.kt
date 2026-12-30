@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
+import com.nuvio.tv.livetv.model.programsInWindow
 import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import com.nuvio.tv.livetv.ui.formatClock
@@ -164,7 +165,7 @@ internal fun MuiGuide(
         delay(120)
         val ch = channels.getOrNull(idx)
         if (ch != null) {
-            val inWin = programs[ch.key].orEmpty().filter { it.stopMs > windowStart && it.startMs < windowEnd }
+            val inWin = programsInWindow(programs[ch.key], windowStart, windowEnd)
             val cell = inWin.firstOrNull { it.isLive(now) } ?: inWin.firstOrNull()
             runCatching { reqFor(cellKey(ch, cell)).requestFocus() }
         }
@@ -231,7 +232,7 @@ internal fun MuiGuide(
                         if (e.nativeKeyEvent.repeatCount > 0) KeyRepeatState.onRepeat()
                         val sel = selected ?: return@onPreviewKeyEvent false
                         val ch = sel.first
-                        val row = programs[ch.key].orEmpty().filter { it.stopMs > windowStart && it.startMs < windowEnd }
+                        val row = programsInWindow(programs[ch.key], windowStart, windowEnd)
                         // If the guide reloaded and the start time moved, go by the nearest one before it.
                         val at = row.indexOfFirst { it.startMs == sel.second?.startMs }.takeIf { it >= 0 }
                             ?: row.indexOfLast { it.startMs <= (sel.second?.startMs ?: now) }
@@ -258,7 +259,7 @@ internal fun MuiGuide(
                     // Past the first or last row the normal focus search takes over (tabs above, detail card below).
                     if (from < 0 || to !in channels.indices) return@onPreviewKeyEvent false
                     val ch = channels[to]
-                    val inWin = programs[ch.key].orEmpty().filter { it.stopMs > windowStart && it.startMs < windowEnd }
+                    val inWin = programsInWindow(programs[ch.key], windowStart, windowEnd)
                     val target = inWin.firstOrNull { nav.anchor >= it.startMs && nav.anchor < it.stopMs }
                         ?: inWin.minByOrNull { kotlin.math.abs(it.startMs - nav.anchor) }
                     nav.vertical = true
@@ -325,7 +326,7 @@ internal fun MuiGuide(
                             GuideEdgeScroll {
                             Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
                                 Box(Modifier.width(totalW).fillMaxHeight()) {
-                                    val inWindow = remember(list, windowStart, windowEnd) { list.filter { it.stopMs > windowStart && it.startMs < windowEnd } }
+                                    val inWindow = remember(list, windowStart, windowEnd) { programsInWindow(list, windowStart, windowEnd) }
                                     // Only the hours on screen (plus a buffer) compose real cells; the rest
                                     // are shimmer placeholders in the same shapes. The scroll read is quantized
                                     // to 15-minute buckets so rows do not recompose per pixel.

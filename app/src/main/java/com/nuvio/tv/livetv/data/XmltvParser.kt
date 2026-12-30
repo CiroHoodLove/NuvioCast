@@ -369,13 +369,25 @@ object XmltvParser {
     fun cleanEpisode(raw: String?): String? {
         val t = raw?.trim().orEmpty()
         if (t.isEmpty() || t.length > 24) return null
-        val letters = t.count { it.isLetter() }
-        val digits = t.count { it.isDigit() }
+        var letters = 0
+        var digits = 0
+        var hasS = false
+        for (i in 0 until t.length) {
+            val ch = t[i]
+            if (ch.isLetter()) {
+                letters++
+                if (ch == 'S' || ch == 's') hasS = true
+            } else if (ch.isDigit()) {
+                digits++
+            }
+        }
         if (digits == 0) return t // "Part One", "Finale"
         if (letters == 0 && digits > 4) return null // a plain id
-        if (episodeIdDigits.containsMatchIn(t)) return null // ids with a prefix ("EP012345678")
+        if (digits >= 5 && episodeIdDigits.containsMatchIn(t)) return null // ids with a prefix ("EP012345678")
         // Season numbers that are years.
-        episodeSeason.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it >= 100) return null }
+        if (digits >= 3 && hasS) {
+            episodeSeason.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it >= 100) return null }
+        }
         return t
     }
 

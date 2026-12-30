@@ -417,6 +417,73 @@ data class EpgProgram(
     }
 }
 
+/** Binary-search lookup for the programme airing at [atMs] in a list sorted by [EpgProgram.startMs]. */
+internal fun findProgramAt(programs: List<EpgProgram>?, atMs: Long): EpgProgram? {
+    if (programs.isNullOrEmpty()) return null
+    var lo = 0
+    var hi = programs.size - 1
+    var candidate = -1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (programs[mid].startMs <= atMs) {
+            candidate = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    if (candidate >= 0) {
+        val p = programs[candidate]
+        if (atMs < p.stopMs) return p
+        if (candidate > 0 && atMs < programs[candidate - 1].stopMs) return programs[candidate - 1]
+    }
+    return null
+}
+
+/** Binary-search lookup for the first programme starting at or after [atMs] in a list sorted by [EpgProgram.startMs]. */
+internal fun findNextProgramAt(programs: List<EpgProgram>?, atMs: Long, exclude: EpgProgram? = null): EpgProgram? {
+    if (programs.isNullOrEmpty()) return null
+    var lo = 0
+    var hi = programs.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (programs[mid].startMs < atMs) lo = mid + 1 else hi = mid
+    }
+    if (exclude != null) {
+        while (lo < programs.size && programs[lo] === exclude) lo++
+    }
+    return if (lo < programs.size) programs[lo] else null
+}
+
+/** Programmes overlapping [[windowStartMs], [windowEndMs]) from a list sorted by [EpgProgram.startMs]. */
+internal fun programsInWindow(programs: List<EpgProgram>?, windowStartMs: Long, windowEndMs: Long): List<EpgProgram> {
+    if (programs.isNullOrEmpty()) return emptyList()
+    var lo = 0
+    var hi = programs.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (programs[mid].startMs < windowEndMs) lo = mid + 1 else hi = mid
+    }
+    val endExclusive = lo
+    if (endExclusive == 0) return emptyList()
+    var first = 0
+    for (i in endExclusive - 1 downTo 0) {
+        val p = programs[i]
+        if (p.stopMs <= windowStartMs && windowStartMs - p.startMs > 12 * 3_600_000L) {
+            first = i + 1
+            break
+        }
+    }
+    var out: ArrayList<EpgProgram>? = null
+    for (i in first until endExclusive) {
+        val p = programs[i]
+        if (p.stopMs > windowStartMs) {
+            (out ?: ArrayList<EpgProgram>(endExclusive - i).also { out = it }).add(p)
+        }
+    }
+    return out ?: emptyList()
+}
+
 /** Starts a description whose first line is the guide's sub-title (see [EpgProgram.subTitle]). */
 const val SUB_TITLE_MARK = '\u2063'
 

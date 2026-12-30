@@ -10,6 +10,8 @@ import com.nuvio.tv.livetv.model.ChannelGroup
 import com.nuvio.tv.livetv.model.ChannelPlacement
 import com.nuvio.tv.livetv.model.ChannelSort
 import com.nuvio.tv.livetv.model.EpgProgram
+import com.nuvio.tv.livetv.model.findNextProgramAt
+import com.nuvio.tv.livetv.model.findProgramAt
 import com.nuvio.tv.livetv.record.withRecordingGuideDetails
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.model.LiveTvSettings
@@ -207,12 +209,23 @@ class LiveTvViewModel @Inject constructor(
         repository.programs,
         settings.map { it.epgOffsetMinutes }.distinctUntilChanged(),
         // Copy spots and which of them have a guide of their own (see ChannelPlacement).
-        userState.map { u ->
-            val spots = (u.channelCopies.values.flatten() + u.customGroups.flatMap { it.channelKeys })
-                .filterTo(HashSet()) { com.nuvio.tv.livetv.model.ChannelPlacement.isPlacement(it) }
-            val ownGuide = u.epgOverrides.keys.filterTo(HashSet()) { com.nuvio.tv.livetv.model.ChannelPlacement.isPlacement(it) }
-            spots to ownGuide
-        }.distinctUntilChanged()
+        userState
+            .distinctUntilChanged { a, b ->
+                a.channelCopies === b.channelCopies &&
+                    a.customGroups === b.customGroups &&
+                    a.epgOverrides === b.epgOverrides
+            }
+            .map { u ->
+                if (u.channelCopies.isEmpty() && u.customGroups.isEmpty()) {
+                    emptySet<String>() to emptySet<String>()
+                } else {
+                    val spots = (u.channelCopies.values.flatten() + u.customGroups.flatMap { it.channelKeys })
+                        .filterTo(HashSet()) { com.nuvio.tv.livetv.model.ChannelPlacement.isPlacement(it) }
+                    val ownGuide = if (spots.isEmpty()) emptySet()
+                    else u.epgOverrides.keys.filterTo(HashSet()) { com.nuvio.tv.livetv.model.ChannelPlacement.isPlacement(it) }
+                    spots to ownGuide
+                }
+            }.distinctUntilChanged()
     ) { map, offset, spots ->
         val shifted = if (offset == 0) { shiftedLists.clear(); map } else {
             val shift = offset * 60_000L
@@ -381,11 +394,9 @@ class LiveTvViewModel @Inject constructor(
                     // settled (not while the first channel starts), refill the pairs that ran out.
                     // Only channels whose show has ended are read, a few at a time.
                     if (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() > 60_000L) {
-                        repository.loadChannelsNow(uiState.value.channels.take(32).map { it.key })
                         repository.ensureRange(_now.value - 3 * 3_600_000L, _now.value + 12 * 3_600_000L)
                     }
                 } else {
-                    repository.loadChannelsNow(uiState.value.channels.take(32).map { it.key })
                     repository.ensureRange(_now.value - 3 * 3_600_000L, _now.value + 12 * 3_600_000L)
                 }
                 delay(30_000)
@@ -1286,7 +1297,7 @@ class LiveTvViewModel @Inject constructor(
                     // Only in a pause between presses, so fetching ahead never competes with moving around.
                     com.nuvio.tv.livetv.data.BackgroundWork.awaitInputIdle(3_000)
                     val nowMs = System.currentTimeMillis()
-                    val p = programs.value[ch.key]?.firstOrNull { nowMs >= it.startMs && nowMs < it.stopMs }
+                    val p = findProgramAt(programs.value[ch.key], nowMs)
                     if (com.nuvio.tv.livetv.data.LiveTvPosterResolver.isChannelFiller(ch, p)) {
                         runCatching { channelPoster(ch, p, urgent = false) }
                         continue
@@ -1942,10 +1953,10 @@ class LiveTvViewModel @Inject constructor(
     }
 
     fun currentProgram(channelKey: String, at: Long = _now.value): EpgProgram? =
-        programs.value[channelKey]?.firstOrNull { at >= it.startMs && at < it.stopMs }
+        findProgramAt(programs.value[channelKey], at)
 
     fun nextProgram(channelKey: String, at: Long = _now.value): EpgProgram? =
-        programs.value[channelKey]?.firstOrNull { it.startMs >= at }
+        findNextProgramAt(programs.value[channelKey], at)
 
     /** Channel list used for up/down zapping in the full-screen player. */
     fun zapList(): List<LiveChannel> {

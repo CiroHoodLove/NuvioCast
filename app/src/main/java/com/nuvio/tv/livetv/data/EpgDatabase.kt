@@ -324,15 +324,21 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
                     else reuse[reused]?.takeIf { it.isNotEmpty() }?.let { rows -> aliases.forEach { out[it] = rows } }
                 }
                 val from = atMs - group.shiftMs
+                val minStartStr = (from - MAX_SHOW_MS - 3 * HOUR_MS).toString()
+                val fromStr = from.toString()
                 // Bounded compound queries avoid one JNI/CursorWindow round-trip per identity.
                 // Nested ordered LIMIT works on API24 SQLite; no window functions are needed.
-                for (part in unread.chunked(60)) {
+                for (part in unread.chunked(NOW_NEXT_CHUNK)) {
                     checkpoint?.invoke()
-                    val query = part.joinToString(" UNION ALL ") {
-                        "SELECT * FROM (SELECT $LIGHT_COLUMNS FROM listings WHERE gid = ? AND start >= ? AND stop > ? ORDER BY start LIMIT 2)"
+                    val query = if (part.size == NOW_NEXT_CHUNK) NOW_NEXT_QUERY_60 else nowNextQuery(part.size)
+                    val args = Array(part.size * 3) { "" }
+                    for (i in part.indices) {
+                        val base = i * 3
+                        args[base] = part[i].toString()
+                        args[base + 1] = minStartStr
+                        args[base + 2] = fromStr
                     }
-                    val args = part.flatMap { listOf(it.toString(), (from - MAX_SHOW_MS - 3 * HOUR_MS).toString(), from.toString()) }.toTypedArray()
-                    val lists = HashMap<Long, ArrayList<EpgProgram>>()
+                    val lists = HashMap<Long, ArrayList<EpgProgram>>(part.size * 2)
                     readableDatabase.rawQuery(query, args).use { c ->
                         while (c.moveToNext()) lists.getOrPut(c.getLong(0)) { ArrayList(2) } += lightProgram(c, group.shiftMs, identities)
                     }
@@ -439,20 +445,25 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
         return if (out.size > limit) out.subList(0, limit).toList() else out
     }
 
-    private fun lightProgram(c: Cursor, shift: Long, identities: ProgrammeIdentityPool) = EpgProgram(
-        startMs = c.getLong(1) + shift,
-        stopMs = c.getLong(2) + shift,
-        title = c.getString(3),
-        episode = if (c.isNull(4)) null else XmltvParser.cleanEpisode(c.getString(4)),
-        icon = if (c.isNull(5)) null else c.getString(5),
-        providerProgramId = if (c.isNull(6)) null else c.getString(6),
-        providerSourceIdentity = if (c.isNull(7)) null else identities.share(c.getString(7)),
-        englishTitle = c.englishTitle(8),
-        onlyNonEnglishTitles = c.getInt(9) != 0
-    )
+    private fun lightProgram(c: Cursor, shift: Long, identities: ProgrammeIdentityPool): EpgProgram {
+        val title = c.getString(3)
+        val rawEp = c.getString(4)
+        val rawSource = c.getString(7)
+        return EpgProgram(
+            startMs = c.getLong(1) + shift,
+            stopMs = c.getLong(2) + shift,
+            title = title,
+            episode = if (rawEp == null) null else XmltvParser.cleanEpisode(rawEp),
+            icon = c.getString(5),
+            providerProgramId = c.getString(6),
+            providerSourceIdentity = if (rawSource == null) null else identities.share(rawSource),
+            englishTitle = c.englishTitle(8, title),
+            onlyNonEnglishTitles = c.getInt(9) != 0
+        )
+    }
 
     // The empty string reuses the primary title (column 3) when it was explicitly tagged English.
-    private fun Cursor.englishTitle(index: Int): String? = getString(index)?.ifEmpty { getString(3) }
+    private fun Cursor.englishTitle(index: Int, title: String): String? = getString(index)?.ifEmpty { title }
 
     private fun rangeOnce(
         fromMs: Long,
@@ -485,21 +496,27 @@ class EpgDatabase @Inject constructor(@ApplicationContext context: Context) :
                     var rows = 0
                     while (c.moveToNext()) {
                         if (rows++ % 256 == 0) checkpoint?.invoke()
-                        val p = if (light) lightProgram(c, sh, providerIdentities) else EpgProgram(
-                            startMs = c.getLong(1) + sh,
-                            stopMs = c.getLong(2) + sh,
-                            title = c.getString(3),
-                            description = if (c.isNull(4)) null else c.getString(4),
-                            category = if (c.isNull(5)) null else c.getString(5),
-                            episode = if (c.isNull(6)) null else XmltvParser.cleanEpisode(c.getString(6)),
-                            icon = if (c.isNull(7)) null else c.getString(7),
-                            year = if (c.isNull(8)) null else c.getInt(8),
-                            people = if (c.isNull(9)) emptyList() else c.getString(9).split('\u001F'),
-                            providerProgramId = if (c.isNull(10)) null else c.getString(10),
-                            providerSourceIdentity = if (c.isNull(11)) null else providerIdentities.share(c.getString(11)),
-                            englishTitle = c.englishTitle(12),
-                            onlyNonEnglishTitles = c.getInt(13) != 0
-                        )
+                        val p = if (light) lightProgram(c, sh, providerIdentities) else {
+                            val title = c.getString(3)
+                            val rawEp = c.getString(6)
+                            val rawPeople = c.getString(9)
+                            val rawSource = c.getString(11)
+                            EpgProgram(
+                                startMs = c.getLong(1) + sh,
+                                stopMs = c.getLong(2) + sh,
+                                title = title,
+                                description = c.getString(4),
+                                category = c.getString(5),
+                                episode = if (rawEp == null) null else XmltvParser.cleanEpisode(rawEp),
+                                icon = c.getString(7),
+                                year = if (c.isNull(8)) null else c.getInt(8),
+                                people = if (rawPeople == null) emptyList() else rawPeople.split('\u001F'),
+                                providerProgramId = c.getString(10),
+                                providerSourceIdentity = if (rawSource == null) null else providerIdentities.share(rawSource),
+                                englishTitle = c.englishTitle(12, title),
+                                onlyNonEnglishTitles = c.getInt(13) != 0
+                            )
+                        }
                         lists.getOrPut(c.getLong(0)) { ArrayList() } += p
                     }
                 }
@@ -1700,6 +1717,17 @@ private const val HOUR_MS = 60L * 60 * 1000
 private const val MAX_SHOW_MS = 6 * HOUR_MS
 private const val LIGHT_COLUMNS = "gid, start, stop, title, ep, icon, provider_id, provider_source, english_title, only_non_english"
 private const val FULL_COLUMNS = "gid, start, stop, title, descr, cat, ep, icon, year, people, provider_id, provider_source, english_title, only_non_english"
+private const val NOW_NEXT_CHUNK = 60
+private val NOW_NEXT_QUERY_60: String by lazy { nowNextQuery(NOW_NEXT_CHUNK) }
+
+private fun nowNextQuery(count: Int): String = buildString(count * 128) {
+    repeat(count) { i ->
+        if (i > 0) append(" UNION ALL ")
+        append("SELECT * FROM (SELECT ")
+        append(LIGHT_COLUMNS)
+        append(" FROM listings WHERE gid = ? AND start >= ? AND stop > ? ORDER BY start LIMIT 2)")
+    }
+}
 
 /** Sports shows written to their table at a time (see [EpgDatabase.SportsRowsWriter]). */
 private const val BATCH = 2_000
