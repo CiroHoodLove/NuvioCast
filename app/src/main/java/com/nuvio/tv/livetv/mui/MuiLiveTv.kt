@@ -149,6 +149,7 @@ private fun ChannelRowProgramTitle(
 }
 
 private val SIDE = 40.dp
+private val RowShape = RoundedCornerShape(14.dp)
 
 /**
  * Modern Live TV (Settings > Live TV > Look > Modern Interface). Written from scratch for this
@@ -979,7 +980,9 @@ private fun MuiBrowse(
                 ) {
                     itemsIndexed(rows, key = { _, g -> g?.id ?: "*search" }, contentType = { _, _ -> "cat_row" }) { i, g ->
                         val selected = g != null && g.id == ui.selectedGroupId
-                        val rowMod = Modifier.focusProperties {
+                        val needsFocusProps = (i == 0 && (hideGuideButton || hideChannelsButton)) ||
+                            i == rows.lastIndex || routeCategoryEndToTools
+                        val rowMod = if (needsFocusProps) Modifier.focusProperties {
                             if (i == 0 && (hideGuideButton || hideChannelsButton)) {
                                 up = activeTabReq ?: FocusRequester.Cancel
                             }
@@ -987,7 +990,7 @@ private fun MuiBrowse(
                             if (routeCategoryEndToTools) {
                                 if (isRtl) left = toolsReq else right = toolsReq
                             }
-                        }
+                        } else Modifier
                         CategoryRow(
                             g, selected, if (selected || ((hideGuideButton || hideChannelsButton) && !hasSelectedGroup && i == 0)) groupReq else null,
                             modifier = rowMod,
@@ -1046,7 +1049,7 @@ private fun MuiBrowse(
                             requester = if (isFirstOrTarget) channelReq else null,
                             // The ends of the list are ends: Down on the last channel does nothing; Up on the first
                             // channel does nothing on full or when the Guide button is hidden, otherwise jumps to the active tab on iptv.
-                            modifier = Modifier.focusProperties {
+                            modifier = if (i == 0 || i == ui.channels.lastIndex || routeEndToTools) Modifier.focusProperties {
                                 if (i == 0) {
                                     up = if (!hideGuideButton && com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
                                         activeTabReq ?: FocusRequester.Cancel
@@ -1058,7 +1061,7 @@ private fun MuiBrowse(
                                 if (routeEndToTools) {
                                     if (isRtl) left = toolsReq else right = toolsReq
                                 }
-                            },
+                            } else Modifier,
                             onOk = { onChannelOk(ch) }, onLong = { onChannelMenu(ch) },
                             onFocus = { onChannelFocus(ch.key) },
                         )
@@ -1140,24 +1143,23 @@ private fun CategoryRow(
     onLong: () -> Unit,
 ) {
     MuiFocusBox(
-        modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
+        modifier.fillMaxWidth(), shape = RowShape, scale = 1f, ring = false,
         requester = requester, onClick = onOk, onLong = onLong, fill = Mui.Focus,
     ) { focused ->
         val lit = selected || focused
         val accent = Mui.accent
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().height(48.dp)
                 // The category you are in stays tinted in the accent colour with a bar at its edge,
                 // whichever list the cursor is in.
-                .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
-                .drawBehind {
-                    if (selected) {
+                .then(
+                    if (selected) Modifier.clip(RowShape).background(accent.copy(alpha = 0.16f)).drawBehind {
                         drawRoundRect(
                             accent, Offset(0f, size.height * 0.24f), Size(4.dp.toPx(), size.height * 0.52f),
                             androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx()),
                         )
-                    }
-                }
+                    } else Modifier
+                )
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1172,9 +1174,16 @@ private fun CategoryRow(
                     ChannelGroup.ALL -> Icon(Icons.Filled.GridView, null, tint = tint, modifier = Modifier.size(20.dp))
                     else -> {
                         val title = g?.title.orEmpty()
-                        val flag = remember(title) { ModernPrefs.flags && MuiFlags.detect(title) != null }
-                        if (flag) MuiFlagFor(title, 24.dp)
-                        else Icon(categoryIcon(title), null, tint = tint, modifier = Modifier.size(21.dp))
+                        val flagsOn = ModernPrefs.flags
+                        val flag = remember(title, flagsOn) { if (flagsOn) MuiFlags.detect(title) else null }
+                        when (flag) {
+                            MuiFlags.GLOBE -> MuiGlobe(24.dp)
+                            null -> {
+                                val icon = remember(title) { categoryIcon(title) }
+                                Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp))
+                            }
+                            else -> MuiFlag(flag, 24.dp)
+                        }
                     }
                 }
             }
@@ -1210,23 +1219,24 @@ private fun ChannelRow(
     onFocus: () -> Unit,
 ) {
     MuiFocusBox(
-        modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
+        modifier.fillMaxWidth(), shape = RowShape, scale = 1f, ring = false,
         requester = requester, onClick = onOk, onLong = onLong, fill = Mui.Focus,
         onFocusChange = { if (it) onFocus() },
     ) { focused ->
         val accent = Mui.accent
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
-                .background(if (playing) accent.copy(alpha = 0.16f) else Color.Transparent)
-                .drawBehind {
+            Modifier.fillMaxWidth().height(52.dp)
+                .then(if (focused) Modifier.clip(RowShape) else Modifier)
+                .then(if (playing) Modifier.background(accent.copy(alpha = 0.16f), RowShape) else Modifier)
+                .then(
                     // The cursor: a bold accent bar at the row's edge while you browse channels.
-                    if (focused) {
+                    if (focused) Modifier.drawBehind {
                         drawRoundRect(
                             accent, Offset(0f, size.height * 0.18f), Size(5.dp.toPx(), size.height * 0.64f),
                             androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
                         )
-                    }
-                }
+                    } else Modifier
+                )
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

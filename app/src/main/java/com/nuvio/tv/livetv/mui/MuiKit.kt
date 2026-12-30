@@ -479,10 +479,12 @@ private fun outsideOutline(shape: Shape, size: Size, dir: androidx.compose.ui.un
  * gives OK a short press ([onClick]) and a long press ([onLong]). The click fires when OK is
  * released, so the key-up never reaches whatever opened under it.
  */
+private val DefaultFocusShape = RoundedCornerShape(14.dp)
+
 @Composable
 internal fun MuiFocusBox(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(14.dp),
+    shape: Shape = DefaultFocusShape,
     scale: Float = 1.04f,
     ring: Boolean = true,
     requester: FocusRequester? = null,
@@ -533,12 +535,8 @@ internal fun MuiFocusBox(
     Box(
         modifier = modifier
             // The focused item is raised above its neighbours, so a neighbour never paints over its ring.
-            .zIndex(if (focused) 1f else 0f)
-            .graphicsLayer {
-                val v = s?.value ?: 1f
-                scaleX = v
-                scaleY = v
-            }
+            .then(if (ring || glow) Modifier.zIndex(if (focused) 1f else 0f) else Modifier)
+            .then(s?.let { anim -> Modifier.graphicsLayer { val v = anim.value; scaleX = v; scaleY = v } } ?: Modifier)
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged {
                 if (focused != it.isFocused) {
@@ -548,31 +546,35 @@ internal fun MuiFocusBox(
                     focusChange(it.isFocused)
                 }
             }
-            .drawBehind {
-                if (fill != null && fillAlpha > 0f) {
-                    drawOutline(shape.createOutline(size, layoutDirection, this), fill, alpha = fillAlpha)
-                }
-                if (focused && glow) {
-                    // A soft white glow just outside the crisp stroke: concentric rings (same corner radius, growing),
-                    // fading outwards. Only on the focused card.
-                    val w = 3.dp.toPx() + gap.toPx()
-                    for (i in 1..6) {
-                        drawOutline(outsideOutline(shape, size, layoutDirection, this, w + i * 2.6.dp.toPx()), ringColor.copy(alpha = 0.115f * (1f - (i - 1) / 6f)), style = Stroke(2.8.dp.toPx()))
+            .then(
+                if (fill != null || glow) Modifier.drawBehind {
+                    if (fill != null && fillAlpha > 0f) {
+                        drawOutline(shape.createOutline(size, layoutDirection, this), fill, alpha = fillAlpha)
                     }
-                }
-            }
-            .drawWithContent {
-                drawContent()
-                // The ring sits ON the outside edge of the box: its inner edge is the box edge and its corners are
-                // concentric with the box's own (never inset into the pill, never a different radius). In the accent colour. Raised above neighbours by the zIndex above.
-                if (focused && ring) {
-                    val w = if (glow) 2.5.dp.toPx() else 2.5.dp.toPx()
-                    val g = gap.toPx()
-                    // The dark gap first (#0D0D0D, the page colour), then the accent ring outside it.
-                    if (g > 0f) drawOutline(outsideOutline(shape, size, layoutDirection, this, g / 2f), Color(0xFF0D0D0D), style = Stroke(g))
-                    drawOutline(outsideOutline(shape, size, layoutDirection, this, g + w / 2f), ringColor, style = Stroke(w))
-                }
-            }
+                    if (focused && glow) {
+                        // A soft white glow just outside the crisp stroke: concentric rings (same corner radius, growing),
+                        // fading outwards. Only on the focused card.
+                        val w = 3.dp.toPx() + gap.toPx()
+                        for (i in 1..6) {
+                            drawOutline(outsideOutline(shape, size, layoutDirection, this, w + i * 2.6.dp.toPx()), ringColor.copy(alpha = 0.115f * (1f - (i - 1) / 6f)), style = Stroke(2.8.dp.toPx()))
+                        }
+                    }
+                } else Modifier
+            )
+            .then(
+                if (ring) Modifier.drawWithContent {
+                    drawContent()
+                    // The ring sits ON the outside edge of the box: its inner edge is the box edge and its corners are
+                    // concentric with the box's own (never inset into the pill, never a different radius). In the accent colour. Raised above neighbours by the zIndex above.
+                    if (focused) {
+                        val w = 2.5.dp.toPx()
+                        val g = gap.toPx()
+                        // The dark gap first (#0D0D0D, the page colour), then the accent ring outside it.
+                        if (g > 0f) drawOutline(outsideOutline(shape, size, layoutDirection, this, g / 2f), Color(0xFF0D0D0D), style = Stroke(g))
+                        drawOutline(outsideOutline(shape, size, layoutDirection, this, g + w / 2f), ringColor, style = Stroke(w))
+                    }
+                } else Modifier
+            )
             .onKeyEvent { e ->
                 val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 if (!ok || (click == null && long == null)) return@onKeyEvent false
@@ -729,6 +731,17 @@ internal fun MuiLogo(url: String?, height: Dp, modifier: Modifier = Modifier, wi
     }
 }
 
+private val LOGO_PAINT = object : ThreadLocal<Paint>() {
+    override fun initialValue(): Paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+}
+private val LOGO_RECT = object : ThreadLocal<Rect>() {
+    override fun initialValue(): Rect = Rect()
+}
+private val logoTransforms = java.util.concurrent.ConcurrentHashMap<Int, SmoothLogoDownscaleTransformation>()
+private fun logoTransform(px: Int): SmoothLogoDownscaleTransformation =
+    logoTransforms.getOrPut(px) { SmoothLogoDownscaleTransformation(px) }
+private val isLowHeapRuntime: Boolean by lazy { Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024 }
+
 private class SmoothLogoDownscaleTransformation(private val targetPx: Int) : Transformation() {
     override val cacheKey: String = "smooth_logo_$targetPx"
 
@@ -748,14 +761,16 @@ private class SmoothLogoDownscaleTransformation(private val targetPx: Int) : Tra
         var cur = input
         var curW = w
         var curH = h
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        val paint = LOGO_PAINT.get()!!
+        val dstRect = LOGO_RECT.get()!!
 
         // Progressive 2x bilinear steps keep every source texel in the filter kernel (true mipmap box-filter).
         while (curW / 2 >= dstW && curH / 2 >= dstH) {
             val nextW = (curW / 2).coerceAtLeast(dstW)
             val nextH = (curH / 2).coerceAtLeast(dstH)
             val step = Bitmap.createBitmap(nextW, nextH, Bitmap.Config.ARGB_8888)
-            Canvas(step).drawBitmap(cur, null, Rect(0, 0, nextW, nextH), paint)
+            dstRect.set(0, 0, nextW, nextH)
+            Canvas(step).drawBitmap(cur, null, dstRect, paint)
             if (cur !== input) cur.recycle()
             cur = step
             curW = nextW
@@ -768,7 +783,8 @@ private class SmoothLogoDownscaleTransformation(private val targetPx: Int) : Tra
         }
 
         val out = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(cur, null, Rect(0, 0, dstW, dstH), paint)
+        dstRect.set(0, 0, dstW, dstH)
+        Canvas(out).drawBitmap(cur, null, dstRect, paint)
         if (cur !== input) cur.recycle()
         runCatching { out.setHasMipMap(true) }
         return out
@@ -797,15 +813,17 @@ internal fun logoTargetPx(rawPx: Int): Int {
 internal fun logoRequest(ctx: android.content.Context, url: String, targetPx: Int = 48): coil3.request.ImageRequest {
     val profile = PerformanceModeController.profile.value
     val px = logoTargetPx(targetPx)
-    // Under Prioritize performance, cap intermediate decode size more tightly to keep transient allocations small on a 128 MB heap.
-    val multiplier = if (profile.prioritized) 2 else 4
-    val maxCap = if (profile.prioritized) profile.bigLogoMaxPx * 2 else 512
+    // Cap intermediate decode size to 2x on Prioritize performance or low-heap (<=192 MB) devices;
+    // one 2x box-filter pass still preserves 1:1 sharpness while cutting transient ARGB_8888 churn 4x.
+    val tightDecode = profile.prioritized || isLowHeapRuntime
+    val multiplier = if (tightDecode) 2 else 4
+    val maxCap = if (profile.prioritized) profile.bigLogoMaxPx * 2 else if (isLowHeapRuntime) 384 else 512
     val decodeCap = (px * multiplier).coerceIn(px, maxCap)
     return coil3.request.ImageRequest.Builder(ctx)
         .data(url)
         .size(width = decodeCap, height = decodeCap)
         .allowHardware(false)
-        .transformations(SmoothLogoDownscaleTransformation(px))
+        .transformations(logoTransform(px))
         .build()
 }
 
@@ -825,20 +843,36 @@ internal fun PrefetchLogos(
     val ctx = LocalContext.current
     val list by rememberUpdatedState(urls)
     val targetPx = with(LocalDensity.current) { (logoHeight * 0.8f).roundToPx() }
+    val effectiveAhead = if (isLowHeapRuntime) minOf(ahead, 20) else ahead
+    val effectiveLimit = if (isLowHeapRuntime) minOf(limit, 20) else limit
+    val pauseMs = if (isLowHeapRuntime) 350L else 250L
     androidx.compose.runtime.LaunchedEffect(state, targetPx) {
         // Starts again when the list scrolls OR when another category's channels arrive (the position can stay at 0).
         androidx.compose.runtime.snapshotFlow { Triple(state.firstVisibleItemIndex, list.size, list.firstOrNull()) }.collectLatest { (first, _, _) ->
-            delay(250)
+            delay(pauseMs)
+            if (KeyRepeatState.repeating) return@collectLatest
             val all = list
-            // Rows just above too (going back up), and a screenful and more below.
+            val loader = ctx.imageLoader
+            val seen = HashSet<String>(effectiveLimit)
+            val lastVisible = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: (first - 1)
+            // Only offscreen rows: just above the top and below the last visible row (visible ones are already requested by AsyncImage).
             val from = (first - 4).coerceAtLeast(0)
-            val to = (first + ahead).coerceAtMost(all.size)
+            val belowFrom = (lastVisible + 1).coerceAtLeast(first)
+            val belowTo = (belowFrom + effectiveAhead).coerceAtMost(all.size)
             var n = 0
-            for (i in from until to) {
+            for (i in from until first) {
+                if (KeyRepeatState.repeating || n >= effectiveLimit) break
                 val u = all[i]
-                if (u.isNullOrBlank() || com.nuvio.tv.livetv.ui.DeadLogos.isDead(u)) continue
-                ctx.imageLoader.enqueue(logoRequest(ctx, u, targetPx))
-                if (++n >= limit) break
+                if (u.isNullOrBlank() || !seen.add(u) || com.nuvio.tv.livetv.ui.DeadLogos.isDead(u)) continue
+                loader.enqueue(logoRequest(ctx, u, targetPx))
+                n++
+            }
+            for (i in belowFrom until belowTo) {
+                if (KeyRepeatState.repeating || n >= effectiveLimit) break
+                val u = all[i]
+                if (u.isNullOrBlank() || !seen.add(u) || com.nuvio.tv.livetv.ui.DeadLogos.isDead(u)) continue
+                loader.enqueue(logoRequest(ctx, u, targetPx))
+                n++
             }
         }
     }
@@ -1043,7 +1077,7 @@ internal object KeyRepeatState {
     @Volatile private var lastRepeatMs: Long = 0L
 
     /** True while repeats are arriving; expires by itself so a missed KeyUp can never stick it on. */
-    val repeating: Boolean get() = SystemClock.uptimeMillis() - lastRepeatMs < 180L
+    val repeating: Boolean get() = SystemClock.uptimeMillis() - lastRepeatMs < 260L
 
     fun onRepeat() { lastRepeatMs = SystemClock.uptimeMillis() }
     fun onRelease() { lastRepeatMs = 0L }

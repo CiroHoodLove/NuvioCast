@@ -166,14 +166,14 @@ internal fun MuiPlayingBars(modifier: Modifier = Modifier, color: Color = Mui.Te
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBars(color: Color, a: Float, b: Float, c: Float) {
     val bw = size.width * 0.24f
     val gap = (size.width - bw * 3f) / 2f
-    val hs = floatArrayOf(a, b, c)
-    for (i in 0..2) {
-        val h = size.height * hs[i]
-        drawRoundRect(
-            color, topLeft = Offset(i * (bw + gap), size.height - h), size = Size(bw, h),
-            cornerRadius = CornerRadius(bw / 2f, bw / 2f),
-        )
-    }
+    val step = bw + gap
+    val radius = CornerRadius(bw / 2f, bw / 2f)
+    val h0 = size.height * a
+    drawRoundRect(color, topLeft = Offset(0f, size.height - h0), size = Size(bw, h0), cornerRadius = radius)
+    val h1 = size.height * b
+    drawRoundRect(color, topLeft = Offset(step, size.height - h1), size = Size(bw, h1), cornerRadius = radius)
+    val h2 = size.height * c
+    drawRoundRect(color, topLeft = Offset(step * 2f, size.height - h2), size = Size(bw, h2), cornerRadius = radius)
 }
 
 /** Decode a bitmap downsampled so its longest side stays at or above [targetLongest] when the source allows. */

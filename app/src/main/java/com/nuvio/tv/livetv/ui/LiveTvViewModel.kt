@@ -1231,7 +1231,8 @@ class LiveTvViewModel @Inject constructor(
      * groups), loaded first at start-up so the row fills in straight away.
      */
     private val homeRowKeys: kotlinx.coroutines.flow.Flow<List<String>> =
-        combine(
+        if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) flowOf(emptyList())
+        else combine(
             displayChannels,
             // Saving the channel just watched (and its quality or audio track) happens on every
             // zap: don't rebuild over every channel for it. Recent counts only for a Recent row.
@@ -2260,7 +2261,7 @@ internal fun buildUi(
     fun ordered(groupId: String, list: List<LiveChannel>): List<LiveChannel> {
         val order = user.channelOrder[groupId]?.takeIf { s.channelSort == ChannelSort.PLAYLIST }
             ?: return if (list === visible) sortedVisible else sorted(list)
-        val byKeyHere = list.associateBy { it.key }
+        val byKeyHere = if (list === visible) byKey else list.associateBy { it.key }
         val placed = order.mapNotNull { byKeyHere[it] }.distinctBy { it.key }
         val placedKeys = placed.mapTo(HashSet()) { it.key }
         if (placedKeys.size == list.size) return placed
@@ -2307,19 +2308,21 @@ internal fun buildUi(
         .filter { it.id !in user.hiddenGroups }
         .map { g -> ChannelGroup(g.id, g.name, if (stations == null) g.channelKeys.count { spot -> pool[ChannelPlacement.baseKeyOf(spot)]?.let { it.groupId !in lockedIds } == true && spot !in user.hiddenChannels } else countRows(g.channelKeys.mapNotNull { spot -> pool[ChannelPlacement.baseKeyOf(spot)]?.takeIf { it.groupId !in lockedIds }?.let { com.nuvio.tv.livetv.model.placedChannel(it, spot, user) } }.filter { it.key !in user.hiddenChannels }), locked = g.id in lockedIds) }
     regular += custom
-    val playlistGroups = LinkedHashMap<String, Pair<String, Int>>()
+    class GroupTally(val title: String, var count: Int = 0)
+    val playlistGroups = LinkedHashMap<String, GroupTally>()
     val groupStations = if (stations != null) HashMap<String, MutableSet<String>>() else null
+    val groupSource = HashMap<String, String>()
+    val sourceIndex = HashMap<String, Int>()
     shown.forEach { c ->
+        groupSource.putIfAbsent(c.groupId, c.sourceId)
+        sourceIndex.putIfAbsent(c.sourceId, sourceIndex.size)
         if (stations != null && !groupStations!!.getOrPut(c.groupId) { HashSet() }.add(stations.station(c.key))) return@forEach
         val cur = playlistGroups[c.groupId]
-        playlistGroups[c.groupId] = (cur?.first ?: c.group) to ((cur?.second ?: 0) + 1)
+        if (cur != null) cur.count++ else playlistGroups[c.groupId] = GroupTally(c.group, 1)
     }
-    val groupSource = HashMap<String, String>()
-    shown.forEach { c -> groupSource.putIfAbsent(c.groupId, c.sourceId) }
     // Each playlist's groups in the provider's own order where it gave one (Xtream logins),
     // not the order their channels happen to come in. Groups it didn't name follow.
     val providerRanks = com.nuvio.tv.livetv.model.PlaylistGroupOrder.ranks
-    val sourceIndex = HashMap<String, Int>().also { m -> shown.forEach { c -> m.putIfAbsent(c.sourceId, m.size) } }
     val playlistGroupList = if (providerRanks.isEmpty()) playlistGroups.entries.toList()
     else playlistGroups.entries.sortedWith(
         compareBy({ sourceIndex[groupSource[it.key]] ?: Int.MAX_VALUE }, { providerRanks[it.key] ?: Int.MAX_VALUE })
@@ -2330,12 +2333,14 @@ internal fun buildUi(
             base != null && base.groupId != id && base.groupId !in lockedIds && base.groupId !in user.hiddenGroups && spot !in user.hiddenChannels &&
                 (stations == null || groupStations!!.getValue(id).add(stations.station(base.key)))
         }
-        regular += ChannelGroup(id, v.first, v.second + copied, sourceId = groupSource[id], locked = id in lockedIds)
+        regular += ChannelGroup(id, v.title, v.count + copied, sourceId = groupSource[id], locked = id in lockedIds)
     }
-    val orderIndex = user.groupOrder.withIndex().associate { (i, id) -> id to i }
+    val orderIndex = HashMap<String, Int>(user.groupOrder.size).also { m ->
+        user.groupOrder.forEachIndexed { i, id -> m[id] = i }
+    }
     // Playlists in their own order (your own groups first), for keeping each playlist's
     // groups together when sorting by name.
-    val playlistIndex = HashMap<String, Int>().also { m -> shown.forEach { c -> m.putIfAbsent(c.sourceId, m.size) } }
+    val playlistIndex = sourceIndex
     val orderedRegular = when (s.groupSort) {
         // As the playlist lists them (your own groups first).
         "playlist" -> regular
