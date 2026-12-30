@@ -1,35 +1,4 @@
-@Composable
-private fun ChannelsBackHandler(
-    active: Boolean,
-    cardsHasFocus: androidx.compose.runtime.State<Boolean>,
-    groupsHasFocus: androidx.compose.runtime.State<Boolean>,
-    onBack: () -> Unit,
-) {
-    BackHandler(enabled = active && cardsHasFocus.value && !groupsHasFocus.value, onBack = onBack)
-}
-
-@Composable
-private fun TopBarClock(nowMinuteState: androidx.compose.runtime.State<Long>, use24h: Boolean) {
-    val nowMinute = nowMinuteState.value
-    val clock = remember(nowMinute, use24h) {
-        muiSimpleDate(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a").format(Date(nowMinute))
-    }
-    MuiText(clock, size = 15, weight = FontWeight.SemiBold, color = Mui.Dim)
-}
-
-@Composable
-private fun ChannelRowProgramTitle(
-    channelKey: String,
-    programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
-    nowMinuteState: androidx.compose.runtime.State<Long>,
-) {
-    val title by remember(channelKey, programsState, nowMinuteState) {
-        androidx.compose.runtime.derivedStateOf {
-            findProgramAt(programsState.value[channelKey], nowMinuteState.value)?.title
-        }
-    }
-    if (title != null) MuiText(title!!, size = 15, color = Mui.Dim)
-}@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 
 package com.nuvio.tv.livetv.mui
 
@@ -145,6 +114,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+@Composable
+private fun ChannelsBackHandler(
+    active: Boolean,
+    cardsHasFocus: androidx.compose.runtime.State<Boolean>,
+    groupsHasFocus: androidx.compose.runtime.State<Boolean>,
+    onBack: () -> Unit,
+) {
+    BackHandler(enabled = active && cardsHasFocus.value && !groupsHasFocus.value, onBack = onBack)
+}
+
+@Composable
+private fun TopBarClock(nowMinuteState: androidx.compose.runtime.State<Long>, use24h: Boolean) {
+    val nowMinute = nowMinuteState.value
+    val clock = remember(nowMinute, use24h) {
+        muiSimpleDate(if (use24h) "EEE d MMM · HH:mm" else "EEE d MMM · h:mm a").format(Date(nowMinute))
+    }
+    MuiText(clock, size = 15, weight = FontWeight.SemiBold, color = Mui.Dim)
+}
+
+@Composable
+private fun ChannelRowProgramTitle(
+    channelKey: String,
+    programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
+    nowMinuteState: androidx.compose.runtime.State<Long>,
+) {
+    val title by remember(channelKey, programsState, nowMinuteState) {
+        androidx.compose.runtime.derivedStateOf {
+            findProgramAt(programsState.value[channelKey], nowMinuteState.value)?.title
+        }
+    }
+    if (title != null) MuiText(title!!, size = 15, color = Mui.Dim)
+}
 
 private val SIDE = 40.dp
 
