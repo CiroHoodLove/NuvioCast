@@ -261,6 +261,7 @@
     <string name="sharing_f_live_show_in_search">Show Live TV in search</string>
     <string name="sharing_f_live_show_now_line">Show \"now\" line</string>
     <string name="sharing_f_live_hide_guide_button">Hide Guide button</string>
+    <string name="sharing_f_live_hide_channels_button">Hide Channels button</string>
     <string name="sharing_f_live_show_playlist_in_info">Show playlist name in info</string>
     <string name="sharing_f_live_show_posters">@string/iptv_settings_show_posters</string>
     <string name="sharing_f_live_show_preview">Show preview</string>
@@ -671,6 +672,8 @@
     <string name="sharing_f_live_sports_checkchannelsduringplayback">Check channels while watching</string>
     <string name="sharing_f_live_sports_eventchannels">Channels picked for games</string>
     <string name="sharing_f_live_sports_mine">Followed teams and leagues</string>
+    <string name="sharing_f_live_sports_top_bar_order">Sports top bar order</string>
+    <string name="sharing_f_live_sports_top_bar_hidden">Sports hidden from top bar</string>
     <string name="sharing_f_live_sports_goalpopups">Goal pop-ups</string>
     <string name="sharing_f_live_sports_hiddenleagues">Hidden leagues</string>
     <string name="sharing_f_live_sports_hidescores">Hide Scores</string>

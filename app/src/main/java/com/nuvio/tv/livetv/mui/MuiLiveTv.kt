@@ -408,6 +408,7 @@ internal fun MuiLiveTvScreen(
                     showProgramTimes = settings.showProgramTimes,
                     showNowLine = settings.showNowLine,
                     hideGuideButton = settings.hideGuideButton,
+                    hideChannelsButton = settings.hideChannelsButton,
                     channelState = channelState, groupState = groupState, reserveNavPill = reserveNavPill,
                     keepPosition = keepListPosition,
                     focusKey = focusKey, onFocusKeyUsed = { focusKey = null },
@@ -565,6 +566,7 @@ private fun MuiBrowse(
     showProgramTimes: Boolean = false,
     showNowLine: Boolean = true,
     hideGuideButton: Boolean = false,
+    hideChannelsButton: Boolean = false,
     tab: Int,
     channelState: LazyListState,
     groupState: LazyListState,
@@ -601,6 +603,13 @@ private fun MuiBrowse(
     var guidePillFocused by remember { mutableStateOf(false) }
     var channelsPillFocused by remember { mutableStateOf(false) }
     val hideGuideNow by rememberUpdatedState(hideGuideButton)
+    val hideChannelsNow by rememberUpdatedState(hideChannelsButton)
+    val activeTabReq: FocusRequester? = when {
+        hideGuideButton -> null
+        hideChannelsButton -> tabReq1
+        tab == 1 -> tabReq1
+        else -> tabReq0
+    }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val k = LocalMuiK.current
@@ -730,11 +739,11 @@ private fun MuiBrowse(
             arrival = false
             withFrameNanos { }
             withFrameNanos { }
-            if (hideGuideButton) grab(channelReq, groupReq)
-            else grab(channelReq, groupReq, if (tab == 1) tabReq1 else tabReq0)
+            if (activeTabReq != null) grab(channelReq, groupReq, activeTabReq)
+            else grab(channelReq, groupReq)
         } else if (ui.channels.isNotEmpty() || !ui.hasSources) {
             if (!groupCentered) return@LaunchedEffect
-            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
+            if (activeTabReq != null) grab(groupReq, activeTabReq) else grab(groupReq, channelReq)
         } else return@LaunchedEffect
         onFocusRestored()
     }
@@ -743,26 +752,32 @@ private fun MuiBrowse(
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }.coerceAtLeast(0)
             groupState.centerOn(idx, groupRowPx)
             delay(60)
-            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
+            if (activeTabReq != null) grab(groupReq, activeTabReq) else grab(groupReq, channelReq)
         }
     }
     LaunchedEffect(groupRestoreTick) {
         if (groupRestoreTick > 0) {
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
-                .let { if (hideGuideButton) it.coerceAtLeast(0) else it }
+                .let { if (hideGuideButton || hideChannelsButton) it.coerceAtLeast(0) else it }
             if (idx >= 0 && groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
             delay(40)
-            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
+            if (activeTabReq != null) grab(groupReq, activeTabReq) else grab(groupReq, channelReq)
         }
     }
-    LaunchedEffect(hideGuideButton) {
-        if (hideGuideButton && (guidePillFocused || channelsPillFocused)) {
-            guidePillFocused = false
-            channelsPillFocused = false
-            val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }.coerceAtLeast(0)
-            if (groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
-            withFrameNanos { }
-            grab(groupReq, channelReq)
+    LaunchedEffect(hideGuideButton, hideChannelsButton) {
+        val strandedOnGuide = hideGuideButton && guidePillFocused
+        val strandedOnChannels = (hideGuideButton || hideChannelsButton) && channelsPillFocused
+        if (strandedOnGuide || strandedOnChannels) {
+            if (strandedOnGuide || hideGuideButton) guidePillFocused = false
+            if (strandedOnChannels) channelsPillFocused = false
+            if (tab == 1 && !hideGuideButton) {
+                grab(tabReq1, toolsReq)
+            } else {
+                val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }.coerceAtLeast(0)
+                if (groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
+                withFrameNanos { }
+                grab(groupReq, channelReq)
+            }
         }
     }
 
@@ -770,10 +785,10 @@ private fun MuiBrowse(
     BackHandler(enabled = tab == 0 && cardsHasFocus && !groupsHasFocus) {
         scope.launch {
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
-                .let { if (hideGuideButton) it.coerceAtLeast(0) else it }
+                .let { if (hideGuideButton || hideChannelsButton) it.coerceAtLeast(0) else it }
             if (idx >= 0 && groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
             withFrameNanos { }
-            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
+            if (activeTabReq != null) grab(groupReq, activeTabReq) else grab(groupReq, channelReq)
         }
     }
 
@@ -834,13 +849,7 @@ private fun MuiBrowse(
             // The floating navigation pill sits in the top-left corner: the tabs start after its measured edge.
             Modifier.fillMaxWidth().height(50.dp).muiNavPillInset(reserveNavPill, MuiMargin)
                 .focusProperties {
-                    enter = {
-                        when {
-                            hideGuideButton -> toolsReq
-                            tab == 1 -> tabReq1
-                            else -> tabReq0
-                        }
-                    }
+                    enter = { activeTabReq ?: toolsReq }
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
@@ -857,18 +866,22 @@ private fun MuiBrowse(
                     true
                 } else false
             }
-            MuiPill(
-                stringResource(R.string.mui_channels),
-                selected = tab == 0,
-                requester = tabReq0,
-                vector = Icons.Filled.Tv,
-                modifier = downToList
-                    .focusProperties { canFocus = !hideGuideButton }
-                    .onFocusChanged { if (it.hasFocus || !hideGuideNow) channelsPillFocused = it.hasFocus },
-                onClick = { onTab(0) },
-            )
-            if (!hideGuideButton) {
+            if (!hideChannelsButton) {
+                MuiPill(
+                    stringResource(R.string.mui_channels),
+                    selected = tab == 0,
+                    requester = tabReq0,
+                    vector = Icons.Filled.Tv,
+                    modifier = downToList
+                        .focusProperties { canFocus = !hideGuideButton }
+                        .onFocusChanged { if (it.hasFocus || (!hideGuideNow && !hideChannelsNow)) channelsPillFocused = it.hasFocus },
+                    onClick = { onTab(0) },
+                )
+            }
+            if (!hideChannelsButton && !hideGuideButton) {
                 Spacer(Modifier.width(10.dp))
+            }
+            if (!hideGuideButton) {
                 MuiPill(
                     stringResource(R.string.mui_guide),
                     selected = tab == 1,
@@ -902,6 +915,9 @@ private fun MuiBrowse(
             return@Column
         }
 
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val routeEndToTools = hideGuideButton && playing == null
+        val routeCategoryEndToTools = routeEndToTools && ui.channels.isEmpty()
         Row(
             Modifier.fillMaxSize().onFocusChanged { cardsHasFocus = it.hasFocus },
             horizontalArrangement = Arrangement.spacedBy(17.dp),
@@ -919,17 +935,17 @@ private fun MuiBrowse(
                 ) {
                     itemsIndexed(rows, key = { _, g -> g?.id ?: "*search" }, contentType = { _, _ -> "cat_row" }) { i, g ->
                         val selected = g != null && g.id == ui.selectedGroupId
-                        val rowMod = when {
-                            hideGuideButton && i == 0 && i == rows.lastIndex ->
-                                Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
-                            hideGuideButton && i == 0 ->
-                                Modifier.focusProperties { up = FocusRequester.Cancel }
-                            i == rows.lastIndex ->
-                                Modifier.focusProperties { down = FocusRequester.Cancel }
-                            else -> Modifier
+                        val rowMod = Modifier.focusProperties {
+                            if (i == 0 && (hideGuideButton || hideChannelsButton)) {
+                                up = activeTabReq ?: FocusRequester.Cancel
+                            }
+                            if (i == rows.lastIndex) down = FocusRequester.Cancel
+                            if (routeCategoryEndToTools) {
+                                if (isRtl) left = toolsReq else right = toolsReq
+                            }
                         }
                         CategoryRow(
-                            g, selected, if (selected || (hideGuideButton && !hasSelectedGroup && i == 0)) groupReq else null,
+                            g, selected, if (selected || ((hideGuideButton || hideChannelsButton) && !hasSelectedGroup && i == 0)) groupReq else null,
                             modifier = rowMod,
                             onOk = { if (g == null || g.id == ChannelGroup.SEARCH) onSearch() else onPickGroup(g) },
                             onLong = { if (g != null && g.id != ChannelGroup.SEARCH) onGroupMenu(g) },
@@ -942,7 +958,7 @@ private fun MuiBrowse(
             }
 
             // ---- channels
-            val towardCategories = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionRight else Key.DirectionLeft
+            val towardCategories = if (isRtl) Key.DirectionRight else Key.DirectionLeft
             Box(
                 Modifier.weight(458f).fillMaxHeight().muiCard()
                     // Left (the way to the categories) goes to the category you are in, centred in its list,
@@ -952,10 +968,10 @@ private fun MuiBrowse(
                             if (e.type == KeyEventType.KeyDown) {
                                 scope.launch {
                                     val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
-                                        .let { if (hideGuideButton) it.coerceAtLeast(0) else it }
+                                        .let { if (hideGuideButton || hideChannelsButton) it.coerceAtLeast(0) else it }
                                     if (idx >= 0) groupState.centerOn(idx, groupRowPx)
                                     withFrameNanos { }
-                                    if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
+                                    if (activeTabReq != null) grab(groupReq, activeTabReq) else grab(groupReq, channelReq)
                                 }
                             }
                             true
@@ -989,12 +1005,15 @@ private fun MuiBrowse(
                             modifier = Modifier.focusProperties {
                                 if (i == 0) {
                                     up = if (!hideGuideButton && com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
-                                        if (tab == 1) tabReq1 else tabReq0
+                                        activeTabReq ?: FocusRequester.Cancel
                                     } else {
                                         FocusRequester.Cancel
                                     }
                                 }
                                 if (i == ui.channels.lastIndex) down = FocusRequester.Cancel
+                                if (routeEndToTools) {
+                                    if (isRtl) left = toolsReq else right = toolsReq
+                                }
                             },
                             onOk = { onChannelOk(ch) }, onLong = { onChannelMenu(ch) },
                             onFocus = { onChannelFocus(ch.key) },

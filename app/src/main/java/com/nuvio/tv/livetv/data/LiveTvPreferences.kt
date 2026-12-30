@@ -213,6 +213,7 @@ class LiveTvPreferences @Inject internal constructor(
         val browseByChannelName = booleanPreferencesKey("browse_by_channel_name")
         val showNowLine = booleanPreferencesKey("show_now_line")
         val hideGuideButton = booleanPreferencesKey("hide_guide_button")
+        val hideChannelsButton = booleanPreferencesKey("hide_channels_button")
         val modernInterface = booleanPreferencesKey("modern_interface")
         val modernMotion = stringPreferencesKey("modern_motion")
         val modernCardGradient = booleanPreferencesKey("modern_card_gradient")
@@ -330,6 +331,12 @@ class LiveTvPreferences @Inject internal constructor(
         val sportsInSidebar = booleanPreferencesKey("sports_in_sidebar")
         /** Sports: the teams, leagues and names you follow, and game reminders (per profile), as JSON. */
         val sportsMine = stringPreferencesKey("sports_mine")
+        /** Sports top bar order (comma-separated sport enum names, per profile). */
+        val sportsTopBarOrder = stringPreferencesKey("sports_top_bar_order")
+        /** Sports top bar hidden items (comma-separated sport enum names and @tables/@all/@ufc, per profile). */
+        val sportsTopBarHidden = stringPreferencesKey("sports_top_bar_hidden")
+        /** This TV has migrated legacy mui_order SharedPreferences once (per TV, never synced). */
+        val sportsTopBarMigrated = booleanPreferencesKey("sports_top_bar_migrated")
         /** Live TV and Sports rows added to Nuvio's home screen (per profile), as JSON. */
         val homeRows = stringPreferencesKey("home_live_rows")
     }
@@ -346,7 +353,8 @@ class LiveTvPreferences @Inject internal constructor(
     private val personalStringKeys: List<Preferences.Key<String>> = listOf(
         Keys.favorites, Keys.recent, Keys.recentGroups, Keys.lastChannel, Keys.previousChannel, Keys.lastGroup,
         Keys.groupOrder, Keys.customGroups, Keys.channelOrder, Keys.channelCopies, Keys.reminders,
-        Keys.vodGroupOrder, Keys.vodSorts, Keys.vodPlaylist, Keys.vodTidy, Keys.sportsMine, Keys.homeRows
+        Keys.vodGroupOrder, Keys.vodSorts, Keys.vodPlaylist, Keys.vodTidy, Keys.sportsMine, Keys.homeRows,
+        Keys.sportsTopBarOrder, Keys.sportsTopBarHidden
     )
     private val personalSetKeys: List<Preferences.Key<Set<String>>> = listOf(
         Keys.hiddenChannels, Keys.hiddenGroups, Keys.vodHiddenCategories, Keys.favoriteGroups, Keys.ownOrderLists, Keys.hiddenPlaylists, Keys.vodTidyHidden,
@@ -491,7 +499,8 @@ class LiveTvPreferences @Inject internal constructor(
     /** What "Copy Settings" carries from one profile to another (history and reminders stay). */
     private val copiedStringKeys: List<Preferences.Key<String>> = listOf(
         Keys.favorites, Keys.groupOrder, Keys.customGroups, Keys.channelOrder, Keys.channelCopies,
-        Keys.vodGroupOrder, Keys.vodSorts, Keys.vodPlaylist, Keys.vodTidy, Keys.sportsMine, Keys.homeRows
+        Keys.vodGroupOrder, Keys.vodSorts, Keys.vodPlaylist, Keys.vodTidy, Keys.sportsMine, Keys.homeRows,
+        Keys.sportsTopBarOrder, Keys.sportsTopBarHidden
     )
     private val copiedCalendarKeys: List<Preferences.Key<String>> = listOf(
         Keys.calendarFollows, Keys.calendarHiddenShows
@@ -655,6 +664,9 @@ class LiveTvPreferences @Inject internal constructor(
             runCatching { turnOnPlaylistGroupsOnce() }
         }
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            runCatching { migrateSportsTopBarOnce() }
+        }
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             profileManager.activeProfileId.collect { id -> runCatching { seedProfile(id) } }
         }
         // Keeps the matched-profiles list current (it also arrives with a cloud restore).
@@ -672,6 +684,29 @@ class LiveTvPreferences @Inject internal constructor(
         if (deviceStore.data.first()[Keys.groupPlaylistTurnedOn] == true) return
         store.edit { it[Keys.groupPlaylistHeadings] = true }
         deviceStore.edit { it[Keys.groupPlaylistTurnedOn] = true }
+    }
+
+    /**
+     * Carries legacy mui_order SharedPreferences ("sports" / "hidden") into live_tv DataStore once.
+     * Never deletes mui_order (another flavour on this device may still be an older version) and
+     * never overwrites a key that is already present (e.g. from Setup Sync).
+     */
+    private suspend fun migrateSportsTopBarOnce() {
+        if (deviceStore.data.first()[Keys.sportsTopBarMigrated] == true) return
+        val old = runCatching { context.getSharedPreferences("mui_order", Context.MODE_PRIVATE) }.getOrNull()
+        val oldOrder = old?.takeIf { it.contains("sports") }?.let { runCatching { it.getString("sports", null) }.getOrNull() }
+        val oldHidden = old?.takeIf { it.contains("hidden") }?.let { runCatching { it.getString("hidden", null) }.getOrNull() }
+        if (oldOrder != null || oldHidden != null) {
+            store.edit { p ->
+                if (oldOrder != null && p[Keys.sportsTopBarOrder] == null) {
+                    p[Keys.sportsTopBarOrder] = oldOrder
+                }
+                if (oldHidden != null && p[Keys.sportsTopBarHidden] == null) {
+                    p[Keys.sportsTopBarHidden] = oldHidden
+                }
+            }
+        }
+        deviceStore.edit { it[Keys.sportsTopBarMigrated] = true }
     }
 
     /**
@@ -861,6 +896,7 @@ class LiveTvPreferences @Inject internal constructor(
             browseByChannelName = p[Keys.browseByChannelName] ?: d.browseByChannelName,
             showNowLine = p[Keys.showNowLine] ?: d.showNowLine,
             hideGuideButton = p[Keys.hideGuideButton] ?: d.hideGuideButton,
+            hideChannelsButton = p[Keys.hideChannelsButton] ?: d.hideChannelsButton,
             modernInterface = p[Keys.modernInterface] ?: d.modernInterface,
             modernMotion = p[Keys.modernMotion] ?: d.modernMotion,
             modernCardGradient = p[Keys.modernCardGradient] ?: d.modernCardGradient,
@@ -1291,6 +1327,7 @@ class LiveTvPreferences @Inject internal constructor(
         p[Keys.browseByChannelName] = s.browseByChannelName
         p[Keys.showNowLine] = s.showNowLine
         p[Keys.hideGuideButton] = s.hideGuideButton
+        p[Keys.hideChannelsButton] = s.hideChannelsButton
         p[Keys.modernInterface] = s.modernInterface
         p[Keys.modernMotion] = s.modernMotion
         p[Keys.modernCardGradient] = s.modernCardGradient
@@ -1570,6 +1607,18 @@ class LiveTvPreferences @Inject internal constructor(
         kotlinx.coroutines.flow.combine(store.data, profileManager.activeProfileId) { p, id -> profileView(p, id)[Keys.sportsMine] }
             .distinctUntilChanged()
 
+    /** Sports top bar order (comma-separated sport enum names, per profile). */
+    val sportsTopBarOrder: Flow<String?> =
+        kotlinx.coroutines.flow.combine(store.data, profileManager.activeProfileId) { p, id ->
+            profileView(p, id)[Keys.sportsTopBarOrder]
+        }.distinctUntilChanged()
+
+    /** Sports top bar hidden items (comma-separated sport enum names and @tables/@all/@ufc, per profile). */
+    val sportsTopBarHidden: Flow<String?> =
+        kotlinx.coroutines.flow.combine(store.data, profileManager.activeProfileId) { p, id ->
+            profileView(p, id)[Keys.sportsTopBarHidden]
+        }.distinctUntilChanged()
+
     /** This profile's Live TV and Sports rows on Nuvio's home screen (JSON). */
     val homeRowsJson: Flow<String?> =
         kotlinx.coroutines.flow.combine(store.data, profileManager.activeProfileId) { p, id -> profileView(p, id)[Keys.homeRows] }
@@ -1607,6 +1656,20 @@ class LiveTvPreferences @Inject internal constructor(
         store.edit { p ->
             val id = currentProfile
             p[my(Keys.sportsMine, id)] = transform(profileView(p, id)[Keys.sportsMine])
+        }
+    }
+
+    suspend fun setSportsTopBarOrder(value: String) {
+        store.edit { p ->
+            val k = my(Keys.sportsTopBarOrder, currentProfile)
+            if (p[k] != value) p[k] = value
+        }
+    }
+
+    suspend fun setSportsTopBarHidden(value: String) {
+        store.edit { p ->
+            val k = my(Keys.sportsTopBarHidden, currentProfile)
+            if (p[k] != value) p[k] = value
         }
     }
 
@@ -2952,4 +3015,10 @@ data class HiddenEverywhere(private val views: List<HiddenView>) {
         views.isNotEmpty() && views.all { v ->
             channelKey !in v.kept && (channelKey in v.channels || groupId in v.groups)
         }
+}
+
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface LiveTvPreferencesEntryPoint {
+    fun liveTvPreferences(): LiveTvPreferences
 }

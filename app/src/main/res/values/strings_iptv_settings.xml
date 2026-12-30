@@ -256,6 +256,8 @@
     <string name="iptv_settings_the_line_that_marks_the_current_time_across">"The line that marks the current time across the guide"</string>
     <string name="iptv_settings_hide_guide_button">"Hide Guide button"</string>
     <string name="iptv_settings_hide_guide_button_desc">"Removes the Guide button from Channels and the player. The guide itself stays."</string>
+    <string name="iptv_settings_hide_channels_button">"Hide Channels button"</string>
+    <string name="iptv_settings_hide_channels_button_desc">"Removes the Channels button from the Live TV top bar. Channels and categories stay."</string>
     <string name="iptv_settings_quality_badges">"Quality Badges"</string>
     <string name="iptv_settings_4k_fhd_hd_or_sd_next_to_channels">"4K, FHD, HD or SD next to channels you\'ve watched"</string>
     <string name="iptv_settings_frame_rate_on_the_info_bar">"Frame Rate on the Info Bar"</string>

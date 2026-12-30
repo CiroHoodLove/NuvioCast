@@ -242,6 +242,7 @@
     <string name="sharing_f_live_show_in_search">Afficher Live TV dans la recherche</string>
     <string name="sharing_f_live_show_now_line">Afficher la ligne « maintenant »</string>
     <string name="sharing_f_live_hide_guide_button">Masquer le bouton Guide</string>
+    <string name="sharing_f_live_hide_channels_button">Masquer le bouton Chaînes</string>
     <string name="sharing_f_live_show_playlist_in_info">Afficher le nom de la playlist dans les infos</string>
     <string name="sharing_f_live_show_posters">@string/iptv_settings_show_posters</string>
     <string name="sharing_f_live_show_preview">Afficher l’aperçu</string>
@@ -652,6 +653,8 @@
     <string name="sharing_f_live_sports_checkchannelsduringplayback">Vérifier les chaînes pendant le visionnage</string>
     <string name="sharing_f_live_sports_eventchannels">Chaînes choisies pour les matchs</string>
     <string name="sharing_f_live_sports_mine">Équipes et ligues suivies</string>
+    <string name="sharing_f_live_sports_top_bar_order">Ordre de la barre Sports</string>
+    <string name="sharing_f_live_sports_top_bar_hidden">Sports masqués de la barre Sports</string>
     <string name="sharing_f_live_sports_goalpopups">Pop-ups de but</string>
     <string name="sharing_f_live_sports_hiddenleagues">Ligues masquées</string>
     <string name="sharing_f_live_sports_hidescores">Masquer les scores</string>

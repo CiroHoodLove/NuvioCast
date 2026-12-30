@@ -1009,6 +1009,12 @@ internal fun LiveTvSettingsContent(
                         { update { it.copy(hideGuideButton = !it.hideGuideButton) } }
                     )
                     SettingsToggleRow(
+                        context.getString(R.string.iptv_settings_hide_channels_button),
+                        context.getString(R.string.iptv_settings_hide_channels_button_desc),
+                        s.hideChannelsButton,
+                        { update { it.copy(hideChannelsButton = !it.hideChannelsButton) } }
+                    )
+                    SettingsToggleRow(
                         context.getString(R.string.iptv_settings_quality_badges),
                         context.getString(R.string.iptv_settings_4k_fhd_hd_or_sd_next_to_channels),
                         s.showQualityBadges,

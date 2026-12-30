@@ -125,6 +125,7 @@ internal fun settingsSearchCatalogue(
         row(R.string.iptv_settings_show_episode_numbers, R.string.iptv_settings_episode_numbers_like_s2_e5_after_show_titles)
         row(R.string.iptv_settings_show_the_now_line, R.string.iptv_settings_the_line_that_marks_the_current_time_across)
         row(R.string.iptv_settings_hide_guide_button, R.string.iptv_settings_hide_guide_button_desc)
+        row(R.string.iptv_settings_hide_channels_button, R.string.iptv_settings_hide_channels_button_desc)
         row(R.string.iptv_settings_quality_badges, R.string.iptv_settings_4k_fhd_hd_or_sd_next_to_channels)
         row(R.string.iptv_settings_frame_rate_on_the_info_bar, R.string.iptv_settings_shows_how_smooth_the_channel_is_25_30)
         row(R.string.iptv_settings_24_hour_clock, R.string.iptv_settings_times_like_20_30_instead_of_8_30)

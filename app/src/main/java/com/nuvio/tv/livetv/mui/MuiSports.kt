@@ -282,10 +282,34 @@ internal fun MuiSportsScreen(
         }
     }
     // Long OK on a sport in the top bar (or a league in My Sports) opens a small "move" menu.
-    var sportOrder by remember { mutableStateOf(MuiOrder.load(ctx)) }
+    val liveTvPrefs = remember(ctx) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            ctx.applicationContext,
+            com.nuvio.tv.livetv.data.LiveTvPreferencesEntryPoint::class.java
+        ).liveTvPreferences()
+    }
+    val syncedOrderRaw by liveTvPrefs.sportsTopBarOrder.collectAsStateWithLifecycle(initialValue = null)
+    val syncedHiddenRaw by liveTvPrefs.sportsTopBarHidden.collectAsStateWithLifecycle(initialValue = null)
+    var sportOrder by remember { mutableStateOf<List<String>>(emptyList()) }
+    var sportHidden by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var localOrderWriteVersion by remember { mutableIntStateOf(0) }
+    var localHiddenWriteVersion by remember { mutableIntStateOf(0) }
+    var orderSaveJob by remember { mutableStateOf<Job?>(null) }
+    var hiddenSaveJob by remember { mutableStateOf<Job?>(null) }
     var moveSport by remember { mutableStateOf<Sport?>(null) }
-    var sportHidden by remember { mutableStateOf(MuiOrder.loadHidden(ctx)) }
     var manageOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(syncedOrderRaw, moveSport) {
+        if (moveSport != null) return@LaunchedEffect
+        val parsed = MuiOrder.parseList(syncedOrderRaw)
+        if (localOrderWriteVersion == 0) sportOrder = parsed
+        else if (parsed == sportOrder) localOrderWriteVersion = 0
+    }
+    LaunchedEffect(syncedHiddenRaw, moveSport) {
+        if (moveSport != null) return@LaunchedEffect
+        val parsed = MuiOrder.parseSet(syncedHiddenRaw)
+        if (localHiddenWriteVersion == 0) sportHidden = parsed
+        else if (parsed == sportHidden) localHiddenWriteVersion = 0
+    }
     var pillMenu by remember { mutableStateOf<String?>(null) }
     var ufcEvent by remember { mutableStateOf<SportsEvent?>(null) }
     var moveLeague by remember { mutableStateOf<League?>(null) }
@@ -300,6 +324,36 @@ internal fun MuiSportsScreen(
 
     val followScope = rememberCoroutineScope()
     var resolvingTeamKey by remember { mutableStateOf<String?>(null) }
+
+    fun saveOrder(next: List<String>) {
+        val encoded = MuiOrder.encodeList(next)
+        sportOrder = MuiOrder.parseList(encoded)
+        val ver = ++localOrderWriteVersion
+        val prev = orderSaveJob
+        orderSaveJob = followScope.launch {
+            prev?.join()
+            try {
+                liveTvPrefs.setSportsTopBarOrder(encoded)
+            } finally {
+                if (localOrderWriteVersion == ver) localOrderWriteVersion = 0
+            }
+        }
+    }
+
+    fun saveHidden(next: Set<String>) {
+        val encoded = MuiOrder.encodeSet(next)
+        sportHidden = MuiOrder.parseSet(encoded)
+        val ver = ++localHiddenWriteVersion
+        val prev = hiddenSaveJob
+        hiddenSaveJob = followScope.launch {
+            prev?.join()
+            try {
+                liveTvPrefs.setSportsTopBarHidden(encoded)
+            } finally {
+                if (localHiddenWriteVersion == ver) localHiddenWriteVersion = 0
+            }
+        }
+    }
 
     fun followTeam(team: TeamInfo, fromLeagueId: String) {
         if (follows.followedTeam(team) != null) {
@@ -373,10 +427,11 @@ internal fun MuiSportsScreen(
     val showAll = ALL_PILL !in sportHidden
     val showUfc = UFC_PILL !in sportHidden
     // A pill taken out of the bar while it is the page on screen: back to My Sports.
-    LaunchedEffect(showTables, showAll, showUfc) {
+    LaunchedEffect(showTables, showAll, showUfc, sportHidden) {
         if (!showTables && view == "tables") view = "home"
         if (!showUfc && view == "ufc") { view = "home"; ufcEvent = null }
         if (!showAll && chipSaved == CHIP_ALL && sportPick == null) { chipSaved = CHIP_MINE; leaguePick = null }
+        if (sportPick != null && sportPick in sportHidden) { sportPick = null; leaguePick = null }
     }
 
     MuiTheme {
@@ -492,15 +547,13 @@ internal fun MuiSportsScreen(
                     val m = list.toMutableList()
                     java.util.Collections.swap(m, i, to)
                     // Sports past the five shown keep their place after these.
-                    sportOrder = m + sportsActive.map { it.name }.filter { it !in m }
-                    MuiOrder.save(ctx, sportOrder)
+                    saveOrder(m + sportsActive.map { it.name }.filter { it !in m })
                 }
             },
             onClose = { moveSport = null },
             extra = listOfNotNull(
                 MuiItem(stringResource(R.string.mui_sports_remove_sport), hint = stringResource(R.string.mui_sports_remove_sport_hint), icon = Icons.Filled.VisibilityOff) {
-                    sportHidden = sportHidden + sp.name
-                    MuiOrder.saveHidden(ctx, sportHidden)
+                    saveHidden(sportHidden + sp.name)
                     if (sportPick == sp.name) { sportPick = null; leaguePick = null }
                     moveSport = null
                 },
@@ -509,9 +562,9 @@ internal fun MuiSportsScreen(
     }
     if (manageOpen) {
         fun toggle(key: String) {
-            sportHidden = if (key in sportHidden) sportHidden - key else sportHidden + key
-            MuiOrder.saveHidden(ctx, sportHidden)
-            if (key in sportHidden && sportPick == key) { sportPick = null; leaguePick = null }
+            val next = if (key in sportHidden) sportHidden - key else sportHidden + key
+            saveHidden(next)
+            if (key in next && sportPick == key) { sportPick = null; leaguePick = null }
         }
         MuiMenu(
             title = stringResource(R.string.mui_sports_top_bar_title), subtitle = stringResource(R.string.mui_sports_top_bar_subtitle), onClose = { manageOpen = false },
@@ -535,8 +588,7 @@ internal fun MuiSportsScreen(
             title = title, subtitle = stringResource(R.string.mui_sports_remove_sport_hint), onClose = { pillMenu = null },
             items = listOf(
                 MuiItem(stringResource(R.string.mui_sports_remove_from_top_bar), icon = Icons.Filled.VisibilityOff) {
-                    sportHidden = sportHidden + key
-                    MuiOrder.saveHidden(ctx, sportHidden)
+                    saveHidden(sportHidden + key)
                     pillMenu = null
                 },
                 MuiItem(stringResource(R.string.mui_done), icon = Icons.Filled.Check) { pillMenu = null },
@@ -712,25 +764,19 @@ private fun HoldFocus(key: Any, content: @Composable () -> Unit) {
     }
 }
 
-/** The order you gave the sports in the top bar (kept on this device). */
-/** Keys in the hidden set for the two fixed pills (sports are kept by their enum name). */
+/** Keys in the hidden set for the three fixed pills (sports are kept by their enum name). */
 private const val TABLES_PILL = "@tables"
 private const val ALL_PILL = "@all"
 private const val UFC_PILL = "@ufc"
 
 private object MuiOrder {
-    private const val FILE = "mui_order"
-    fun load(ctx: android.content.Context): List<String> =
-        ctx.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getString("sports", "").orEmpty().split(',').filter { it.isNotBlank() }
-    fun save(ctx: android.content.Context, list: List<String>) {
-        ctx.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putString("sports", list.joinToString(",")).apply()
-    }
-    /** Sports taken out of the top bar with "Remove sport". */
-    fun loadHidden(ctx: android.content.Context): Set<String> =
-        ctx.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getString("hidden", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
-    fun saveHidden(ctx: android.content.Context, set: Set<String>) {
-        ctx.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putString("hidden", set.joinToString(",")).apply()
-    }
+    fun parseList(raw: String?): List<String> =
+        raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotBlank() }
+    fun encodeList(list: List<String>): String =
+        list.filter { it.isNotBlank() }.joinToString(",")
+    /** Sports (and @tables/@all/@ufc) taken out of the top bar. */
+    fun parseSet(raw: String?): Set<String> = parseList(raw).toSet()
+    fun encodeSet(set: Set<String>): String = encodeList(set.sorted())
 }
 
 /** Moves a followed league one place left (-1) or right (+1) among the followed leagues of My Sports. */

@@ -701,6 +701,8 @@ data class LiveTvSettings(
     val showNowLine: Boolean = true,
     /** Hide the Guide tab pill in Channels and the Guide action on the player bar. */
     val hideGuideButton: Boolean = false,
+    /** Hide the Channels tab pill in Live TV. */
+    val hideChannelsButton: Boolean = false,
     /** Modern Interface: the flat charcoal look (neutral grays, rounder cards) in the guide and the Sports hub. */
     val modernInterface: Boolean = false,
     /** Modern Interface motion: "smooth" (focus scale and fades), "light" (fades only) or "off". */
