@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -596,7 +597,9 @@ private fun MuiBrowse(
     val groupReq = remember { FocusRequester() }
     val tabReq0 = remember { FocusRequester() }
     val tabReq1 = remember { FocusRequester() }
+    val toolsReq = remember { FocusRequester() }
     var guidePillFocused by remember { mutableStateOf(false) }
+    var channelsPillFocused by remember { mutableStateOf(false) }
     val hideGuideNow by rememberUpdatedState(hideGuideButton)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -727,10 +730,11 @@ private fun MuiBrowse(
             arrival = false
             withFrameNanos { }
             withFrameNanos { }
-            grab(channelReq, groupReq, if (!hideGuideButton && tab == 1) tabReq1 else tabReq0)
+            if (hideGuideButton) grab(channelReq, groupReq)
+            else grab(channelReq, groupReq, if (tab == 1) tabReq1 else tabReq0)
         } else if (ui.channels.isNotEmpty() || !ui.hasSources) {
             if (!groupCentered) return@LaunchedEffect
-            grab(groupReq, tabReq0)
+            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
         } else return@LaunchedEffect
         onFocusRestored()
     }
@@ -739,22 +743,26 @@ private fun MuiBrowse(
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }.coerceAtLeast(0)
             groupState.centerOn(idx, groupRowPx)
             delay(60)
-            grab(groupReq, tabReq0)
+            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
         }
     }
     LaunchedEffect(groupRestoreTick) {
         if (groupRestoreTick > 0) {
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
+                .let { if (hideGuideButton) it.coerceAtLeast(0) else it }
             if (idx >= 0 && groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
             delay(40)
-            grab(groupReq, tabReq0)
+            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
         }
     }
     LaunchedEffect(hideGuideButton) {
-        if (hideGuideButton && guidePillFocused) {
+        if (hideGuideButton && (guidePillFocused || channelsPillFocused)) {
             guidePillFocused = false
+            channelsPillFocused = false
+            val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }.coerceAtLeast(0)
+            if (groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
             withFrameNanos { }
-            grab(tabReq0, groupReq, channelReq)
+            grab(groupReq, channelReq)
         }
     }
 
@@ -762,9 +770,10 @@ private fun MuiBrowse(
     BackHandler(enabled = tab == 0 && cardsHasFocus && !groupsHasFocus) {
         scope.launch {
             val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
+                .let { if (hideGuideButton) it.coerceAtLeast(0) else it }
             if (idx >= 0 && groupState.layoutInfo.visibleItemsInfo.none { it.index == idx }) groupState.centerOn(idx, groupRowPx)
             withFrameNanos { }
-            grab(groupReq, tabReq0)
+            if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
         }
     }
 
@@ -824,7 +833,15 @@ private fun MuiBrowse(
         Row(
             // The floating navigation pill sits in the top-left corner: the tabs start after its measured edge.
             Modifier.fillMaxWidth().height(50.dp).muiNavPillInset(reserveNavPill, MuiMargin)
-                .focusProperties { enter = { if (!hideGuideButton && tab == 1) tabReq1 else tabReq0 } }
+                .focusProperties {
+                    enter = {
+                        when {
+                            hideGuideButton -> toolsReq
+                            tab == 1 -> tabReq1
+                            else -> tabReq0
+                        }
+                    }
+                }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -840,7 +857,16 @@ private fun MuiBrowse(
                     true
                 } else false
             }
-            MuiPill(stringResource(R.string.mui_channels), selected = tab == 0, requester = tabReq0, vector = Icons.Filled.Tv, modifier = downToList, onClick = { onTab(0) })
+            MuiPill(
+                stringResource(R.string.mui_channels),
+                selected = tab == 0,
+                requester = tabReq0,
+                vector = Icons.Filled.Tv,
+                modifier = downToList
+                    .focusProperties { canFocus = !hideGuideButton }
+                    .onFocusChanged { if (it.hasFocus || !hideGuideNow) channelsPillFocused = it.hasFocus },
+                onClick = { onTab(0) },
+            )
             if (!hideGuideButton) {
                 Spacer(Modifier.width(10.dp))
                 MuiPill(
@@ -853,7 +879,7 @@ private fun MuiBrowse(
                 )
             }
             Spacer(Modifier.weight(1f))
-            MuiRoundButton(Icons.Filled.Tune, size = 44.dp, onClick = onTools)
+            MuiRoundButton(Icons.Filled.Tune, modifier = Modifier.focusRequester(toolsReq), size = 44.dp, onClick = onTools)
             Spacer(Modifier.width(18.dp))
             MuiText(clock, size = 15, weight = FontWeight.SemiBold, color = Mui.Dim)
         }
@@ -881,6 +907,9 @@ private fun MuiBrowse(
             horizontalArrangement = Arrangement.spacedBy(17.dp),
         ) {
             // ---- categories
+            val hasSelectedGroup = remember(rows, ui.selectedGroupId) {
+                rows.any { it != null && it.id == ui.selectedGroupId }
+            }
             Box(Modifier.weight(260f).fillMaxHeight().muiCard().onFocusChanged { groupsHasFocus = it.hasFocus }) {
                 MuiCenterScroll {
                 LazyColumn(
@@ -890,9 +919,18 @@ private fun MuiBrowse(
                 ) {
                     itemsIndexed(rows, key = { _, g -> g?.id ?: "*search" }, contentType = { _, _ -> "cat_row" }) { i, g ->
                         val selected = g != null && g.id == ui.selectedGroupId
+                        val rowMod = when {
+                            hideGuideButton && i == 0 && i == rows.lastIndex ->
+                                Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
+                            hideGuideButton && i == 0 ->
+                                Modifier.focusProperties { up = FocusRequester.Cancel }
+                            i == rows.lastIndex ->
+                                Modifier.focusProperties { down = FocusRequester.Cancel }
+                            else -> Modifier
+                        }
                         CategoryRow(
-                            g, selected, if (selected) groupReq else null,
-                            modifier = if (i == rows.lastIndex) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier,
+                            g, selected, if (selected || (hideGuideButton && !hasSelectedGroup && i == 0)) groupReq else null,
+                            modifier = rowMod,
                             onOk = { if (g == null || g.id == ChannelGroup.SEARCH) onSearch() else onPickGroup(g) },
                             onLong = { if (g != null && g.id != ChannelGroup.SEARCH) onGroupMenu(g) },
                         )
@@ -914,9 +952,10 @@ private fun MuiBrowse(
                             if (e.type == KeyEventType.KeyDown) {
                                 scope.launch {
                                     val idx = rows.indexOfFirst { (it?.id ?: "") == ui.selectedGroupId }
+                                        .let { if (hideGuideButton) it.coerceAtLeast(0) else it }
                                     if (idx >= 0) groupState.centerOn(idx, groupRowPx)
                                     withFrameNanos { }
-                                    grab(groupReq, tabReq0)
+                                    if (hideGuideButton) grab(groupReq, channelReq) else grab(groupReq, tabReq0)
                                 }
                             }
                             true
@@ -945,12 +984,15 @@ private fun MuiBrowse(
                             ch = ch, list = programs[ch.key], nowMinute = now - now % 60_000L,
                             playing = ch.key == playing?.key, favorite = ch.key in favoriteSet, quality = qualities[ch.key] ?: guessedQuality,
                             requester = if (isFirstOrTarget) channelReq else null,
-                            // The ends of the list are ends: Up on the first and Down on the last channel do nothing
-                            // instead of jumping to the tabs or to some category.
+                            // The ends of the list are ends: Down on the last channel does nothing; Up on the first
+                            // channel does nothing on full or when the Guide button is hidden, otherwise jumps to the active tab on iptv.
                             modifier = Modifier.focusProperties {
                                 if (i == 0) {
-                                    up = if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) (if (!hideGuideButton && tab == 1) tabReq1 else tabReq0)
-                                    else FocusRequester.Cancel
+                                    up = if (!hideGuideButton && com.nuvio.tv.BuildConfig.IS_IPTV_ONLY) {
+                                        if (tab == 1) tabReq1 else tabReq0
+                                    } else {
+                                        FocusRequester.Cancel
+                                    }
                                 }
                                 if (i == ui.channels.lastIndex) down = FocusRequester.Cancel
                             },
