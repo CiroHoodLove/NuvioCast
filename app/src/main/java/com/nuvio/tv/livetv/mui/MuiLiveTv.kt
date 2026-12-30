@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -91,6 +92,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -108,6 +110,7 @@ import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import com.nuvio.tv.livetv.ui.PauseLiveTvInBackground
 import com.nuvio.tv.livetv.ui.aspectModeOf
 import com.nuvio.tv.livetv.ui.formatClock
+import com.nuvio.tv.ui.components.BrandWordmark
 import com.nuvio.tv.ui.components.placeholderCardShimmer
 import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import kotlinx.coroutines.delay
@@ -934,6 +937,13 @@ private fun MuiBrowse(
                     vector = Icons.Filled.CalendarMonth,
                     modifier = downToList.onFocusChanged { if (it.hasFocus || !hideGuideNow) guidePillFocused = it.hasFocus },
                     onClick = { onTab(1) },
+                )
+            }
+            if (com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && hideGuideButton && hideChannelsButton) {
+                BrandWordmark(
+                    modifier = Modifier.height(36.dp).widthIn(max = 120.dp),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Mui.Dim),
                 )
             }
             Spacer(Modifier.weight(1f))
