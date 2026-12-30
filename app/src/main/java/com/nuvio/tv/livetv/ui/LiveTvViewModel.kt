@@ -148,7 +148,7 @@ class LiveTvViewModel @Inject constructor(
     ) { modern, blur ->
         when {
             !modern -> LiveMenuStyle.CLASSIC
-            blur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> LiveMenuStyle.MODERN_BLUR
+            !com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && blur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> LiveMenuStyle.MODERN_BLUR
             else -> LiveMenuStyle.MODERN
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveMenuStyle.CLASSIC)

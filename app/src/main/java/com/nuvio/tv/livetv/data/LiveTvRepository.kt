@@ -1679,7 +1679,18 @@ class LiveTvRepository @Inject constructor(
         val first = pre?.window.orEmpty()
         val token = guideShowing.incrementAndGet()
         rangeBusy.set(token)
-        if (!replacing) _programs.value = first
+        if (!replacing) {
+            val aliases = liveGuideAliasIndex()
+            _programs.value = if (first.isEmpty() || aliases === GuideAliasIndex.EMPTY) first else {
+                HashMap<String, List<EpgProgram>>(first.size * 2).apply {
+                    first.forEach { (k, list) ->
+                        if (list.isNotEmpty()) {
+                            for (alias in aliases.aliases(aliases.canonical(k))) put(alias, list)
+                        }
+                    }
+                }
+            }
+        }
         browseRangeJob?.cancel()
         fullRangeJob?.cancel()
         rangeMutex.withLock {
@@ -2218,17 +2229,22 @@ class LiveTvRepository @Inject constructor(
         val merged = (existing + imported).associateBy { it.startMs }.values.sortedBy { it.startMs }
         stalker.assertCurrent(pl)
         val displayAt = guideClock()
+        val aliases = if (guideInDb) liveGuideAliasIndex() else GuideAliasIndex.EMPTY
+        val canonical = if (guideInDb) aliases.canonical(ch.key) else ch.key
+        val targetKeys = if (guideInDb) aliases.aliases(canonical) else listOf(ch.key)
         rangeMutex.withLock {
             prefs.withCurrentPlaylist(pl) {
                 if (guideInDb) guideDb.putChannelRange(ch.key, from, to, merged)
-                val current = _programs.value[ch.key].orEmpty()
+                val current = _programs.value[canonical].orEmpty()
                 val all = (current + merged).associateBy { it.startMs }.values.sortedBy { it.startMs }
                 if (guideInDb) {
-                    guideRangeCache.track(ch.key)
-                    guideNowNext.record(listOf(ch.key), guideDb.nowNext(displayAt, channels = listOf(ch.key)), displayAt)
+                    guideRangeCache.track(canonical)
+                    guideNowNext.record(listOf(canonical), guideDb.nowNext(displayAt, channels = listOf(canonical)), displayAt)
                 }
-                if (_programs.value[ch.key] != all) {
-                    val next = _programs.value + (ch.key to all)
+                val curMap = _programs.value
+                if (targetKeys.any { curMap[it] != all }) {
+                    val next = HashMap(curMap)
+                    for (k in targetKeys) next[k] = all
                     _programs.value = if (guideInDb) retainGuideRanges(next) else next
                 }
             }
@@ -3519,7 +3535,7 @@ class LiveTvRepository @Inject constructor(
                 val ch = byKey[chKey] ?: return@forEach
                 if (ch.stalkerRef != null) return@forEach
                 val idVariant = guideXidVariantKey(cand.xmltvId, nameMatchers) ?: return@forEach
-                val groupKey = Triple(idVariant, channelCountry(ch), com.nuvio.tv.livetv.ui.stationNote(ch.name))
+                val groupKey = Triple(idVariant, channelCountry(ch), allStationNotes(ch.name))
                 groups.getOrPut(groupKey) { ArrayList(2) }.add(ch to cand)
             }
             var collapsed = 0
@@ -3908,16 +3924,29 @@ class LiveTvRepository @Inject constructor(
                 val fp = guideFingerprint(settings, targets)
                 guideDb.setChannels(fp, changed, newLinks, newListings, { isPlaceholder(it) }, newAuto, guideParts(settings, targets, fp))
             }
-            val remapped = if (guideInDb) guideDb.nowNext(at, channels = changed) else newPrograms
+            val newAliases = if (guideInDb) liveGuideAliasIndex() else GuideAliasIndex.EMPTY
+            val canonicalChanged = if (guideInDb) newAliases.canonicalize(changed.filter { it in newAliases.mappedKeys }) else emptyList()
+            val remapped = if (guideInDb) {
+                if (canonicalChanged.isEmpty()) emptyMap() else guideDb.nowNext(at, channels = canonicalChanged)
+            } else newPrograms
             _programs.value = HashMap(_programs.value).apply {
                 changed.forEach { remove(it) }
-                remapped.forEach { (k, list) ->
-                    if (list.isNotEmpty()) put(k, list)
+                if (guideInDb) {
+                    canonicalChanged.forEach { canonical ->
+                        val list = remapped[canonical]
+                        if (!list.isNullOrEmpty()) {
+                            for (k in newAliases.aliases(canonical)) put(k, list)
+                        }
+                    }
+                } else {
+                    remapped.forEach { (k, list) ->
+                        if (list.isNotEmpty()) put(k, list)
+                    }
                 }
             }
             guideRangeCache.removeAll(changed)
             guideNowNext.removeAll(changed)
-            if (guideInDb) guideNowNext.record(changed.filter { it in mappedGuideKeys() }, remapped, at)
+            if (guideInDb && canonicalChanged.isNotEmpty()) guideNowNext.record(canonicalChanged, remapped, at)
             fullRangeChannels.removeAll(changed)
             token
         }
@@ -3927,7 +3956,8 @@ class LiveTvRepository @Inject constructor(
           try {
             // A remap during startup invalidated its unfinished bulk read. Finish populating
             // every channel's now/next, keeping the current guide visible meanwhile.
-            val keys = liveGuideKeys()
+            val aliases = liveGuideAliasIndex()
+            val keys = aliases.canonicalKeys
             val queryAt = guideClock()
             val request = rangeMutex.withLock { guideNowNext.request(keys, queryAt) }
             val got = browsingNowNext(queryAt, keys) ?: return@launch
@@ -3935,7 +3965,7 @@ class LiveTvRepository @Inject constructor(
                 if (token != guideShowing.get()) return@withLock
                 guideNowNext.retainKeys(keys)
                 guideNowNext.record(request, got)
-                publishGuideBase(guideNowNext.programs())
+                publishGuideBase(guideNowNext.programs(aliases))
             }
           } finally {
             if (rangeBusy.compareAndSet(token, 0)) {
@@ -5078,7 +5108,7 @@ class LiveTvRepository @Inject constructor(
         /** The most channels of one group whose listings are loaded for every day ahead. */
         private const val MAX_FULL_RANGE_CHANNELS = 400
         // 3: reparse saved XMLTV files once to recover language-tagged programme titles.
-        private const val GUIDE_CACHE_VERSION = 4
+        private const val GUIDE_CACHE_VERSION = 5
         /**
          * A guide file that had more days than were kept is read again after this long even when
          * the file itself hasn't changed, so its later days come in (see buildProgramsInner).
@@ -5132,7 +5162,7 @@ class LiveTvRepository @Inject constructor(
         private val qualityTokens = Regex("""\b(fhd|uhd|hd|sd|4k|8k|hevc|h265|h264|1080p|720p|backup|raw|\d{2,3}\s?fps)\b""")
 
         private val VARIANT_QUALITY_WORDS = Regex(
-            """(?<![a-z0-9])(fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|2160p?|1080[pi]?|720[pi]?|backup|bkp|bk|alt|alternate|raw|\d{2,3}\s?fps)(?![a-z0-9])"""
+            """(?<![a-z0-9])(fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|2160p?|1080[pi]?|720[pi]?|raw|\d{2,3}\s?fps)(?![a-z0-9])"""
         )
         private val VARIANT_ID_QUALITY_SUFFIX = Regex(
             """(?:fhd|uhd|4k|8k|hevc|h265|h264|2160p?|1080[pi]?|720[pi]?|raw|hd|sd)$"""
@@ -5140,13 +5170,35 @@ class LiveTvRepository @Inject constructor(
         private val VARIANT_TIMESHIFT = Regex(
             """(\+|-)\s*([1-9]\d?)(?!\d)|(?:^|[^a-z])plus\s*([1-9]\d?)(?:[^a-z0-9]|hd|fhd|uhd|sd|4k|$)"""
         )
+        private val VARIANT_QUALITY_FEED = Regex(
+            """^(fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|2160p?|1080[pi]?|720[pi]?|raw|\d{2,3}\s?fps)$"""
+        )
+        private val VARIANT_BRACKET_NOTE = Regex("""[\[(]([^\])]*)[\])]""")
 
-        /** Canonical station key for an XMLTV channel id, preserving country area and +1/-1 timeshifts. */
+        /** Every non-quality bracketed call-sign/region note, so "FOX [US] (WNYW)" != "FOX [US] (KTTV)". */
+        private fun allStationNotes(name: String): String? {
+            val notes = VARIANT_BRACKET_NOTE.findAll(name.lowercase())
+                .map { it.groupValues[1].trim() }
+                .filter { it.isNotBlank() && com.nuvio.tv.livetv.ui.backupName(it).isNotBlank() }
+                .toList()
+            return if (notes.isEmpty()) null else notes.joinToString("|")
+        }
+
+        /** Canonical station key for an XMLTV channel id, preserving raw country/language/region suffixes, non-quality @feeds, and +1/-1 timeshifts. */
         internal fun guideXidVariantKey(xmltvId: String, matchers: GuideNameMatchers? = null): String? {
             val trimmed = xmltvId.trim()
-            val country = guideCountry(trimmed, matchers)
-            val withoutCountry = countryEnd.matcher(trimmed.substringBefore('@'), matchers).replaceAll("")
-            return epgVariantKey(country, null, withoutCountry, isConcatenatedId = true, matchers = matchers)
+            val feedPart = trimmed.substringAfter('@', "").lowercase().trim()
+            val nonQualityFeed = if (feedPart.isEmpty() || VARIANT_QUALITY_FEED.matches(feedPart)) "" else feedPart
+            val basePart = trimmed.substringBefore('@')
+            val rawMatch = guideCountryRx.matcher(basePart, matchers)
+            val rawSuffix = if (rawMatch.find()) rawMatch.group(1)?.lowercase().orEmpty() else ""
+            val region = when (rawSuffix) {
+                "hd", "sd" -> ""
+                else -> rawSuffix
+            }
+            val withoutCountry = countryEnd.matcher(basePart, matchers).replaceAll("")
+            val regionWithFeed = if (nonQualityFeed.isEmpty()) region else "$region@$nonQualityFeed"
+            return epgVariantKey(regionWithFeed, null, withoutCountry, isConcatenatedId = true, matchers = matchers)
         }
 
         /**

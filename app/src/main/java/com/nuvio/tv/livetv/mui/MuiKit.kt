@@ -699,8 +699,9 @@ internal fun MuiRoundButton(
 internal fun MuiLogo(url: String?, height: Dp, modifier: Modifier = Modifier, wide: Float = 1f, name: String? = null) {
     var failed by remember(url) { mutableStateOf(false) }
     val ok = !url.isNullOrBlank() && !failed && !com.nuvio.tv.livetv.ui.DeadLogos.isDead(url)
+    val shape = remember(height) { RoundedCornerShape(height * 0.2f) }
     Box(
-        modifier.size(height).clip(RoundedCornerShape(height * 0.2f)).background(Mui.LogoBg),
+        modifier.size(height).clip(shape).background(Mui.LogoBg),
         contentAlignment = Alignment.Center,
     ) {
         if (ok) {

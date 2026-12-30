@@ -1825,6 +1825,18 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             com.nuvio.tv.livetv.home.LiveTvHomeFocus.lastKeyAt = android.os.SystemClock.uptimeMillis()
             com.nuvio.tv.refresh.AppHealthGate.onUserInput(android.os.SystemClock.elapsedRealtime())
         }
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) {
+                    com.nuvio.tv.livetv.mui.KeyRepeatState.onRepeat()
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    com.nuvio.tv.livetv.mui.KeyRepeatState.onRelease()
+                }
+            }
+        }
         if (ambientIdleController.consumeKeyEvent(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (longPressBackHeld.value) {
@@ -1846,7 +1858,10 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) remoteInputRouter.cancelPending()
+        if (!hasFocus) {
+            remoteInputRouter.cancelPending()
+            com.nuvio.tv.livetv.mui.KeyRepeatState.onRelease()
+        }
         super.onWindowFocusChanged(hasFocus)
     }
 

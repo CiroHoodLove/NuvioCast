@@ -151,8 +151,46 @@ private fun ChannelRowProgramTitle(
     if (title != null) MuiText(title!!, size = 15, color = Mui.Dim)
 }
 
+@Composable
+private fun PreviewProgressBar(
+    program: EpgProgram,
+    nowState: androidx.compose.runtime.State<Long>,
+) {
+    MuiProgress(program.progress(nowState.value), Modifier.padding(top = 10.dp), height = 4.dp)
+}
+
+@Composable
+private fun GuideTabContent(
+    vm: LiveTvViewModel,
+    channels: List<LiveChannel>,
+    programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
+    nowState: androidx.compose.runtime.State<Long>,
+    use24h: Boolean,
+    playingKey: String?,
+    groupTitle: String,
+    restoreTick: Int,
+    showChannelNames: Boolean,
+    twoLineChannelNames: Boolean,
+    markPlayingChannel: Boolean,
+    showProgramTimes: Boolean,
+    showNowLine: Boolean,
+    onWatch: (LiveChannel) -> Unit,
+    onChannelMenu: (LiveChannel) -> Unit,
+    onProgramMenu: (LiveChannel, EpgProgram?) -> Unit,
+) {
+    MuiGuide(
+        vm = vm, channels = channels, programs = programsState.value, now = nowState.value, use24h = use24h,
+        playingKey = playingKey, groupTitle = groupTitle, restoreTick = restoreTick,
+        showChannelNames = showChannelNames, twoLineChannelNames = twoLineChannelNames,
+        markPlayingChannel = markPlayingChannel, showProgramTimes = showProgramTimes,
+        showNowLine = showNowLine, onWatch = onWatch, onChannelMenu = onChannelMenu,
+        onProgramMenu = onProgramMenu,
+    )
+}
+
 private val SIDE = 40.dp
 private val RowShape = RoundedCornerShape(14.dp)
+private val QualityBadgeShape = RoundedCornerShape(5.dp)
 
 /**
  * Modern Live TV (Settings > Live TV > Look > Modern Interface). Written from scratch for this
@@ -246,7 +284,7 @@ internal fun MuiLiveTvScreen(
     var groupRestoreTick by remember { mutableIntStateOf(0) }
     var guideRestoreTick by remember { mutableIntStateOf(0) }
     var focusTick by remember { mutableIntStateOf(0) }
-    var lastChannel by remember { mutableStateOf<String?>(null) }
+    val lastChannel = remember { object { var key: String? = null } }
     // Kept here (not inside the browse page) so coming back from full screen or from a menu keeps the
     // position instead of starting again from the top.
     val channelState = rememberLazyListState()
@@ -457,7 +495,7 @@ internal fun MuiLiveTvScreen(
                     guideRestoreTick = guideRestoreTick,
                     focusTick = focusTick,
                     onGuideMenu = { ch, p -> guideMenu = ch to p },
-                    onChannelFocus = { lastChannel = it },
+                    onChannelFocus = { lastChannel.key = it },
                     onTab = { tab = if (settings.hideGuideButton) 0 else it },
                     onSearch = { searchOpen = true },
                     onTools = { toolsOpen = true },
@@ -541,7 +579,7 @@ internal fun MuiLiveTvScreen(
                 onWatchFull = { goFull() },
                 onWatch = { c -> if (pb.channelKey != c.key) vm.preview(c); goFull() },
                 onOpenSettings = onOpenSettings, onFindInNuvio = onFindInNuvio, onOpenNuvioTitle = onOpenNuvioTitle,
-                onClose = { channelMenu = null; focusKey = lastChannel ?: playing?.key; focusTick++ })
+                onClose = { channelMenu = null; focusKey = lastChannel.key ?: playing?.key; focusTick++ })
         }
         groupMenu?.let { g -> MuiCategoryOptions(vm, g, onClose = { groupMenu = null; groupRestoreTick++ }) }
         pinFor?.let { g ->
@@ -954,8 +992,8 @@ private fun MuiBrowse(
         Spacer(Modifier.height(if (tab == 1) 16.dp else 29.dp))
 
         if (tab == 1) {
-            MuiGuide(
-                vm = vm, channels = ui.channels, programs = programsState.value, now = nowState.value, use24h = use24h,
+            GuideTabContent(
+                vm = vm, channels = ui.channels, programsState = programsState, nowState = nowState, use24h = use24h,
                 playingKey = playing?.key,
                 groupTitle = groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: "",
                 restoreTick = guideRestoreTick,
@@ -1084,7 +1122,7 @@ private fun MuiBrowse(
             // ---- preview + info
             Box(Modifier.weight(387f).fillMaxHeight().muiCard()) {
                 PreviewInfo(
-                    playing = playing, programsState = programsState, nowState = nowState, use24h = use24h,
+                    playing = playing, programsState = programsState, nowState = nowState, nowMinuteState = nowMinuteState, use24h = use24h,
                     quality = qualityLabel(videoHeight),
                     onOptions = { playing?.let(onChannelMenu) }, onRect = onPreviewRect,
                 )
@@ -1112,9 +1150,11 @@ internal fun qualityLabel(height: Int): String? = when {
 /** The soft fade where the lists run off the bottom of their card. */
 @Composable
 private fun ListFade(modifier: Modifier = Modifier) {
+    val card = Mui.Card
+    val brush = remember(card) { androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, card)) }
     Box(
         modifier.fillMaxWidth().height(70.dp)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Mui.Card))),
+            .background(brush),
     )
 }
 
@@ -1270,7 +1310,7 @@ private fun ChannelRow(
 internal fun MuiQualityBadge(text: String, emphasised: Boolean, modifier: Modifier = Modifier) {
     val c = if (emphasised) Mui.Text else Mui.Dim
     Box(
-        modifier.border(1.dp, c.copy(alpha = 0.7f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+        modifier.border(1.dp, c.copy(alpha = 0.7f), QualityBadgeShape).padding(horizontal = 6.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) { MuiText(text, size = 12, weight = FontWeight.Bold, color = c) }
 }
@@ -1280,6 +1320,7 @@ private fun PreviewInfo(
     playing: LiveChannel?,
     programsState: androidx.compose.runtime.State<Map<String, List<EpgProgram>>>,
     nowState: androidx.compose.runtime.State<Long>,
+    nowMinuteState: androidx.compose.runtime.State<Long>,
     use24h: Boolean,
     quality: String?,
     onOptions: () -> Unit,
@@ -1303,7 +1344,7 @@ private fun PreviewInfo(
             }
             return@Column
         }
-        val now = nowState.value
+        val now = nowMinuteState.value
         val list by remember(playing.key, programsState) {
             androidx.compose.runtime.derivedStateOf { programsState.value[playing.key] }
         }
@@ -1326,7 +1367,7 @@ private fun PreviewInfo(
                 MuiText(cur?.title ?: stringResource(com.nuvio.tv.R.string.mui_livetv_no_guide_channel), size = 17, weight = FontWeight.Bold, maxLines = 2)
                 MuiText(listOfNotNull(cur?.category, playing.name).joinToString(" · "), size = 14, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp))
                 if (cur != null) {
-                    MuiProgress(cur.progress(now), Modifier.padding(top = 10.dp), height = 4.dp)
+                    PreviewProgressBar(cur, nowState)
                     MuiText(stringResource(com.nuvio.tv.R.string.mui_livetv_min_left, ((cur.stopMs - now) / 60_000L).coerceAtLeast(0).toInt()), size = 14, color = Mui.Dim, modifier = Modifier.padding(top = 6.dp))
                 }
             }
