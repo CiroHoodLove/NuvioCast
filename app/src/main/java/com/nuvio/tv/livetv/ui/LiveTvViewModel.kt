@@ -144,11 +144,11 @@ class LiveTvViewModel @Inject constructor(
     /** Nuvio's side-menu appearance (Layout settings), so Live TV panels can match it. */
     val menuStyle: StateFlow<LiveMenuStyle> = combine(
         layoutPrefs.modernSidebarEnabled,
-        layoutPrefs.modernSidebarBlurEnabled
-    ) { modern, blur ->
+        layoutPrefs.modernSidebarGlass
+    ) { modern, glass ->
         when {
             !modern -> LiveMenuStyle.CLASSIC
-            !com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && blur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> LiveMenuStyle.MODERN_BLUR
+            !com.nuvio.tv.BuildConfig.IS_IPTV_ONLY && glass != com.nuvio.tv.domain.model.SidebarGlass.NONE && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> LiveMenuStyle.MODERN_BLUR
             else -> LiveMenuStyle.MODERN
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveMenuStyle.CLASSIC)
@@ -156,7 +156,7 @@ class LiveTvViewModel @Inject constructor(
     /** True once the side-menu look has really been read (until then [menuStyle] is only a placeholder). */
     val menuStyleLoaded: StateFlow<Boolean> = combine(
         layoutPrefs.modernSidebarEnabled,
-        layoutPrefs.modernSidebarBlurEnabled
+        layoutPrefs.modernSidebarGlass
     ) { _, _ -> true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
 
