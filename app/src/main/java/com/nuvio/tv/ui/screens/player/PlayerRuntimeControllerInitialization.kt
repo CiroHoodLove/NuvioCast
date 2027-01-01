@@ -62,6 +62,7 @@ import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.decodeRawPgs
 import com.nuvio.tv.core.player.DolbyVisionCodecFallback
 import com.nuvio.tv.core.player.DolbyVisionBaseLayerPolicy
 import com.nuvio.tv.core.player.BitrateAwareLoadControl
@@ -169,6 +170,7 @@ private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild() {
     pauseWatchStatsPlayback()
     notifyAudioSessionUpdate(false)
     releaseMediaSession()
+    stopLibassAddonSubtitle()
     _exoPlayer?.let { player ->
         runCatching { player.playWhenReady = false }
         runCatching { player.pause() }
@@ -1013,10 +1015,12 @@ internal fun PlayerRuntimeController.initializePlayer(
                     isExperimentalDv7ToDv81ActiveForCurrentPlayback
             val forceSoftwareVideo = forceSoftwareVideoForStreamUrl == currentStreamUrl
             if (forceSoftwareVideo) Log.i(PlayerRuntimeController.TAG, "VIDEO_DECODER: this stream uses a software decoder after a hardware failure")
+            val baseCodecSelector = createDolbyVisionFallbackCodecSelector(convertToDv81Active = convertToDv81Active)
+                .withAmlogicVc1Fallback(Build.DEVICE)
             val codecSelector = if (forceSoftwareVideo) {
-                softwareVideoCodecSelector(createDolbyVisionFallbackCodecSelector(convertToDv81Active = convertToDv81Active))
+                softwareVideoCodecSelector(baseCodecSelector)
             } else {
-                createDolbyVisionFallbackCodecSelector(convertToDv81Active = convertToDv81Active)
+                baseCodecSelector
             }
             scope.launch(kotlinx.coroutines.Dispatchers.Default) { softwareOnlyDecoderNames }
             // Bluetooth media sink (A2DP / LE Audio): Media3 only advertises PCM. Do not attempt
@@ -2002,6 +2006,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
                 })
 
+                maybeScheduleStallWatchdog(isInitialLoad = true)
+
                 addAnalyticsListener(object : AnalyticsListener {
                     override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
                         playbackAnalyticsDiagnostics.onPlaybackStateChanged(eventTime, state)
@@ -2385,6 +2391,7 @@ internal fun PlayerRuntimeController.resetAddonSubtitleStateForNewStream() {
     stopSidecarAddonSubtitle(clearView = true)
     _uiState.update {
         it.copy(
+            subtitleTracks = emptyList(),
             addonSubtitles = emptyList(),
             selectedAddonSubtitle = null,
             selectedSubtitleTrackIndex = -1,
@@ -2550,7 +2557,12 @@ private class SubtitleOffsetRenderersFactory(
         for (renderer in built) {
             if (renderer::class.java == MediaCodecVideoRenderer::class.java) {
                 val builder = MediaCodecVideoRenderer.Builder(context)
-                    .setCodecAdapterFactory(observeStartupVideoCodecFactory(getCodecAdapterFactory(), startupTrace))
+                    .setCodecAdapterFactory(
+                        observeStartupVideoCodecFactory(
+                            OmxDvPrimingAdapter.factory(getCodecAdapterFactory()),
+                            startupTrace
+                        )
+                    )
                     .setMediaCodecSelector(mediaCodecSelector)
                     .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
                     .setEnableDecoderFallback(enableDecoderFallback)
@@ -2662,6 +2674,9 @@ private class SubtitleOffsetRenderersFactory(
         val startIndex = out.size
         super.buildTextRenderers(context, normalizingOutput, outputLooper, extensionRendererMode, out)
         for (index in startIndex until out.size) {
+            // PGS reaches the renderer raw (PgsPassthroughSubtitleParserFactory), so it decodes
+            // only the selected track.
+            out[index].decodeRawPgs()
             out[index] = SubtitleOffsetRenderer(
                 baseRenderer = out[index],
                 subtitleDelayUsProvider = subtitleDelayUsProvider,

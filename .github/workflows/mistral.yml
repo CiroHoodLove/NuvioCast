@@ -204,7 +204,7 @@ jobs:
           NOTES="$NOTES
 
           Source: $(git rev-parse HEAD)
-          VersionCode: $((108500 + BUILD_NUMBER))"
+          VersionCode: $((109100 + BUILD_NUMBER))"
           gh release create "v${{ inputs.version }}" \
             --repo CiroHoodLove/Mistral-Releases \
             --title "Mistral ${{ inputs.version }}" \

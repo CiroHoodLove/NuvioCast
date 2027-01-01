@@ -56,10 +56,7 @@ class ProfileDeleteRemoteStepsTest {
                 mockk<ProfileBackgroundRepository>(relaxed = true) { every { catalog } returns MutableStateFlow(emptyList()) },
                 mockk<MemberAccessRepository>(relaxed = true) { every { access } returns MutableStateFlow(MemberAccess.None) },
                 mockk<ProfileLockStateDataStore>(relaxed = true) { every { pinEnabled } returns flowOf(emptyMap()) },
-                mockk<ThemeDataStore>(relaxed = true) { every { observeThemeForProfile(any()) } returns flowOf(null) },
-                mockk<com.nuvio.tv.livetv.data.LiveTvPreferences>(relaxed = true) {
-                    every { profileMatchGroups } returns MutableStateFlow(emptyList())
-                }
+                mockk<ThemeDataStore>(relaxed = true) { every { observeThemeForProfile(any()) } returns flowOf(null) }
             )
             assertRemoteDeleteSurvivesBack(viewModel, viewModel::deleteProfile)
         }

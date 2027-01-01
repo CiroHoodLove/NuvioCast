@@ -36,7 +36,6 @@ import okio.Path.Companion.toOkioPath
 import com.nuvio.tv.core.diagnostics.SentryInitializer
 import com.nuvio.tv.core.image.StaleWhileRevalidateCacheStrategy
 import com.nuvio.tv.core.runtime.PluginRuntimeHooks
-import com.nuvio.tv.core.sync.StartupSyncService
 import com.nuvio.tv.core.sync.androidtv.AndroidTvChannelSyncService
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.NoDelaySocketFactory
@@ -49,6 +48,7 @@ import com.nuvio.tv.data.mediaserver.plex.PlexArtworkInterceptor
 import com.nuvio.tv.data.mediaserver.plex.PlexArtworkSigner
 import com.nuvio.tv.data.mediaserver.silo.SiloArtworkInterceptor
 import com.nuvio.tv.data.mediaserver.silo.SiloArtworkRefresher
+import com.nuvio.tv.data.repository.LibraryStatusAutomation
 import com.nuvio.tv.data.simkl.SimklAnimeIdPreferenceHolder
 import com.nuvio.tv.refresh.AppHealthGate
 import com.nuvio.tv.refresh.RefreshScheduler
@@ -68,15 +68,15 @@ import javax.inject.Inject
 class NuvioApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
     @Inject lateinit var sharingAuth: com.nuvio.tv.core.auth.AuthManager
-    @Inject lateinit var startupSyncService: StartupSyncService
-    @Inject lateinit var androidTvChannelSyncService: AndroidTvChannelSyncService
+    @Inject lateinit var androidTvChannelSyncService: Lazy<AndroidTvChannelSyncService>
     @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
     @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences
     @Inject lateinit var simklAnimeIdPreferenceHolder: SimklAnimeIdPreferenceHolder
-    @Inject lateinit var serverUserStateProjection: ServerUserStateProjection
+    @Inject lateinit var serverUserStateProjection: Lazy<ServerUserStateProjection>
+    @Inject lateinit var libraryStatusAutomation: Lazy<LibraryStatusAutomation>
     @Inject lateinit var onDemandAdultGuard: com.nuvio.tv.livetv.ondemand.OnDemandAdultGuard
-    @Inject lateinit var plexArtworkSigner: PlexArtworkSigner
-    @Inject lateinit var siloArtworkRefresher: SiloArtworkRefresher
+    @Inject lateinit var plexArtworkSigner: Lazy<PlexArtworkSigner>
+    @Inject lateinit var siloArtworkRefresher: Lazy<SiloArtworkRefresher>
     @Inject lateinit var homeCatalogPrefetcher: Lazy<HomeCatalogPrefetcher>
 
     private val appStartupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -92,7 +92,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         if (BuildConfig.IS_IPTV_ONLY) return
         if (!deferredServicesStarted.compareAndSet(false, true)) return
         appStartupScope.launch {
-            androidTvChannelSyncService.start()
+            androidTvChannelSyncService.get().start()
+        }
+        appStartupScope.launch {
+            libraryStatusAutomation.get().start()
         }
     }
 
@@ -187,7 +190,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
                             }
                         }
                     }
-                    appStartupScope.launch { serverUserStateProjection.start() }
+                    appStartupScope.launch { serverUserStateProjection.get().start() }
                 }
             }
             override fun onActivityStarted(activity: Activity) {
@@ -255,9 +258,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
                 .connectTimeout(4, TimeUnit.SECONDS)
                 .readTimeout(5, TimeUnit.SECONDS)
                 .callTimeout(8, TimeUnit.SECONDS)
-                .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner else null })
-                .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner else null })
-                .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher else null }))
+                .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+                .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+                .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
                 // Live TV fork: pictures asked for in the app's name. Some sites (Wikimedia, where many
                 // playlists and guides take channel logos) answer 403 to OkHttp's own user agent.
                 .addInterceptor { chain ->

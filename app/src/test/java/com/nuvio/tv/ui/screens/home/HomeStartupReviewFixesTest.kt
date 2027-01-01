@@ -981,6 +981,7 @@ class HomeStartupReviewFixesTest {
             every { get(any(), any()) } answers {
                 stores.computeIfAbsent(firstArg<Int>() to secondArg<String>()) { TestPreferencesStore() }
             }
+            every { isProfileDeleted(any()) } returns false
         }
     }
 
@@ -1072,13 +1073,7 @@ class HomeStartupReviewFixesTest {
             calendarRepository = calendarRepository,
             trailerPlayerPool = mockk(relaxed = true),
             backgroundTrailerController = mockk(relaxed = true),
-            metaPreviewEnricher = metaPreviewEnricher,
-            homeLiveRows = mockk(relaxed = true) {
-                every { shownRows } returns MutableStateFlow(emptyList())
-                every { names } returns MutableStateFlow(emptyMap())
-                every { emptyRowIds } returns MutableStateFlow(emptySet())
-                every { vodRows } returns MutableStateFlow(emptyMap())
-            }
+            metaPreviewEnricher = metaPreviewEnricher
         )
         viewModel.startupGracePeriodActive = false
         viewModel.currentTmdbSettings = TmdbSettings(enabled = false)

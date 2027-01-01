@@ -183,7 +183,11 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
     /**
      * @param force bypass throttle and content-change check (use at end of pipeline or for clears)
      */
-    suspend fun saveNextUpSnapshot(allItems: List<CachedNextUpItem>, force: Boolean = false, profileId: Int? = null) = withContext(Dispatchers.IO) {
+    suspend fun saveNextUpSnapshot(
+        allItems: List<CachedNextUpItem>,
+        force: Boolean = false,
+        profileId: Int? = null
+    ) = withContext(Dispatchers.IO) {
         // Live TV fork: the Calendar's cards aren't kept (the Calendar puts them in again).
         val items = allItems.filterNot { com.nuvio.tv.livetv.calendar.CalendarHomeFeed.isInjected(it.contentId, it.videoId) }
         val contentHash = items.hashCode()
@@ -261,7 +265,11 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
     /**
      * @param force bypass throttle and content-change check (use at end of pipeline or for clears)
      */
-    suspend fun saveInProgressSnapshot(allItems: List<CachedInProgressItem>, force: Boolean = false, profileId: Int? = null) = withContext(Dispatchers.IO) {
+    suspend fun saveInProgressSnapshot(
+        allItems: List<CachedInProgressItem>,
+        force: Boolean = false,
+        profileId: Int? = null
+    ) = withContext(Dispatchers.IO) {
         // Live TV fork: the Calendar's movie cards aren't kept (the Calendar puts them in again).
         val items = allItems.filterNot { com.nuvio.tv.livetv.calendar.CalendarHomeFeed.isInjectedMovie(it.contentId) }
         val contentHash = items.hashCode()

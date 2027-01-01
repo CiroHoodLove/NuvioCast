@@ -18,7 +18,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,7 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -315,7 +320,7 @@ private fun AuthQrBrandPanel(
 }
 
 @Composable
-private fun AuthQrLoginPane(
+internal fun AuthQrLoginPane(
     modifier: Modifier,
     uiState: AccountUiState,
     isSignedIn: Boolean,
@@ -329,58 +334,67 @@ private fun AuthQrLoginPane(
     val focusEmail = useEmailLogin && !isSignedIn
     val focusMainAction = !focusEmail && !uiState.isLoading
     Column(
-        modifier = modifier.padding(horizontal = 48.dp),
+        modifier = modifier.padding(horizontal = 32.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        val instructionText = if (isSignedIn) {
-            if (BuildConfig.IS_IPTV_ONLY && !isOnboardingMode) null
-            else stringResource(R.string.auth_qr_synced_data)
-        } else if (useEmailLogin) {
-            stringResource(R.string.auth_email_instruction)
-        } else {
-            stringResource(R.string.auth_qr_scan_instruction)
-        }
-        if (instructionText != null) {
-            Text(
-                text = instructionText,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = AuthTextSecondary,
-                    fontSize = 15.sp,
-                    lineHeight = 21.sp
-                ),
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(28.dp))
-        }
+        // Measure the actions first so wrapped instructions never squeeze the buttons.
+        BoxWithConstraints(modifier = Modifier.weight(1f, fill = false)) {
+            val qrSize = (maxHeight * 0.4f).coerceIn(148.dp, 206.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val instructionText = if (isSignedIn) {
+                    if (BuildConfig.IS_IPTV_ONLY && !isOnboardingMode) null
+                    else stringResource(R.string.auth_qr_synced_data)
+                } else if (useEmailLogin) {
+                    stringResource(R.string.auth_email_instruction)
+                } else {
+                    stringResource(R.string.auth_qr_scan_instruction)
+                }
+                if (instructionText != null) {
+                    Text(
+                        text = instructionText,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = AuthTextSecondary,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp
+                        ),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
-        if (isSignedIn && !isOnboardingMode) {
-            if (!BuildConfig.IS_IPTV_ONLY) {
-                AccountConnectedStatsStrip(
-                    stats = uiState.connectedStats,
-                    isLoading = uiState.isStatsLoading
-                )
+                if (isSignedIn && !isOnboardingMode) {
+                    if (!BuildConfig.IS_IPTV_ONLY) {
+                        AccountConnectedStatsStrip(
+                            stats = uiState.connectedStats,
+                            isLoading = uiState.isStatsLoading
+                        )
+                    }
+                } else if (isSignedIn && isOnboardingMode) {
+                    StatusPill(
+                        text = stringResource(R.string.auth_qr_finishing),
+                        containerColor = AuthSecondaryButtonBackground,
+                        contentColor = AuthTextSecondary
+                    )
+                } else if (useEmailLogin) {
+                    AuthEmailLoginForm(
+                        uiState = uiState,
+                        onSignIn = onSignIn,
+                        initialFocusRequester = initialFocusRequester
+                    )
+                } else {
+                    AuthQrCodeBlock(uiState = uiState, qrSize = qrSize)
+                }
             }
-        } else if (isSignedIn && isOnboardingMode) {
-            StatusPill(
-                text = stringResource(R.string.auth_qr_finishing),
-                containerColor = AuthSecondaryButtonBackground,
-                contentColor = AuthTextSecondary
-            )
-        } else if (useEmailLogin) {
-            AuthEmailLoginForm(
-                uiState = uiState,
-                onSignIn = onSignIn,
-                initialFocusRequester = initialFocusRequester
-            )
-        } else {
-            AuthQrCodeBlock(uiState = uiState)
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-            verticalAlignment = Alignment.CenterVertically
+        Spacer(modifier = Modifier.height(16.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             if (isSignedIn || !useEmailLogin) {
                 Button(
@@ -406,7 +420,8 @@ private fun AuthQrLoginPane(
                             isSignedIn -> stringResource(R.string.account_sign_out)
                             uiState.isLoading -> stringResource(R.string.auth_qr_please_wait)
                             else -> stringResource(R.string.auth_qr_refresh)
-                        }
+                        },
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -435,7 +450,8 @@ private fun AuthQrLoginPane(
                         if (isSignedIn) stringResource(R.string.auth_qr_continue) else stringResource(R.string.auth_qr_continue_without_account)
                     } else {
                         stringResource(R.string.auth_qr_back)
-                    }
+                    },
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -522,7 +538,8 @@ private fun AuthEmailLoginForm(
 
 @Composable
 private fun AuthQrCodeBlock(
-    uiState: AccountUiState
+    uiState: AccountUiState,
+    qrSize: Dp
 ) {
     val qrBitmap = remember(uiState.qrLoginBitmap) { uiState.qrLoginBitmap?.asImageBitmap() }
     if (qrBitmap != null) {
@@ -530,7 +547,7 @@ private fun AuthQrCodeBlock(
             bitmap = qrBitmap,
             contentDescription = stringResource(R.string.cd_qr_login),
             modifier = Modifier
-                .size(206.dp)
+                .size(qrSize)
                 .background(Color.White, RoundedCornerShape(8.dp))
                 .padding(8.dp),
             contentScale = ContentScale.Fit
@@ -538,7 +555,7 @@ private fun AuthQrCodeBlock(
     } else {
         Box(
             modifier = Modifier
-                .size(206.dp)
+                .size(qrSize)
                 .background(AuthSecondaryButtonBackground, RoundedCornerShape(8.dp))
                 .border(1.dp, AuthSecondaryButtonBorder, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
@@ -680,22 +697,22 @@ private fun displayVerificationUri(value: String): String = value
 @Composable
 private fun AuthTermsAcknowledgement() {
     val context = LocalContext.current
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
         Text(
             text = stringResource(R.string.auth_qr_terms_prefix),
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium.copy(
                 color = AuthTextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
             )
         )
-        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = stringResource(R.string.auth_qr_terms_link),
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .clickable {
                     val termsUrl = if (BuildConfig.IS_IPTV_ONLY) BuildConfig.MISTRAL_TERMS_URL else "https://nuvio.tv/terms"

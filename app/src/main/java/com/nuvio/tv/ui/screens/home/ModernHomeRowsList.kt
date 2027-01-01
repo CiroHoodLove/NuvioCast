@@ -28,10 +28,16 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
@@ -279,6 +285,7 @@ internal fun ModernHomeRowsList(
         targetOffset = sharedPlaceholderShimmerOffsetState
     )
     val lastRapidNavRowKeyRef = remember { arrayOfNulls<String>(1) }
+    val rowFadeDistancePx = with(LocalDensity.current) { 160.dp.toPx() }
 
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalRowBringIntoViewSpec,
@@ -294,7 +301,11 @@ internal fun ModernHomeRowsList(
                 .padding(bottom = catalogBottomPadding)
                 .clipToBounds()
                 .focusRequester(contentFocusRequester)
-                .focusRestorer { focusRestorerRequester() }
+                .focusProperties {
+                    onEnter = {
+                        focusRestorerRequester().takeIf { it != FocusRequester.Default }?.requestFocus()
+                    }
+                }
                 .onPreviewKeyEvent { event ->
                     val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
@@ -454,95 +465,106 @@ internal fun ModernHomeRowsList(
                         }
                     }
                 }
-                androidx.compose.foundation.layout.Column {
-                if (liveTvHere && (liveTvRowAbove == true || !hasContinueWatching)) {
-                    com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = liveTvRowAbove == true, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
-                }
-                androidx.compose.runtime.CompositionLocalProvider(com.nuvio.tv.livetv.home.LocalLiveTvHintHere provides (liveTvHere && liveTvRowAbove == true)) {
-                // Live TV fork: a Live TV or Sports row, sized like this layout's cards.
-                if (com.nuvio.tv.livetv.home.isLiveHomeRowKey(row.key)) {
-                    com.nuvio.tv.livetv.home.HomeLiveRowSection(
-                        rowKey = row.key,
-                        style = com.nuvio.tv.livetv.home.HomeLiveRowStyle(
-                            landscape = useLandscapePosters,
-                            portraitWidth = portraitCatalogCardWidth,
-                            portraitHeight = portraitCatalogCardHeight,
-                            landscapeWidth = landscapeCatalogCardWidth,
-                            landscapeHeight = landscapeCatalogCardHeight,
-                            startPadding = 52.dp,
-                            cornerRadius = posterCardCornerRadius,
-                            titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                            titleBottom = 14.dp
-                        ),
-                        // The row Home goes back to (from the side menu, or back from a page) is
-                        // this one when a card here was the last one highlighted.
-                        modifier = Modifier
-                            .focusRequester(rowFocusRequesters.getOrPut(row.key) { FocusRequester() })
-                            .onFocusChanged { if (it.hasFocus && activeRowKey.value != row.key) onActiveRowKeyChange(row.key) }
-                    )
-                } else
-                ModernRowSection(
-                    row = row,
-                    isActiveRow = isActiveRowLambda,
-                    rowFocusRequester = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
-                    rowTitleBottom = 14.dp, // rowTitleBottom
-                    defaultBringIntoViewSpec = defaultBringIntoViewSpec,
-                    focusStateCatalogRowScrollIndex = focusState.catalogRowScrollStates[row.key] ?: 0,
-                    focusStateCatalogRowScrollAnchor = focusState.catalogRowScrollAnchors[row.key],
-                    focusedItemByRow = focusedItemByRow,
-                    rowListStates = rowListStates,
-                    loadMoreRequestedTotals = loadMoreRequestedTotals,
-                    pendingRowFocusKey = pendingRowFocusKey,
-                    pendingRowFocusIndex = pendingRowFocusIndex,
-                    pendingRowFocusNonce = pendingRowFocusNonce,
-                    onPendingRowFocusCleared = onPendingRowFocusCleared,
-                    onRowItemFocused = stableOnRowItemFocused,
-                    useLandscapePosters = useLandscapePosters,
-                    alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
-                    showLabels = showLabels,
-                    posterCardCornerRadius = posterCardCornerRadius,
-                    focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
-                    effectiveExpandEnabled = effectiveExpandEnabled,
-                    effectiveAutoplayEnabled = effectiveAutoplayEnabled,
-                    trailerPlaybackTarget = trailerPlaybackTarget,
-                    expandedCatalogFocusKey = expandedCatalogFocusKey,
-                    expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
-                    expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
-                    portraitCatalogCardWidth = portraitCatalogCardWidth,
-                    portraitCatalogCardHeight = portraitCatalogCardHeight,
-                    landscapeCatalogCardWidth = landscapeCatalogCardWidth,
-                    landscapeCatalogCardHeight = landscapeCatalogCardHeight,
-                    continueWatchingCardWidth = continueWatchingCardWidth,
-                    continueWatchingCardHeight = continueWatchingCardHeight,
-                    blurUnwatchedEpisodes = blurUnwatchedEpisodes,
-                    useEpisodeThumbnails = useEpisodeThumbnails,
-                    continueWatchingCardStyle = continueWatchingCardStyle,
-                    continueWatchingCornerRadius = continueWatchingCornerRadius,
-                    onContinueWatchingClick = onContinueWatchingClick,
-                    onContinueWatchingOptions = stableOnContinueWatchingOptions,
-                    isCatalogItemWatched = isCatalogItemWatched,
-                    onCatalogItemLongPress = onCatalogItemLongPress,
-                    onItemFocus = onItemFocus,
-                    onPreloadAdjacentItem = onPreloadAdjacentItem,
-                    enrichedCardArtStore = enrichedCardArtStore,
-                    targetFocusStore = targetFocusStore,
-                    onCatalogSelectionFocused = stableOnCatalogSelectionFocused,
-                    onNavigateToDetail = onNavigateToDetail,
-                    onNavigateToFolderDetail = onNavigateToFolderDetail,
-                    onFolderLongPress = onFolderLongPress,
-                    onLoadMoreCatalog = onLoadMoreCatalog,
-                    onBackdropInteraction = onBackdropInteraction,
-                    onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
-                    sharedPlaceholderShimmerOffsetState = sharedPlaceholderShimmerOffsetState,
-                    isVerticalRowsScrollingState = isVerticalRowsScrollingState,
-                    itemFocusRequesters = stableItemFocusRequestersByRow.getOrPut(row.key) {
-                        StableRef(mutableMapOf())
+                val rowBottomPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+                Box(
+                    modifier = Modifier
+                        .onPlaced { rowBottomPx.floatValue = it.positionInParent().y + it.size.height }
+                        .graphicsLayer {
+                            val visible = (rowBottomPx.floatValue / rowFadeDistancePx).coerceIn(0f, 1f)
+                            alpha = visible * visible
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
+                ) {
+                    androidx.compose.foundation.layout.Column {
+                    if (liveTvHere && (liveTvRowAbove == true || !hasContinueWatching)) {
+                        com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = liveTvRowAbove == true, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
                     }
-                )
-                }
-                if (liveTvHere && liveTvRowAbove == false && hasContinueWatching) {
-                    com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = false, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
-                }
+                    androidx.compose.runtime.CompositionLocalProvider(com.nuvio.tv.livetv.home.LocalLiveTvHintHere provides (liveTvHere && liveTvRowAbove == true)) {
+                    // Live TV fork: a Live TV or Sports row, sized like this layout's cards.
+                    if (com.nuvio.tv.livetv.home.isLiveHomeRowKey(row.key)) {
+                        com.nuvio.tv.livetv.home.HomeLiveRowSection(
+                            rowKey = row.key,
+                            style = com.nuvio.tv.livetv.home.HomeLiveRowStyle(
+                                landscape = useLandscapePosters,
+                                portraitWidth = portraitCatalogCardWidth,
+                                portraitHeight = portraitCatalogCardHeight,
+                                landscapeWidth = landscapeCatalogCardWidth,
+                                landscapeHeight = landscapeCatalogCardHeight,
+                                startPadding = 52.dp,
+                                cornerRadius = posterCardCornerRadius,
+                                titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                                titleBottom = 14.dp
+                            ),
+                            // The row Home goes back to (from the side menu, or back from a page) is
+                            // this one when a card here was the last one highlighted.
+                            modifier = Modifier
+                                .focusRequester(rowFocusRequesters.getOrPut(row.key) { FocusRequester() })
+                                .onFocusChanged { if (it.hasFocus && activeRowKey.value != row.key) onActiveRowKeyChange(row.key) }
+                        )
+                    } else
+                    ModernRowSection(
+                        row = row,
+                        isActiveRow = isActiveRowLambda,
+                        rowFocusRequester = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
+                        rowTitleBottom = 14.dp, // rowTitleBottom
+                        defaultBringIntoViewSpec = defaultBringIntoViewSpec,
+                        focusStateCatalogRowScrollIndex = focusState.catalogRowScrollStates[row.key] ?: 0,
+                        focusStateCatalogRowScrollAnchor = focusState.catalogRowScrollAnchors[row.key],
+                        focusedItemByRow = focusedItemByRow,
+                        rowListStates = rowListStates,
+                        loadMoreRequestedTotals = loadMoreRequestedTotals,
+                        pendingRowFocusKey = pendingRowFocusKey,
+                        pendingRowFocusIndex = pendingRowFocusIndex,
+                        pendingRowFocusNonce = pendingRowFocusNonce,
+                        onPendingRowFocusCleared = onPendingRowFocusCleared,
+                        onRowItemFocused = stableOnRowItemFocused,
+                        useLandscapePosters = useLandscapePosters,
+                        alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
+                        showLabels = showLabels,
+                        posterCardCornerRadius = posterCardCornerRadius,
+                        focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
+                        effectiveExpandEnabled = effectiveExpandEnabled,
+                        effectiveAutoplayEnabled = effectiveAutoplayEnabled,
+                        trailerPlaybackTarget = trailerPlaybackTarget,
+                        expandedCatalogFocusKey = expandedCatalogFocusKey,
+                        expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
+                        expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
+                        portraitCatalogCardWidth = portraitCatalogCardWidth,
+                        portraitCatalogCardHeight = portraitCatalogCardHeight,
+                        landscapeCatalogCardWidth = landscapeCatalogCardWidth,
+                        landscapeCatalogCardHeight = landscapeCatalogCardHeight,
+                        continueWatchingCardWidth = continueWatchingCardWidth,
+                        continueWatchingCardHeight = continueWatchingCardHeight,
+                        blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                        useEpisodeThumbnails = useEpisodeThumbnails,
+                        continueWatchingCardStyle = continueWatchingCardStyle,
+                        continueWatchingCornerRadius = continueWatchingCornerRadius,
+                        onContinueWatchingClick = onContinueWatchingClick,
+                        onContinueWatchingOptions = stableOnContinueWatchingOptions,
+                        isCatalogItemWatched = isCatalogItemWatched,
+                        onCatalogItemLongPress = onCatalogItemLongPress,
+                        onItemFocus = onItemFocus,
+                        onPreloadAdjacentItem = onPreloadAdjacentItem,
+                        enrichedCardArtStore = enrichedCardArtStore,
+                        targetFocusStore = targetFocusStore,
+                        onCatalogSelectionFocused = stableOnCatalogSelectionFocused,
+                        onNavigateToDetail = onNavigateToDetail,
+                        onNavigateToFolderDetail = onNavigateToFolderDetail,
+                        onFolderLongPress = onFolderLongPress,
+                        onLoadMoreCatalog = onLoadMoreCatalog,
+                        onBackdropInteraction = onBackdropInteraction,
+                        onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
+                        sharedPlaceholderShimmerOffsetState = sharedPlaceholderShimmerOffsetState,
+                        isVerticalRowsScrollingState = isVerticalRowsScrollingState,
+                        itemFocusRequesters = stableItemFocusRequestersByRow.getOrPut(row.key) {
+                            StableRef(mutableMapOf())
+                        }
+                    )
+                    }
+                    if (liveTvHere && liveTvRowAbove == false && hasContinueWatching) {
+                        com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = false, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+                    }
+                    }
                 }
             }
         }

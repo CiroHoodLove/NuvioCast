@@ -153,7 +153,7 @@ jobs:
           sudo swapon /mnt/swapfile
           free -h
 
-      # versionCode = 1085 x 100 + build number. Release builds use
+      # versionCode = 1091 x 100 + build number. Release builds use
       # 200 + run number (public repo run numbers restarted; 200 keeps codes above private-era 108654) so every release, test or stable, is newer than
       # every build before it (Android only installs upwards).
       - name: Set build number
@@ -210,7 +210,7 @@ jobs:
           NOTES="$NOTES
 
           Source: $(git rev-parse HEAD)
-          VersionCode: $((108500 + BUILD_NUMBER))"
+          VersionCode: $((109100 + BUILD_NUMBER))"
           gh release create "v${{ inputs.version }}" \
             --repo CiroHoodLove/NuvioCast-Releases \
             --title "NuvioCast ${{ inputs.version }}" \

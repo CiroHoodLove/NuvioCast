@@ -8,6 +8,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -61,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -77,6 +79,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.util.dpadRepeatThrottle
@@ -126,6 +129,7 @@ import com.nuvio.tv.R
 
 /** Skeleton rows shown while a search is pending, matching the two mobile renders. */
 private const val SEARCH_SKELETON_ROW_COUNT = 2
+private const val IME_FOCUS_RESET_WINDOW_MS = 500L
 
 private val NAVIGATION_KEYS = setOf(
     KeyEvent.KEYCODE_DPAD_UP,
@@ -293,6 +297,8 @@ fun SearchScreen(
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     .orEmpty()
+                    .replace("\u200E", "")
+                    .replace("\u200F", "")
                     .trim()
                 onVoiceQueryResultState.value(recognized)
             }
@@ -550,7 +556,6 @@ fun SearchScreen(
     val submitRecentSearch: (String) -> Unit = { recentQuery ->
         val trimmedRecentQuery = recentQuery.trim()
         if (trimmedRecentQuery.isNotEmpty()) {
-            runCatching { topInputFocusRequester.requestFocus() }
             viewModel.onEvent(SearchEvent.QueryChanged(trimmedRecentQuery))
             submitCurrentQuery(trimmedRecentQuery)
         }
@@ -1345,7 +1350,7 @@ private fun RecentSearchesSection(
 }
 
 @Composable
-private fun SearchInputField(
+internal fun SearchInputField(
     modifier: Modifier = Modifier,
     query: String,
     canMoveToResults: Boolean,
@@ -1505,13 +1510,22 @@ private fun SearchInputField(
             Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
         }
 
+        // The Leanback IME restarts its input session when the field regains focus or is selected
+        // again, and within milliseconds reports an empty value that nobody typed. Such an edit
+        // is dropped so the query survives.
+        var focusGainedAtMs by remember { mutableLongStateOf(Long.MIN_VALUE) }
+
         // Hold the TextFieldValue here instead of using the String overload. That overload starts
         // its selection at 0 whenever the field is recreated, which happens each time this
         // LazyColumn item scrolls out and back in, so the cursor landed before the query.
         var fieldValue by remember {
             mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
         }
+        var awaitingQueryLayout by remember { mutableStateOf(false) }
         if (fieldValue.text != query) {
+            // Removing a focused history row can return focus here before Compose measures
+            // the new text. The IME would look up the end cursor in the old, empty layout.
+            awaitingQueryLayout = fieldValue.text.isBlank() && query.isNotBlank()
             // External change (voice, recent search, clear): keep the cursor at the end.
             fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
         }
@@ -1519,19 +1533,35 @@ private fun SearchInputField(
         OutlinedTextField(
             value = fieldValue,
             onValueChange = { newValue ->
-                fieldValue = newValue
-                if (newValue.text != query) onQueryChanged(newValue.text)
+                val isImeResetOnFocus = newValue.text.isEmpty() && fieldValue.text.isNotEmpty() &&
+                    SystemClock.uptimeMillis() - focusGainedAtMs < IME_FOCUS_RESET_WINDOW_MS
+                if (!isImeResetOnFocus) {
+                    fieldValue = newValue
+                    if (newValue.text != query) onQueryChanged(newValue.text)
+                }
             },
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(searchFocusRequester)
                 .focusProperties {
-                    canFocus = isScreenActive
+                    canFocus = isScreenActive && !awaitingQueryLayout
                 }
+                .then(
+                    if (awaitingQueryLayout) {
+                        Modifier.onGloballyPositioned { awaitingQueryLayout = false }
+                    } else Modifier
+                )
                 .onFocusChanged { focusState ->
+                    if (focusState.isFocused) focusGainedAtMs = SystemClock.uptimeMillis()
                     onSearchFieldFocusChanged(focusState.isFocused)
                 }
                 .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER &&
+                        keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
+                    ) {
+                        // Selecting the field reopens the keyboard, which resets the same way.
+                        focusGainedAtMs = SystemClock.uptimeMillis()
+                    }
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_ENTER,
                         KeyEvent.KEYCODE_NUMPAD_ENTER -> {
